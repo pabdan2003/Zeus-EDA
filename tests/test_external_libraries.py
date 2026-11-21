@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from kirho.external_libraries import ExternalLibraryManager
+from moon.external_libraries import ExternalLibraryManager
 
 
 def _write_distribution(root, name="pic-backend", version="1.2"):
@@ -15,7 +15,7 @@ def _write_distribution(root, name="pic-backend", version="1.2"):
         f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n",
         encoding="utf-8")
     (dist_info / "entry_points.txt").write_text(
-        "[kirho.backends]\npic16f887 = pic_backend:create_backend\n",
+        "[moon.backends]\npic16f887 = pic_backend:create_backend\n",
         encoding="utf-8")
 
 
@@ -40,7 +40,7 @@ def test_install_isolated_and_does_not_use_shell(monkeypatch, tmp_path):
         calls["kwargs"] = kwargs
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-    monkeypatch.setattr("kirho.external_libraries.subprocess.run", fake_run)
+    monkeypatch.setattr("moon.external_libraries.subprocess.run", fake_run)
     manager = ExternalLibraryManager(tmp_path, python_executable="python-test")
     result = manager.install("pic-backend==1.2")
 
@@ -94,3 +94,22 @@ def test_create_micropython_runner_uses_backend_runtime(tmp_path):
         create_micropython_runner=lambda value: runner if value is runtime else None)
 
     assert manager.create_micropython_runner("rp2040", runtime) is runner
+
+
+def test_legacy_backend_can_be_discovered_and_loaded(tmp_path, monkeypatch):
+    from pathlib import Path
+    import sys
+
+    monkeypatch.setattr(Path, 'home', lambda: tmp_path)
+    monkeypatch.setattr(sys, 'path', list(sys.path))
+    legacy = tmp_path / '.kirho' / 'libraries'
+    legacy.mkdir(parents=True)
+    _write_distribution(legacy, name='old-pic')
+    entries = legacy / 'old-pic-1.2.dist-info' / 'entry_points.txt'
+    entries.write_text('[kirho.backends]\npic16f887 = old_pic:create_backend\n')
+    (legacy / 'old_pic.py').write_text('def create_backend(): return "legacy"\n')
+
+    manager = ExternalLibraryManager()
+    assert [backend['name'] for backend in manager.list_backends()] == ['pic16f887']
+    assert manager.load_backend('pic16f887')() == 'legacy'
+    assert not manager.user_dir.exists()

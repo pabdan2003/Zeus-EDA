@@ -4,14 +4,14 @@ Tests del motor digital, puentes A/D y simulación mixta.
 import pytest
 import numpy as np
 
-from kirho.engine import (
+from moon.engine import (
     MNASolver, Resistor, VoltageSource, Capacitor,
     DigitalSimulator, AND, DFF, Timer555, BinaryCounter, ShiftRegister, Bus,
     ADC, DAC, ComparatorBridge, PWMBridge,
     MixedSignalInterface, TimingAnalyzer,
 )
-from kirho.engine.components import Timer555Analog
-from kirho.circuit_analyzer import CircuitAnalyzer
+from moon.engine.components import Timer555Analog
+from moon.circuit_analyzer import CircuitAnalyzer
 from types import SimpleNamespace
 
 

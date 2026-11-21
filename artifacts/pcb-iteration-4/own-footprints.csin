@@ -1,13 +1,13 @@
 {
   "version": "2.1",
-  "format": "kirho-schematic",
+  "format": "moon-schematic",
   "sheets": [
     {
       "components": [
         {
           "type": "BJT_NPN",
           "name": "BJT_NPN1",
-          "footprint_name": "Kirho_3pin_Dbody_P2.54",
+          "footprint_name": "Moon_3pin_Dbody_P2.54",
           "value": 100.0,
           "unit": "hFE",
           "node1": "",
@@ -22,7 +22,7 @@
         {
           "type": "POT",
           "name": "POT1",
-          "footprint_name": "Kirho_Pot_2terminal_P5.08",
+          "footprint_name": "Moon_Pot_2terminal_P5.08",
           "value": 10000.0,
           "unit": "",
           "node1": "",
@@ -38,7 +38,7 @@
         {
           "type": "SPST",
           "name": "SPST1",
-          "footprint_name": "Kirho_Switch_2pin_P5.08",
+          "footprint_name": "Moon_Switch_2pin_P5.08",
           "value": 1.0,
           "unit": "",
           "node1": "",
@@ -54,7 +54,7 @@
         {
           "type": "SPDT",
           "name": "SPDT1",
-          "footprint_name": "Kirho_Slide_3pin_P2.54",
+          "footprint_name": "Moon_Slide_3pin_P2.54",
           "value": 1.0,
           "unit": "",
           "node1": "",
@@ -70,7 +70,7 @@
         {
           "type": "DPDT",
           "name": "DPDT1",
-          "footprint_name": "Kirho_Slide_6pin_P2.54_R5.08",
+          "footprint_name": "Moon_Slide_6pin_P2.54_R5.08",
           "value": 0.0,
           "unit": "",
           "node1": "",
@@ -89,7 +89,7 @@
         {
           "type": "RELAY",
           "name": "RELAY1",
-          "footprint_name": "Kirho_Relay_4pin_P10.16_R7.62",
+          "footprint_name": "Moon_Relay_4pin_P10.16_R7.62",
           "value": 1.0,
           "unit": "",
           "node1": "",
@@ -106,7 +106,7 @@
         {
           "type": "XFMR",
           "name": "XFMR1",
-          "footprint_name": "Kirho_Transformer_4pin_P15.24_R10.16",
+          "footprint_name": "Moon_Transformer_4pin_P15.24_R10.16",
           "value": 1.0,
           "unit": "",
           "node1": "",
@@ -124,7 +124,7 @@
         {
           "type": "BRIDGE",
           "name": "BRIDGE1",
-          "footprint_name": "Kirho_Bridge_Inline4_P2.54",
+          "footprint_name": "Moon_Bridge_Inline4_P2.54",
           "value": 0.7,
           "unit": "",
           "node1": "",
@@ -160,7 +160,7 @@
   "pcb": {
     "units": "mm",
     "warnings": [
-      "Kirho nominal patterns: verify dimensions and terminal mapping against the actual parts before manufacture."
+      "Moon nominal patterns: verify dimensions and terminal mapping against the actual parts before manufacture."
     ],
     "width_mm": 108.0,
     "height_mm": 60.0,
@@ -225,7 +225,7 @@
         "reference": "BJT_NPN1",
         "component_type": "BJT_NPN",
         "value": "BJT_NPN",
-        "footprint_name": "Kirho_3pin_Dbody_P2.54",
+        "footprint_name": "Moon_3pin_Dbody_P2.54",
         "x_mm": 10.0,
         "y_mm": 10.0,
         "angle": 0.0,
@@ -397,7 +397,7 @@
         "reference": "POT1",
         "component_type": "POT",
         "value": "10k",
-        "footprint_name": "Kirho_Pot_2terminal_P5.08",
+        "footprint_name": "Moon_Pot_2terminal_P5.08",
         "x_mm": 38.0,
         "y_mm": 10.0,
         "angle": 0.0,
@@ -498,7 +498,7 @@
         "reference": "SPST1",
         "component_type": "SPST",
         "value": "SPST",
-        "footprint_name": "Kirho_Switch_2pin_P5.08",
+        "footprint_name": "Moon_Switch_2pin_P5.08",
         "x_mm": 66.0,
         "y_mm": 10.0,
         "angle": 0.0,
@@ -597,7 +597,7 @@
         "reference": "SPDT1",
         "component_type": "SPDT",
         "value": "SPDT",
-        "footprint_name": "Kirho_Slide_3pin_P2.54",
+        "footprint_name": "Moon_Slide_3pin_P2.54",
         "x_mm": 94.0,
         "y_mm": 10.0,
         "angle": 0.0,
@@ -699,7 +699,7 @@
         "reference": "DPDT1",
         "component_type": "DPDT",
         "value": "DPDT",
-        "footprint_name": "Kirho_Slide_6pin_P2.54_R5.08",
+        "footprint_name": "Moon_Slide_6pin_P2.54_R5.08",
         "x_mm": 10.0,
         "y_mm": 40.0,
         "angle": 0.0,
@@ -858,7 +858,7 @@
         "reference": "RELAY1",
         "component_type": "RELAY",
         "value": "RELAY",
-        "footprint_name": "Kirho_Relay_4pin_P10.16_R7.62",
+        "footprint_name": "Moon_Relay_4pin_P10.16_R7.62",
         "x_mm": 38.0,
         "y_mm": 40.0,
         "angle": 0.0,
@@ -975,7 +975,7 @@
         "reference": "XFMR1",
         "component_type": "XFMR",
         "value": "XFMR",
-        "footprint_name": "Kirho_Transformer_4pin_P15.24_R10.16",
+        "footprint_name": "Moon_Transformer_4pin_P15.24_R10.16",
         "x_mm": 66.0,
         "y_mm": 40.0,
         "angle": 0.0,
@@ -1104,7 +1104,7 @@
         "reference": "BRIDGE1",
         "component_type": "BRIDGE",
         "value": "BRIDGE",
-        "footprint_name": "Kirho_Bridge_Inline4_P2.54",
+        "footprint_name": "Moon_Bridge_Inline4_P2.54",
         "x_mm": 94.0,
         "y_mm": 40.0,
         "angle": 0.0,

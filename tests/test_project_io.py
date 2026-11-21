@@ -4,17 +4,17 @@ import json
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication
+import pytest
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from main import MainWindow
-from kirho.ui.scene import CircuitScene
-from kirho.pcb import PcbBoard, PcbSilk, PcbText, PcbTrack, PcbVia
+from moon.ui.scene import CircuitScene
+from moon.pcb import PcbBoard, PcbSilk, PcbText, PcbTrack, PcbVia
+
+_APP = QApplication.instance() or QApplication([])
 
 
 def test_load_sheet_restores_digital_configuration():
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication([])
     scene = CircuitScene()
     MainWindow._load_sheet_data(None, scene, {"components": [{
         "type": "AND", "name": "U1", "value": 0, "x": 0, "y": 0,
@@ -97,3 +97,93 @@ def test_complete_pcb_survives_csin_only_copy_and_regeneration(tmp_path):
         assert json.loads((copy_dir / 'project.csin').read_text())['pcb']['texts'][0]['text'] == 'Updated'
     finally:
         window.close()
+
+
+@pytest.mark.parametrize('pcb_open', [True, False])
+def test_save_circuit_as_copies_pcb_without_touching_the_original(tmp_path, monkeypatch, pcb_open):
+    window = MainWindow()
+    try:
+        original = tmp_path / 'original.csin'
+        original_pcb = original.with_suffix('.kpcb')
+        window._current_file = str(original)
+        window._open_pcb_editor()
+        assert window.documents._save_circuit()
+        original_contents = original.read_bytes()
+        pcb_contents = original_pcb.read_bytes()
+
+        if pcb_open:
+            board = window._active_pcb_editor().board
+            board.texts.append(PcbText('Copy only', 20, 30))
+            window.tab_widget.setCurrentIndex(0)
+        else:
+            window._open_circuit(str(original))
+            assert window._active_pcb_editor() is None
+
+        copy = tmp_path / 'copy.csin'
+        monkeypatch.setattr(QFileDialog, 'getSaveFileName',
+                            lambda *args: (str(copy), ''))
+        window._save_circuit_as()
+
+        saved = json.loads(copy.read_text())
+        copied_pcb = json.loads(copy.with_suffix('.kpcb').read_text())
+        assert saved['pcb_file'] == 'copy.kpcb'
+        assert copied_pcb['source_circuit'] == 'copy.csin'
+        assert copied_pcb['board'] == saved['pcb']
+        assert original.read_bytes() == original_contents
+        assert original_pcb.read_bytes() == pcb_contents
+        if pcb_open:
+            assert saved['pcb']['texts'][-1]['text'] == 'Copy only'
+    finally:
+        window.close()
+
+
+def test_open_invalid_project_keeps_all_current_tabs(tmp_path, monkeypatch):
+    window = MainWindow()
+    try:
+        scene = window.scene
+        components = list(scene.components)
+        window._open_pcb_editor()
+        pcb = window._active_pcb_editor()
+        window._current_file = str(tmp_path / 'original.csin')
+        broken = tmp_path / 'invalid.csin'
+        broken.write_text(json.dumps({'sheets': [
+            {'name': 'Valid sheet', 'components': []},
+            {'name': 'Invalid sheet', 'components': [{}]},
+        ]}))
+        errors = []
+        monkeypatch.setattr(QMessageBox, 'critical', lambda *args: errors.append(args[-1]))
+
+        window._open_circuit(str(broken))
+
+        assert len(errors) == 1
+        assert window._current_file == str(tmp_path / 'original.csin')
+        assert window._active_pcb_editor() is pcb
+        assert window._schematic_sheets()[0]['scene'] is scene
+        assert scene.components == components
+    finally:
+        window.close()
+
+
+def test_legacy_footprint_name_round_trips_to_moon_without_moving_pads():
+    from PyQt6.QtCore import QPointF
+    from moon.pcb import build_pcb_board
+    from moon.ui.document_controller import DocumentController
+
+    previous = 'Kirho_3pin_Dbody_P2.54'
+    current = 'Moon_3pin_Dbody_P2.54'
+    scene = CircuitScene()
+    transistor = scene.place_component('BJT_NPN', QPointF(), node1='collector')
+    transistor.footprint_name = previous
+
+    board = build_pcb_board(scene)
+    assert board.footprints[0].footprint_name == current
+    saved = board.to_dict()
+    saved['footprints'][0]['footprint_name'] = previous
+    restored = PcbBoard.from_dict(saved)
+    assert restored.footprints[0].footprint_name == current
+    assert restored.to_dict() == board.to_dict()
+
+    restored_scene = CircuitScene()
+    DocumentController._load_sheet_data(
+        None, restored_scene, DocumentController._serialize_sheet(None, scene))
+    assert restored_scene.components[0].footprint_name == current

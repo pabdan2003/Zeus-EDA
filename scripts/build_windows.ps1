@@ -17,10 +17,10 @@ if (-not $Version) {
     --clean `
     --windowed `
     --onedir `
-    --name Kirho `
-    --icon assets\kirho.ico `
-    --add-data "assets/kirho.png;assets" `
-    --add-data "i18n;i18n" `
+    --name Moon `
+    --icon assets\moon.ico `
+    --add-data "moon/assets/moon.png;moon/assets" `
+    --add-data "moon/translations;moon/translations" `
     --add-data "themes;themes" `
     main.py
 if ($LASTEXITCODE -ne 0) {
@@ -34,7 +34,7 @@ if (-not $ISCC -or -not (Test-Path $ISCC)) {
     throw "Inno Setup 6+ is required. Install it, then ensure ISCC.exe is on PATH or pass -ISCC <path>."
 }
 
-& $ISCC "/DAppVersion=$Version" "packaging\windows\Kirho.iss"
+& $ISCC "/DAppVersion=$Version" "packaging\windows\Moon.iss"
 if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup failed."
 }

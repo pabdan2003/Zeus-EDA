@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "kirho"
+name = "moon"
 version = "0.1.0"
 description = "Simulador de circuitos electrónicos — analógico, digital y señal mixta"
 readme = "README.md"
@@ -43,14 +43,17 @@ build = [
 ]
 
 [project.scripts]
-kirho = "main:main"
+moon = "main:main"
 
 [tool.setuptools]
 py-modules = ["main"]
 
 [tool.setuptools.packages.find]
-include = ["kirho*"]
+include = ["moon*"]
 exclude = ["tests*", "docs*", "themes*", "firmware*"]
+
+[tool.setuptools.package-data]
+moon = ["assets/*.png", "translations/*.qm"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

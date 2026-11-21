@@ -25,52 +25,52 @@ fi
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
-PACKAGE_ROOT="$WORK_DIR/kirho_${VERSION}_${ARCH}"
+PACKAGE_ROOT="$WORK_DIR/moon_${VERSION}_${ARCH}"
 
 install -d \
     "$PACKAGE_ROOT/DEBIAN" \
-    "$PACKAGE_ROOT/opt/kirho" \
+    "$PACKAGE_ROOT/opt/moon" \
     "$PACKAGE_ROOT/usr/bin" \
     "$PACKAGE_ROOT/usr/share/applications" \
-    "$PACKAGE_ROOT/usr/share/doc/kirho"
+    "$PACKAGE_ROOT/usr/share/doc/moon"
 
-cp "$ROOT/main.py" "$PACKAGE_ROOT/opt/kirho/"
-install -Dm644 "$ROOT/assets/kirho.png" "$PACKAGE_ROOT/opt/kirho/assets/kirho.png"
-cp -R "$ROOT/kirho" "$PACKAGE_ROOT/opt/kirho/"
-cp -R "$ROOT/i18n" "$PACKAGE_ROOT/opt/kirho/"
-cp -R "$ROOT/themes" "$PACKAGE_ROOT/opt/kirho/"
-install -m 0644 "$ROOT/LICENSE" "$PACKAGE_ROOT/usr/share/doc/kirho/copyright"
+cp "$ROOT/main.py" "$PACKAGE_ROOT/opt/moon/"
+cp -R "$ROOT/moon" "$PACKAGE_ROOT/opt/moon/"
+cp -R "$ROOT/themes" "$PACKAGE_ROOT/opt/moon/"
+install -m 0644 "$ROOT/LICENSE" "$PACKAGE_ROOT/usr/share/doc/moon/copyright"
 
 cat > "$PACKAGE_ROOT/DEBIAN/control" <<EOF
-Package: kirho
+Package: moon
+Conflicts: kirho
+Replaces: kirho
 Version: $VERSION
 Section: science
 Priority: optional
 Architecture: $ARCH
 Maintainer: Pablo Alfaro <pabdan2003@users.noreply.github.com>
 Depends: python3 (>= 3.10), python3-pyqt6, python3-numpy, python3-scipy, python3-matplotlib, python3-serial
-Description: Kirho electronic circuit simulator
+Description: Moon electronic circuit simulator
  Analog, digital, and mixed-signal circuit simulation.
 EOF
 
-cat > "$PACKAGE_ROOT/usr/bin/kirho" <<'EOF'
+cat > "$PACKAGE_ROOT/usr/bin/moon" <<'EOF'
 #!/bin/sh
-exec /usr/bin/python3 /opt/kirho/main.py "$@"
+exec /usr/bin/python3 /opt/moon/main.py "$@"
 EOF
-chmod 0755 "$PACKAGE_ROOT/usr/bin/kirho"
+chmod 0755 "$PACKAGE_ROOT/usr/bin/moon"
 
-cat > "$PACKAGE_ROOT/usr/share/applications/kirho.desktop" <<'EOF'
+cat > "$PACKAGE_ROOT/usr/share/applications/moon.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=Kirho
-Icon=/opt/kirho/assets/kirho.png
+Name=Moon
+Icon=/opt/moon/moon/assets/moon.png
 Comment=Electronic circuit simulator
-Exec=kirho
+Exec=moon
 Terminal=false
 Categories=Education;Science;Engineering;
 EOF
 
 mkdir -p "$ROOT/dist"
-OUTPUT="$ROOT/dist/Kirho-${VERSION}-Linux-${ARCH}.deb"
+OUTPUT="$ROOT/dist/Moon-${VERSION}-Linux-${ARCH}.deb"
 dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$OUTPUT" >/dev/null
 echo "Built $OUTPUT"

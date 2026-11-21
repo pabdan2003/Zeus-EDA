@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "moon-rp2040-backend"
+version = "0.1.0"
+description = "RP2040 development board backend for Moon"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+
+[project.entry-points."moon.backends"]
+rp2040 = "moon_rp2040_backend:create_backend"
+
+[project.scripts]
+moon-rp2040-runtime = "moon_rp2040_backend.runtime:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+moon_rp2040_backend = ["data/*.json"]

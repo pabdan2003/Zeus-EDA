@@ -1,7 +1,7 @@
 """Prueba mínima del traspaso de una hoja a la placa."""
 import unittest
 
-from kirho.pcb import (
+from moon.pcb import (
     PcbBoard, PcbFootprint, PcbPad, PcbRule, PcbSilk, PcbTrack, PcbVia,
     build_pcb_board, footprint_names_for_type, mil_to_mm, mm_to_mil,
     resolve_footprint,
@@ -54,7 +54,7 @@ class PcbTransferTest(unittest.TestCase):
             scene = _Scene()
             item = _Item(kind, 'X1', 0, 0, pins=pins)
             item.footprint_name = footprint_names_for_type(kind)[-1]
-            self.assertTrue(item.footprint_name.startswith('Kirho_'))
+            self.assertTrue(item.footprint_name.startswith('Moon_'))
             scene.components = [item]
             board = build_pcb_board(scene)
             footprint = board.footprints[0]

@@ -1,10 +1,12 @@
-# Kirho
+# Moon
+
+<img src="../moon/assets/moon.png" width="160" alt="Moon">
 
 **Simulador de circuitos electrónicos open source — analógico, digital y señal mixta.**
 
 [Read the English documentation in the project README](../README.md).
 
-Kirho es un entorno de captura de esquemáticos y simulación construido en Python + PyQt6, con un motor MNA (Modified Nodal Analysis) propio que resuelve DC, AC y transitorios sobre el mismo netlist, e instrumentos virtuales (multímetro, osciloscopio de 2 canales y generador de funciones) integrados en el canvas.
+Moon es un entorno de captura de esquemáticos y simulación construido en Python + PyQt6, con un motor MNA (Modified Nodal Analysis) propio que resuelve DC, AC y transitorios sobre el mismo netlist, e instrumentos virtuales (multímetro, osciloscopio de 2 canales y generador de funciones) integrados en el canvas.
 
 ![Captura principal](img/screenshot-main.png)
 
@@ -57,8 +59,8 @@ puentes A/D. No todos están conectados al editor de esquemáticos.
 **Requisitos:** Python 3.10 o superior, Windows / Linux / macOS.
 
 ```bash
-git clone https://github.com/pabdan2003/Kirho.git Kirho
-cd Kirho
+git clone https://github.com/pabdan2003/Moon-EDA.git
+cd Moon-EDA
 python -m venv .venv
 # Windows
 .venv\Scripts\activate
@@ -67,6 +69,22 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python main.py
 ```
+
+### Pantalla táctil en Kubuntu
+
+En **Vista → Modo táctil**, Moon muestra una barra inferior con botones grandes
+y pliega el inspector. La preferencia se guarda en el equipo.
+
+- Toca para seleccionar, colocar un componente o marcar el punto de un cable o
+  una pista. En **Seleccionar**, arrastra una pieza para moverla y tócala dos
+  veces para abrir su acción habitual.
+- Junta o separa dos dedos para cambiar el zoom y deslízalos juntos para
+  desplazar la vista. Usa **Mover vista** y **Zoom − / +** si el sistema entrega
+  los toques como clics de ratón.
+- Elige **Seleccionar** para cancelar un cable o una pista en curso.
+  En la PCB, toca un pad y un punto de la pista, luego usa
+  **Editar → Colocar vía** para seguir en la otra capa.
+- Usa **Inspector** para ver propiedades, capas o resultados de simulación.
 
 ### Aplicación macOS
 
@@ -78,11 +96,11 @@ python -m pip install ".[build]"
 sh scripts/build_macos.sh
 ```
 
-Esto genera `dist/Kirho.app` y `dist/Kirho-<version>-macOS.dmg`. El DMG incluye
-un fondo de marca y un acceso a **Applications**; arrastra **Kirho.app** sobre
+Esto genera `dist/Moon.app` y `dist/Moon-<version>-macOS.dmg`. El DMG incluye
+un fondo de marca y un acceso a **Applications**; arrastra **Moon.app** sobre
 él para instalar. En cada versión nueva, incrementa `version` en
 `pyproject.toml`; reemplazar la app existente en Applications la actualiza sin
-duplicarla. Las preferencias y temas personalizados permanecen en `~/.kirho`.
+duplicarla. Las preferencias y temas personalizados permanecen en `~/.moon`.
 
 Antes de distribuir fuera de un grupo pequeño y confiable, firma y notariza la
 app con un certificado de Apple Developer; de lo contrario macOS mostrará una
@@ -98,30 +116,30 @@ py -m pip install ".[build]"
 .\scripts\build_windows.ps1
 ```
 
-Esto genera `dist\Kirho-<version>-Windows-x64-Setup.exe` con accesos en el menú
+Esto genera `dist\Moon-<version>-Windows-x64-Setup.exe` con accesos en el menú
 Inicio y, opcionalmente, en el escritorio.
 
 ## Descargas
 
 | Plataforma | Estado | Descarga |
 | --- | --- | --- |
-| macOS (Apple Silicon) | Disponible | [Última versión](https://github.com/pabdan2003/Kirho/releases/latest) |
+| macOS (Apple Silicon) | Disponible | [Última versión](https://github.com/pabdan2003/Moon-EDA/releases/latest) |
 | Windows (x64) | Pruebas | Compila el instalador localmente |
 | Linux | Próximamente | — |
 
 En macOS, descarga el archivo `.dmg` de la versión, ábrelo y arrastra
-**Kirho.app** a **Applications**. La compilación actual es para Apple Silicon
+**Moon.app** a **Applications**. La compilación actual es para Apple Silicon
 (M1, M2, M3, M4 o M5); aún no hay una compilación para Mac Intel.
 
 ---
 
 ## Uso rápido
 
-1. Abre Kirho con `python main.py`.
+1. Abre Moon con `python main.py`.
 2. Elige una categoría y un componente; después haz clic en el canvas para colocarlo.
 3. Conecta pines haciendo clic en un pin y luego en otro.
 4. Haz doble clic en un componente para editar su valor.
-5. Pulsa **▶ SIMULAR**; Kirho detecta automáticamente el modo DC, AC, digital o mixto.
+5. Pulsa **▶ SIMULAR**; Moon detecta automáticamente el modo DC, AC, digital o mixto.
 
 ## Ejemplos
 
@@ -152,7 +170,7 @@ comprobar una versión nueva.
 ### Ejemplo mínimo (motor desde Python)
 
 ```python
-from kirho.engine import Resistor, VoltageSource, MNASolver
+from moon.engine import Resistor, VoltageSource, MNASolver
 
 solver = MNASolver()
 circuit = [
@@ -169,9 +187,9 @@ print(result["voltages"]["out"])  # 5.0 V
 ## Estructura del proyecto
 
 ```
-Kirho/
+Moon-EDA/
 ├── main.py                  # Entrypoint (lanza la ventana principal)
-├── kirho/                  # Paquete principal
+├── moon/                  # Paquete principal
 │   ├── circuit_analyzer.py  # Clasificación del modo y detección de fronteras mixtas
 │   ├── spice.py             # Importación/exportación SPICE básica
 │   ├── theme_manager.py     # Carga y persistencia de temas
@@ -207,6 +225,8 @@ Los pushes a `main` y los pull requests ejecutan la suite contra Python 3.10, 3.
 
 ## Roadmap
 
+Consulta el [registro de cambios](../CHANGELOG.md) para ver las modificaciones de la versión de trabajo.
+
 - [x] Migración de tests a `pytest` + CI en GitHub Actions.
 - [x] Diagramas de Bode (magnitud y fase) sobre el análisis AC existente.
 - [ ] FFT en el osciloscopio.
@@ -216,6 +236,13 @@ Los pushes a `main` y los pull requests ejecutan la suite contra Python 3.10, 3.
 - [x] Redo, duplicado, alineación/distribución, snap y codos manuales en cables.
 - [ ] Migración opcional de snapshots a `QUndoStack`.
 - [ ] Sondas persistentes en el esquemático.
+
+Para guardar un bloque reutilizable, selecciona sus componentes y pulsa
+**＋ Crear Subckt**. Las redes compartidas con el resto de la hoja se convierten
+en pines bidireccionales. Incluye etiquetas de red de entrada o salida
+conectadas para nombrar los pines y definir sus direcciones. La tierra sigue
+siendo global. Sin una selección se empaqueta toda la hoja mediante sus
+etiquetas. Coloca el bloque guardado desde **⊞ Subcircuitos**.
 
 ---
 
@@ -230,8 +257,8 @@ Las contribuciones son bienvenidas. Antes de abrir un PR:
 
 Mapas rápidos por paquete:
 
-- [`kirho/engine/README.md`](../kirho/engine/README.md) — qué hace cada archivo del motor.
-- [`kirho/ui/README.md`](../kirho/ui/README.md) — qué hace cada archivo de la UI.
+- [`moon/engine/README.md`](../moon/engine/README.md) — qué hace cada archivo del motor.
+- [`moon/ui/README.md`](../moon/ui/README.md) — qué hace cada archivo de la UI.
 - [`themes/README.md`](../themes/README.md) — formato JSON de los temas y cómo crear el tuyo.
 - [`firmware/README.md`](../firmware/README.md) — protocolo binario para la sonda física del osciloscopio.
 

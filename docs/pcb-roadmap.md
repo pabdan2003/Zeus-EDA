@@ -1,23 +1,23 @@
-# Ruta para un editor PCB utilizable en Kirho
+# Ruta para un editor PCB utilizable en Moon
 
 ## Cómo usar la referencia
 
 La imagen sólo marca un nivel de acabado visual: colocación ordenada,
 footprints reales, pistas en dos capas, vías, contorno y serigrafía legible.
-No hay que recrear esa placa ni su circuito. El objetivo es que Kirho pueda
+No hay que recrear esa placa ni su circuito. El objetivo es que Moon pueda
 producir cualquier diseño PCB de calidad real y listo para validarse/fabricarse.
 No hace falta recrear KiCad completo.
 
 ## Punto de partida real
 
-Kirho ya tiene una base útil:
+Moon ya tiene una base útil:
 
-- `kirho/pcb.py`: modelo en milímetros, capas `F.Cu`/`B.Cu`, pads THT/SMD,
+- `moon/pcb.py`: modelo en milímetros, capas `F.Cu`/`B.Cu`, pads THT/SMD,
   footprints, pistas, vías, reglas básicas y serialización `.kpcb`.
-- `kirho/ui/pcb_editor.py`: cuadrícula, zoom/pan, colocación y rotación de
+- `moon/ui/pcb_editor.py`: cuadrícula, zoom/pan, colocación y rotación de
   footprints, contorno rectangular, ratsnest, ruteo manual, cambio de capa,
   vías, undo/redo y guardado visual.
-- `main.py` y `kirho/ui/document_controller.py`: pestaña PCB, regeneración
+- `main.py` y `moon/ui/document_controller.py`: pestaña PCB, regeneración
   desde el esquemático y persistencia del `.kpcb` junto al `.csin`.
 - `tests/test_pcb.py` y `tests/test_editor_scene.py`: pruebas de transferencia
   desde esquemático, geometría, persistencia y acciones básicas.
@@ -54,7 +54,7 @@ Cerrar primero los huecos de interacción sobre el modelo actual:
 6. conservar el contorno rectangular actual; los contornos arbitrarios pueden
    esperar.
 
-**Archivos principales:** `kirho/pcb.py`, `kirho/ui/pcb_editor.py`,
+**Archivos principales:** `moon/pcb.py`, `moon/ui/pcb_editor.py`,
 `main.py` y las dos suites de pruebas existentes.
 
 **Criterio de salida:** se puede construir manualmente un diseño PCB completo
@@ -97,7 +97,7 @@ Añadir una acción **Run DRC**, una lista de errores/advertencias y navegación
 al objeto infractor. El núcleo debe devolver datos estructurados; la UI sólo los
 presenta.
 
-**Archivos:** mantener la lógica pequeña en `kirho/pcb.py` mientras quepa; crear
+**Archivos:** mantener la lógica pequeña en `moon/pcb.py` mientras quepa; crear
 un módulo separado sólo si el DRC deja de ser legible allí.
 
 **Criterio de salida:** el tablero de aceptación termina con cero errores DRC,
@@ -113,7 +113,7 @@ Con DRC en cero, exportar desde el mismo `PcbBoard`:
 - vista previa SVG/PNG para inspección humana;
 - informe DRC junto al paquete de salida.
 
-Conservar `.kpcb` como formato editable de Kirho. El exportador debe ser
+Conservar `.kpcb` como formato editable de Moon. El exportador debe ser
 determinista y no modificar la placa. Para el primer release se puede usar la
 biblioteca estándar de Python; no añadir una dependencia EDA hasta que un
 formato concreto demuestre que hace falta.
@@ -155,7 +155,7 @@ librería adicional y mejoras opcionales
 
 Cada fase debe cerrar con una prueba pequeña en las suites existentes. No
 conviene separar el paquete en muchos módulos ni introducir un motor geométrico
-antes de que los casos reales de Kirho lo pidan.
+antes de que los casos reales de Moon lo pidan.
 
 ## Fuera del primer objetivo
 
@@ -165,7 +165,7 @@ paneles avanzados de fabricación y soporte exhaustivo de footprints.
 
 ## Definición de terminado
 
-Kirho estará en el objetivo cuando, partiendo de un esquemático, pueda:
+Moon estará en el objetivo cuando, partiendo de un esquemático, pueda:
 
 1. asignar footprints;
 2. generar una placa de dos capas editable;

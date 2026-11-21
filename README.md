@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="assets/kirho-wordmark.png" width="620" alt="Kirho — Measure, Generate, Explore">
+  <img src="moon/assets/moon.png" width="160" alt="Moon">
   <br>
-  <a href="https://github.com/pabdan2003/Kirho/releases/latest"><img src="https://img.shields.io/github/v/release/pabdan2003/Kirho?style=flat-square&label=release&labelColor=173823&color=66735C" alt="Latest release"></a>
-  <a href="https://github.com/pabdan2003/Kirho/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pabdan2003/Kirho/ci.yml?branch=main&style=flat-square&label=tests&labelColor=173823&color=66735C" alt="Test status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-E6E2B5?style=flat-square&labelColor=173823" alt="MIT License"></a>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10%2B-E6E2B5?style=flat-square&logo=python&logoColor=E6E2B5&labelColor=173823" alt="Python 3.10+"></a>
+  <a href="https://github.com/pabdan2003/Moon-EDA/releases/latest"><img src="https://img.shields.io/github/v/release/pabdan2003/Moon-EDA?style=flat-square&label=release&labelColor=211c38&color=8174bd" alt="Latest release"></a>
+  <a href="https://github.com/pabdan2003/Moon-EDA/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pabdan2003/Moon-EDA/ci.yml?branch=main&style=flat-square&label=tests&labelColor=211c38&color=8174bd" alt="Test status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d6c8ff?style=flat-square&labelColor=211c38" alt="MIT License"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10%2B-d6c8ff?style=flat-square&logo=python&logoColor=d6c8ff&labelColor=211c38" alt="Python 3.10+"></a>
 </p>
 
-# Welcome to Kirho! ⚡
+# Moon
 
 **Measure · Generate · Explore** with an open-source electronic circuit simulator for analog, digital, and mixed-signal systems.
 
@@ -18,7 +18,7 @@
   <a href="docs/README.es.md">Documentación en español</a>
 </p>
 
-Kirho is a schematic-capture and simulation environment built with Python + PyQt6. Its custom MNA (Modified Nodal Analysis) engine solves DC, AC, and transient analyses from the same netlist, with virtual instruments (a multimeter, two-channel oscilloscope, and function generator) integrated into the canvas.
+Moon is a schematic-capture and simulation environment built with Python + PyQt6. Its custom MNA (Modified Nodal Analysis) engine solves DC, AC, and transient analyses from the same netlist, with virtual instruments (a multimeter, two-channel oscilloscope, and function generator) integrated into the canvas.
 
 ![Main interface](docs/img/screenshot-main.png)
 
@@ -72,8 +72,8 @@ into the schematic editor.
 **Requirements:** Python 3.10 or later; Windows, Linux, or macOS.
 
 ```bash
-git clone https://github.com/pabdan2003/Kirho.git Kirho
-cd Kirho
+git clone https://github.com/pabdan2003/Moon-EDA.git
+cd Moon-EDA
 python -m venv .venv
 # Windows
 .venv\Scripts\activate
@@ -82,6 +82,20 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python main.py
 ```
+
+### Touchscreen in Kubuntu
+
+Turn on **View → Touch Mode** for a bottom toolbar with larger controls and a
+collapsible inspector. Moon remembers the preference.
+
+- Tap to select, place components, or mark wire and track points. In **Select**
+  mode, drag to move an item and double-tap it for its usual action.
+- Pinch to zoom and drag with two fingers to pan. Use **Pan** and **Zoom − / +**
+  if the system delivers touch as mouse input.
+- Choose **Select** to cancel an in-progress wire or track. On the PCB, tap a
+  pad and a track point, then choose **Edit → Place Via** to continue on the
+  opposite layer.
+- Open **Inspector** to see properties, layers, or simulation results.
 
 ### macOS application
 
@@ -93,12 +107,12 @@ python -m pip install ".[build]"
 sh scripts/build_macos.sh
 ```
 
-This produces `dist/Kirho.app` and `dist/Kirho-<version>-macOS.dmg`. The DMG
+This produces `dist/Moon.app` and `dist/Moon-<version>-macOS.dmg`. The DMG
 includes a branded background and an **Applications** shortcut; drag
-**Kirho.app** onto it to install. For each new release, build it with an
+**Moon.app** onto it to install. For each new release, build it with an
 increased `version` in `pyproject.toml`; replacing the existing app in
 Applications updates it in place, without duplicating the application. User
-preferences and custom themes remain in `~/.kirho`.
+preferences and custom themes remain in `~/.moon`.
 
 Before distributing outside a small trusted group, sign and notarize the app
 with an Apple Developer certificate; otherwise macOS will show a security
@@ -114,30 +128,30 @@ py -m pip install ".[build]"
 .\scripts\build_windows.ps1
 ```
 
-This produces `dist\Kirho-<version>-Windows-x64-Setup.exe` with Start menu and
+This produces `dist\Moon-<version>-Windows-x64-Setup.exe` with Start menu and
 optional desktop shortcuts.
 
 ## 💾 Downloads
 
 | Platform | Status | Download |
 | --- | --- | --- |
-| macOS (Apple Silicon) | Available | [Latest release](https://github.com/pabdan2003/Kirho/releases/latest) |
+| macOS (Apple Silicon) | Available | [Latest release](https://github.com/pabdan2003/Moon-EDA/releases/latest) |
 | Windows (x64) | Testing | Build the installer locally |
 | Linux | Coming soon | — |
 
 For macOS, download the `.dmg` asset from the release, open it, and drag
-**Kirho.app** to **Applications**. The current build is for Apple Silicon
+**Moon.app** to **Applications**. The current build is for Apple Silicon
 (M1, M2, M3, M4, or M5); an Intel macOS build is not available yet.
 
 ---
 
 ## 🚀 Quick start
 
-1. Start Kirho with `python main.py`.
+1. Start Moon with `python main.py`.
 2. Choose a category and component, then click the canvas to place it.
 3. Connect pins by clicking one pin and then another.
 4. Double-click a component to edit its value.
-5. Click **▶ SIMULATE**; Kirho automatically detects DC, AC, digital, or mixed-signal mode.
+5. Click **▶ SIMULATE**; Moon automatically detects DC, AC, digital, or mixed-signal mode.
 
 ## 🧪 Examples
 
@@ -168,7 +182,7 @@ that a release still behaves correctly.
 ### Minimal example (engine from Python)
 
 ```python
-from kirho.engine import Resistor, VoltageSource, MNASolver
+from moon.engine import Resistor, VoltageSource, MNASolver
 
 solver = MNASolver()
 circuit = [
@@ -185,9 +199,9 @@ print(result["voltages"]["out"])  # 5.0 V
 ## 🗂️ Project structure
 
 ```
-Kirho/
+Moon-EDA/
 ├── main.py                  # Entrypoint (opens the main window)
-├── kirho/                  # Main package
+├── moon/                  # Main package
 │   ├── circuit_analyzer.py  # Simulation-mode classification and mixed-boundary detection
 │   ├── spice.py             # Basic SPICE import/export
 │   ├── theme_manager.py     # Theme loading and persistence
@@ -224,6 +238,8 @@ Pushes to `main` and pull requests run the suite on Python 3.10, 3.11 and 3.12 t
 
 ## 🛣️ Roadmap
 
+See the [changelog](CHANGELOG.md) for changes in the working version.
+
 - [x] Migrate tests to `pytest` + GitHub Actions CI.
 - [x] Bode plots (magnitude and phase) for the existing AC analysis.
 - [ ] FFT in the oscilloscope.
@@ -233,6 +249,12 @@ Pushes to `main` and pull requests run the suite on Python 3.10, 3.11 and 3.12 t
 - [x] Redo, duplicate, alignment/distribution, grid snap, and manual wire corners.
 - [ ] Optional migration from snapshots to `QUndoStack`.
 - [ ] Persistent probes on the schematic.
+
+To save a reusable block, select its components and click **＋ Create Subckt**.
+Nets shared with components outside the selection become bidirectional pins.
+Include connected input/output Net Labels to name pins and set their directions.
+Ground stays global. With no selection, the action packages the whole sheet
+using its Net Labels. Place the saved block from **⊞ Subcircuits**.
 
 ---
 
@@ -247,8 +269,8 @@ Contributions are welcome. Before opening a pull request:
 
 Quick package maps:
 
-- [`kirho/engine/README.md`](kirho/engine/README.md) — purpose of each engine file.
-- [`kirho/ui/README.md`](kirho/ui/README.md) — purpose of each UI file.
+- [`moon/engine/README.md`](moon/engine/README.md) — purpose of each engine file.
+- [`moon/ui/README.md`](moon/ui/README.md) — purpose of each UI file.
 - [`themes/README.md`](themes/README.md) — JSON theme format and how to create one.
 - [`firmware/README.md`](firmware/README.md) — binary protocol for the physical oscilloscope probe.
 

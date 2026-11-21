@@ -8,13 +8,13 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import pytest
 from PyQt6.QtWidgets import QApplication
 
-from kirho.ui.dialogs.oscilloscope_dialog import (
+from moon.ui.dialogs.oscilloscope_dialog import (
     OscilloscopeDialog, _BUFFER_TARGET, _Screen, _compact_samples,
     _SCREEN_REFRESH_MS, _condition_samples, _estimate_period, _find_trigger,
     _measure_samples,
 )
-from kirho.ui.items.component_item import ComponentItem
-from kirho.ui.simulation_controller import SimulationController
+from moon.ui.items.component_item import ComponentItem
+from moon.ui.simulation_controller import SimulationController
 
 
 _APP = QApplication.instance() or QApplication([])

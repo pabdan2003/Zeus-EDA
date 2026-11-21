@@ -1,12 +1,12 @@
-# External Kirho themes
+# External Moon themes
 
-This directory contains themes that can be distributed separately from Kirho.
+This directory contains themes that can be distributed separately from Moon.
 They are not included in the macOS DMG. To install one, copy its `*.json` file
-to `~/.kirho/themes/`, then choose **Reload themes** in the app settings.
+to `~/.moon/themes/`, then choose **Reload themes** in the app settings.
 
 ## Create your own theme
 
-1. Open the themes folder from Kirho Settings; it includes a README and
+1. Open the themes folder from Moon Settings; it includes a README and
    `theme-template.json.example`.
 2. Copy the template to, for example, `my_theme.json` and edit the colors
    (hex format: `#rrggbb`).
@@ -46,5 +46,5 @@ ignored.
 
 ## Development directory
 
-When running Kirho from its source repository, it also reads this directory,
+When running Moon from its source repository, it also reads this directory,
 which makes it convenient to develop and share downloadable themes.

@@ -10,18 +10,18 @@ import struct
 import types
 
 
-PACKAGE_ROOT = Path(__file__).parents[1] / "backends" / "kirho-rp2040-backend"
-MODULE_PATH = PACKAGE_ROOT / "src" / "kirho_rp2040_backend" / "__init__.py"
-RUNTIME_PATH = PACKAGE_ROOT / "src" / "kirho_rp2040_backend" / "runtime.py"
+PACKAGE_ROOT = Path(__file__).parents[1] / "backends" / "moon-rp2040-backend"
+MODULE_PATH = PACKAGE_ROOT / "src" / "moon_rp2040_backend" / "__init__.py"
+RUNTIME_PATH = PACKAGE_ROOT / "src" / "moon_rp2040_backend" / "runtime.py"
 
 
 def _load_backend_module():
     spec = importlib.util.spec_from_file_location(
-        "kirho_rp2040_backend", MODULE_PATH)
+        "moon_rp2040_backend", MODULE_PATH)
     module = importlib.util.module_from_spec(spec)
-    module.__package__ = "kirho_rp2040_backend"
-    module.__path__ = [str(PACKAGE_ROOT / "src" / "kirho_rp2040_backend")]
-    sys.modules["kirho_rp2040_backend"] = module
+    module.__package__ = "moon_rp2040_backend"
+    module.__path__ = [str(PACKAGE_ROOT / "src" / "moon_rp2040_backend")]
+    sys.modules["moon_rp2040_backend"] = module
     assert spec.loader is not None
     spec.loader.exec_module(module)
     return module
@@ -29,7 +29,7 @@ def _load_backend_module():
 
 def _load_runtime_module():
     spec = importlib.util.spec_from_file_location(
-        "kirho_rp2040_runtime", RUNTIME_PATH)
+        "moon_rp2040_runtime", RUNTIME_PATH)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
@@ -37,12 +37,12 @@ def _load_runtime_module():
 
 
 def _load_arduino_api_module():
-    package_name = "_kirho_rp2040_test_package"
+    package_name = "_moon_rp2040_test_package"
     package = types.ModuleType(package_name)
-    package.__path__ = [str(PACKAGE_ROOT / "src" / "kirho_rp2040_backend")]
+    package.__path__ = [str(PACKAGE_ROOT / "src" / "moon_rp2040_backend")]
     sys.modules[package_name] = package
     sys.modules[f"{package_name}.runtime"] = _load_runtime_module()
-    api_path = PACKAGE_ROOT / "src" / "kirho_rp2040_backend" / "arduino_api.py"
+    api_path = PACKAGE_ROOT / "src" / "moon_rp2040_backend" / "arduino_api.py"
     spec = importlib.util.spec_from_file_location(
         f"{package_name}.arduino_api", api_path)
     module = importlib.util.module_from_spec(spec)

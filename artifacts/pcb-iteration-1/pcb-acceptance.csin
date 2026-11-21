@@ -1,6 +1,6 @@
 {
   "version": "2.1",
-  "format": "kirho-schematic",
+  "format": "moon-schematic",
   "sheets": [
     {
       "components": [

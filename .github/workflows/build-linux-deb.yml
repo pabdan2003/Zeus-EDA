@@ -23,7 +23,7 @@ jobs:
       - name: Upload ${{ matrix.architecture }} package
         uses: actions/upload-artifact@v4
         with:
-          name: Kirho-Linux-${{ matrix.architecture }}
-          path: dist/Kirho-*-Linux-${{ matrix.architecture }}.deb
+          name: Moon-Linux-${{ matrix.architecture }}
+          path: dist/Moon-*-Linux-${{ matrix.architecture }}.deb
           if-no-files-found: error
           retention-days: 14

@@ -9,27 +9,88 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtCore import QEvent, QPointF, Qt
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtPrintSupport import QPrinter
-from PyQt6.QtWidgets import QApplication, QMenu, QToolBar
+from PyQt6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QToolBar
 
 from main import MainWindow
-from kirho.pcb import (
+from moon.pcb import (
     PcbBoard, PcbFootprint, PcbPad, PcbText, PcbTrack, PcbVia, pad_shape,
 )
-from kirho.ui.items.wire_item import WireItem
-from kirho.ui.items.component_item import ComponentItem
-from kirho.ui.dialogs.component_picker_dialog import ComponentPickerDialog
-from kirho.ui.dialogs.component_dialog import ComponentDialog
-from kirho.ui.pcb_editor import (
+from moon.ui.items.wire_item import WireItem
+from moon.ui.items.component_item import ComponentItem
+from moon.ui.dialogs.component_picker_dialog import ComponentPickerDialog
+from moon.ui.dialogs.component_dialog import ComponentDialog
+from moon.ui.pcb_editor import (
     PcbEditorWidget, PcbTextItem, PcbTrackItem, PcbViaItem,
 )
-from kirho.ui.scene import CircuitScene
-from kirho.ui.style import COLORS
+from moon.ui.scene import CircuitScene
+from moon.ui.style import COLORS
 
 _APP = QApplication.instance() or QApplication([])
 
 
 def _scene():
     return CircuitScene()
+
+
+def test_encapsulate_selection_preserves_ports_and_simulates_after_reopening_library(
+        tmp_path, monkeypatch):
+    from moon import subcircuit_manager
+    from moon.engine import MNASolver, Resistor, VoltageSource
+    from moon.ui.scene import build_engine_components_for_item, expand_subcircuits
+
+    manager = subcircuit_manager.SubcircuitManager(app_dir=str(tmp_path))
+    manager.user_dir = str(tmp_path)
+    monkeypatch.setattr(subcircuit_manager, 'SUBCIRCUIT_MANAGER', manager)
+    monkeypatch.setattr(QInputDialog, 'getText', lambda *args: ('Series', True))
+    monkeypatch.setattr(QMessageBox, 'information', lambda *args: None)
+    window = MainWindow()
+    try:
+        window._clear_circuit()
+        scene = window.scene
+        source = scene.place_component('V', QPointF(-240, 0), 'V1')
+        first = scene.place_component('R', QPointF(0, 0), 'R1', node2='shared')
+        second = scene.place_component('R', QPointF(240, 0), 'R2', node1='shared')
+        label = scene.place_component('NET_LABEL_OUT', QPointF(480, 0), 'OUT')
+        label.sheet_label = 'OUT'
+
+        for start, end in ((source.all_pin_positions_scene()[0], first.all_pin_positions_scene()[0]),
+                           (second.all_pin_positions_scene()[1], label.all_pin_positions_scene()[0])):
+            wire = WireItem(start, end)
+            scene.addItem(wire)
+            scene.wires.append(wire)
+        for component in (first, second, label):
+            component.setSelected(True)
+
+        window._create_subcircuit()
+        manager.refresh()
+        definition = manager.get('Series')
+        assert [c['name'] for c in definition['components']] == ['R1', 'R2']
+        assert definition['ports'] == [
+            {'name': 'OUT', 'dir': 'out'}, {'name': 'R1.p1', 'dir': 'bidir'},
+        ]
+        assert len(definition['wires']) == 1
+        assert len(scene.components) == 4 and len(scene.wires) == 2
+
+        instance_scene = CircuitScene()
+        block = instance_scene.place_component('SUBCKT:Series', QPointF(), 'X1')
+        pins = {'X1__p1': 'out', 'X1__p2': 'in'}
+        items, nodes = expand_subcircuits([block], pins)
+        assert nodes['X1/R1__p2'] == nodes['X1/R2__p1'] == 'X1/shared'
+        engine = [part for item in items for part in build_engine_components_for_item(item, nodes)]
+        engine.extend((VoltageSource('drive', 'in', '0', 9.0),
+                       Resistor('load', 'out', '0', 1000.0)))
+        result = MNASolver().solve_dc(engine)
+        assert result['success'], result.get('error')
+        assert abs(result['voltages']['out'] - 3.0) < 1e-6
+
+        scene.clearSelection()
+        monkeypatch.setattr(QInputDialog, 'getText', lambda *args: ('Whole sheet', True))
+        window._create_subcircuit()
+        whole = manager.get('Whole sheet')
+        assert [c['name'] for c in whole['components']] == ['V1', 'R1', 'R2']
+        assert whole['ports'] == [{'name': 'OUT', 'dir': 'out'}]
+    finally:
+        window.close()
 
 
 def test_redo_restores_an_undone_edit():
@@ -41,6 +102,46 @@ def test_redo_restores_an_undone_edit():
     assert not scene.components
     assert scene.redo()
     assert [item.name for item in scene.components] == ["R1"]
+
+
+def test_schematic_history_restores_subcircuit_pins_and_ignores_selection_clicks():
+    from PyQt6.QtTest import QTest
+    from main import CircuitView
+
+    scene = _scene()
+    scene.snap_enabled = False
+    block = scene.place_component('SUBCKT:Filter', QPointF(13, 17), 'X1')
+    block.ic_label = 'Original'
+    block.ic_pins = [{'name': 'IN', 'side': 'left'}]
+    switch = scene.place_component('LOGIC_STATE', QPointF(200, 0), 'LS1')
+    switch.value = 1.0
+    scene.snap_enabled = True
+    scene.push_undo()
+    block.ic_label = 'Edited'
+    block.ic_pins[0]['side'] = 'right'
+
+    view = CircuitView(scene)
+    try:
+        assert scene.undo()
+        block, switch = scene.components
+        assert block.subckt_name == 'Filter'
+        assert block.ic_label == 'Original'
+        assert block.ic_pins == [{'name': 'IN', 'side': 'left'}]
+        assert block.pos() == QPointF(13, 17)
+        assert switch.value == 1.0
+
+        view.show()
+        view.centerOn(block)
+        _APP.processEvents()
+        QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton,
+                         pos=view.mapFromScene(block.pos()))
+        assert block.isSelected()
+        assert scene.redo()
+        assert scene.components[0].ic_label == 'Edited'
+        assert scene.components[0].ic_pins[0]['side'] == 'right'
+        assert scene.components[0].pos() == QPointF(13, 17)
+    finally:
+        view.close()
 
 
 def test_align_and_distribute_selected_components():
@@ -509,7 +610,7 @@ def test_pcb_sidebar_replaces_results_and_restores_without_losing_state():
     assert not window.results_text.isVisible()
     editor.layer_checks['F.Cu'].setChecked(False)
     editor.layer_combo.setCurrentText('B.Cu')
-    editor.sidebar.setCurrentIndex(1)
+    editor.sidebar.setCurrentIndex(2)
     editor.display_checks['show_pad_numbers'].setChecked(False)
     window.tab_widget.setCurrentIndex(0)
     _APP.processEvents()
@@ -521,7 +622,7 @@ def test_pcb_sidebar_replaces_results_and_restores_without_losing_state():
     assert window.inspector_pages.currentWidget() is editor.sidebar
     assert not editor.is_layer_visible('F.Cu')
     assert editor.active_layer == window._pcb_layer_combo.currentText() == 'B.Cu'
-    assert not editor.show_pad_numbers and editor.sidebar.currentIndex() == 1
+    assert not editor.show_pad_numbers and editor.sidebar.currentIndex() == 2
     # Reloading a document must detach the old controls, not leave a stale inspector.
     window._clear_all_sheets(create_sheet=True)
     window._open_pcb_editor()
@@ -566,8 +667,55 @@ def test_pcb_direct_inspector_edits_validate_and_undo():
     drill.editingFinished.emit()
     assert pad.pad.drill_mm == 0
     assert 'Invalid pad drill' in window.statusBar().currentMessage()
-    assert all(action in window._pcb_toolbar.actions() for action in editor.edit_toolbar.actions())
+    assert window._pcb_select_button.defaultAction() is editor.select_action
+    assert all(action in window._pcb_board_menu.actions()
+               for action in editor.edit_toolbar.actions())
     window.close()
+
+
+def test_pcb_pending_connection_focus_and_inspector():
+    from PyQt6.QtTest import QTest
+
+    window = MainWindow()
+    try:
+        window.resize(1024, 700)
+        window.show()
+        board = PcbBoard(outline=(0, 0, 100, 80), footprints=[
+            PcbFootprint('R1', 'R', '', '', 10, 10, 0, 2, 2,
+                         pads=[PcbPad(1, 0, 0, 'SIGNAL')]),
+            PcbFootprint('R2', 'R', '', '', 30, 10, 0, 2, 2,
+                         pads=[PcbPad(1, 0, 0, 'SIGNAL')]),
+        ])
+        window._open_pcb_editor(board)
+        editor = window._active_pcb_editor()
+        _APP.processEvents()
+        assert not window.prop_table.isVisible()
+        assert window._pcb_toolbar.widgetForAction(
+            window._shared_actions['pcb_route']).isVisible()
+        editor.sidebar.setCurrentIndex(1)
+        QTest.mouseClick(editor.connections_button, Qt.MouseButton.LeftButton)
+        assert editor.sidebar.currentWidget() is editor.connections_page
+        assert editor.connection_list.count() == 1
+        assert 'R1.1 → R2.1' in editor.connection_list.item(0).text()
+        assert editor.highlight_net == 'SIGNAL'
+        midpoint = editor.view.mapFromScene(QPointF(20, 10))
+        assert abs(midpoint.x() - editor.view.viewport().rect().center().x()) <= 2
+
+        editor._footprint_items['R1'].setSelected(True)
+        assert window.prop_table.isVisible()
+        assert any(window.prop_table.item(row, 0).text() == 'Pad 1'
+                   and window.prop_table.item(row, 1).text() == 'SIGNAL'
+                   for row in range(window.prop_table.rowCount()))
+        editor.scene.clearSelection()
+        assert not window.prop_table.isVisible()
+        window._shared_actions['pcb_route'].trigger()
+        for x in (10, 30):
+            QTest.mouseClick(editor.view.viewport(), Qt.MouseButton.LeftButton,
+                             pos=editor.view.mapFromScene(QPointF(x, 10)))
+        assert editor.connection_list.count() == 0
+        assert editor.connections_complete.isVisible()
+    finally:
+        window.close()
 
 
 def test_pcb_package_geometry_and_display_options_preserve_model():
@@ -734,9 +882,9 @@ def test_pcb_tracks_and_vias_are_selectable_and_deletable():
 
 
 def test_pcb_silkscreen_text_round_trips_and_can_be_deleted():
-    board = PcbBoard(texts=[PcbText('KIRHO', 20.0, 10.0, size_mm=3.0)])
+    board = PcbBoard(texts=[PcbText('MOON', 20.0, 10.0, size_mm=3.0)])
     restored = PcbBoard.from_dict(board.to_dict())
-    assert restored.texts[0].text == 'KIRHO'
+    assert restored.texts[0].text == 'MOON'
     assert restored.texts[0].size_mm == 3.0
 
     editor = PcbEditorWidget(board=restored)
@@ -810,7 +958,28 @@ def test_pcb_layer_visibility_hides_copper_and_supports_flipping():
     editor.close()
 
 
-def test_pcb_autoroute_connects_a_clear_pair():
+def test_pcb_autoroute_uses_one_bend_between_unobstructed_pads():
+    board = PcbBoard(outline=(0, 0, 40, 40), footprints=[
+        PcbFootprint('R1', 'R', '', '', 24.5, 8.25, 0, 2, 2,
+                     pads=[PcbPad(1, 0, 0, 'SIGNAL')]),
+        PcbFootprint('R2', 'R', '', '', 11.125, 29.75, 0, 2, 2,
+                     pads=[PcbPad(1, 0, 0, 'SIGNAL')]),
+    ])
+    editor = PcbEditorWidget(board=board)
+    try:
+        assert editor.autoroute()
+        track, = board.tracks
+        assert track.layer == editor.active_layer == 'F.Cu'
+        assert track.points == [(24.5, 8.25), (11.125, 21.625), (11.125, 29.75)]
+        assert not board.vias
+        assert not board.check_drc()
+    finally:
+        editor.close()
+
+
+def test_pcb_autoroute_connects_a_clear_pair(monkeypatch):
+    from PyQt6.QtTest import QTest
+
     board = PcbBoard(
         width_mm=20.0, height_mm=20.0, outline=(0.0, 0.0, 20.0, 20.0),
         footprints=[
@@ -833,6 +1002,19 @@ def test_pcb_autoroute_connects_a_clear_pair():
     assert len(board.tracks) == 3
     assert len(board.vias) == 1
     assert not board.unrouted_connections()
+    routed = board.to_dict()
+    assert editor.undo()
+    editor.show()
+    _APP.processEvents()
+    footprint = editor._footprint_items['R1']
+    body_edge = footprint.mapToScene(QPointF(footprint._body_rect().right() + 0.3, 0))
+    QTest.mouseClick(editor.view.viewport(), Qt.MouseButton.LeftButton,
+                     pos=editor.view.mapFromScene(body_edge))
+    assert footprint.isSelected()
+    monkeypatch.setattr(editor, '_autoroute_path', lambda *args: None)
+    assert not editor.autoroute()
+    assert editor.redo()
+    assert editor.board.to_dict() == routed
     editor.close()
 
 

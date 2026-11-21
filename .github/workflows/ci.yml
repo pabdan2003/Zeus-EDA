@@ -33,7 +33,7 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Install local RP2040 backend for integration tests
-        run: python -m pip install --target "$HOME/.kirho/libraries" ./backends/kirho-rp2040-backend
+        run: python -m pip install --target "$HOME/.moon/libraries" ./backends/moon-rp2040-backend
 
       - name: Run tests
         run: pytest -v

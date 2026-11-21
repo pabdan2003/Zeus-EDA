@@ -1,5 +1,5 @@
-from kirho.engine.components import Capacitor, Relay, Resistor, VoltageSource
-from kirho.engine.mna import MNASolver
+from moon.engine.components import Capacitor, Relay, Resistor, VoltageSource
+from moon.engine.mna import MNASolver
 
 
 def test_rc_relay_oscillator_switches():

@@ -8,10 +8,10 @@ from PyQt6.QtCore import QEvent, QPointF, Qt
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
 
-from kirho.engine.components import SPDT3
-from kirho.ui.dialogs.component_dialog import ComponentDialog
-from kirho.ui.scene import CircuitScene, build_engine_components_for_item
-from kirho.ui.style import COLORS
+from moon.engine.components import SPDT3
+from moon.ui.dialogs.component_dialog import ComponentDialog
+from moon.ui.scene import CircuitScene, build_engine_components_for_item
+from moon.ui.style import COLORS
 
 
 _APP = QApplication.instance() or QApplication([])

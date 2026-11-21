@@ -1,5 +1,5 @@
 """
-Kirho — Simulador de circuitos open source
+Moon — Simulador de circuitos open source
 GUI principal con canvas drag-and-drop, PyQt6
 """
 
@@ -23,10 +23,12 @@ from PyQt6.QtPrintSupport import (
     QPrinter,
 )
 
-from kirho.circuit_analyzer import (
+from moon.ui.canvas_view import CanvasView
+from moon.analog_parts import TEMPERATURE_RANGES
+from moon.circuit_analyzer import (
     DEFAULT_STANDARD,
 )
-from kirho.ui.component_metadata import (
+from moon.ui.component_metadata import (
     COMPONENT_NODE_LABELS,
     DEFAULT_NODE_LABELS,
     DIGITAL_BRIDGE_TYPES,
@@ -37,13 +39,14 @@ from kirho.ui.component_metadata import (
     SIX_PIN_NODE_LABELS,
     KEYPAD_BUTTON_LABELS,
 )
-from kirho.ui.dialogs.component_dialog import ComponentDialog
-from kirho.ui.dialogs.component_picker_dialog import ComponentPickerDialog
-from kirho.ui.dialogs.power_triangle_dialog import PowerTriangleDialog
-from kirho.ui.dialogs.resistor_calc_dialog import ResistorCalcDialog
-from kirho.ui.dialogs.settings_dialog import SettingsDialog
-from kirho.ui.dialogs.title_block_dialog import TitleBlockDialog
-from kirho.i18n import load_translator
+from moon.ui.dialogs.component_dialog import ComponentDialog
+from moon.ui.dialogs.component_picker_dialog import ComponentPickerDialog
+from moon.ui.dialogs.power_triangle_dialog import PowerTriangleDialog
+from moon.ui.dialogs.resistor_calc_dialog import ResistorCalcDialog
+from moon.ui.dialogs.settings_dialog import SettingsDialog
+from moon.ui.dialogs.title_block_dialog import TitleBlockDialog
+from moon.i18n import load_translator
+from moon.paths import ASSETS
 
 
 # ══════════════════════════════════════════════════════════════
@@ -52,8 +55,8 @@ from kirho.i18n import load_translator
 # Reexportados desde ui.style para mantener compatibilidad con el resto
 # del código de main.py (y para que el import de este módulo dispare la
 # carga del tema inicial).
-from kirho.ui import style as _style
-from kirho.ui.style import (
+from moon.ui import style as _style
+from moon.ui.style import (
     GRID_SIZE, COMP_W, COMP_H, PIN_RADIUS,
     COLORS, THEME_MANAGER, apply_theme_to_colors,
     _qfont, theme_revision,
@@ -64,46 +67,35 @@ from kirho.ui.style import (
 # ══════════════════════════════════════════════════════════════
 # ÍTEMS GRÁFICOS DEL CANVAS (extraídos)
 # ══════════════════════════════════════════════════════════════
-from kirho.ui.items.component_item import ComponentItem
-from kirho.ui.items.wire_item import WireItem
+from moon.ui.items.component_item import ComponentItem
+from moon.ui.items.wire_item import WireItem
 
         
 # ══════════════════════════════════════════════════════════════
 # ESCENA DEL CIRCUITO (extraída)
 # ══════════════════════════════════════════════════════════════
-from kirho.ui.scene import (
+from moon.ui.scene import (
     CircuitScene, PAPER_FORMATS,
     build_engine_components_for_item,
 )
-from kirho.ui.simulation_controller import SimulationController
-from kirho.ui.document_controller import DocumentController, ResponsivePrintPreview
-from kirho.ui.main_window_ui import MainWindowUI
-from kirho.pcb import (
+from moon.ui.simulation_controller import SimulationController
+from moon.ui.document_controller import DocumentController, ResponsivePrintPreview
+from moon.ui.main_window_ui import MainWindowUI
+from moon.pcb import (
     PcbBoard, PcbFootprint, PcbPad, PcbText, PcbTrack, PcbVia,
     footprint_names_for_type,
 )
-from kirho.ui.pcb_editor import PcbEditorWidget
-from kirho.external_libraries import ExternalLibraryManager
+from moon.ui.pcb_editor import PcbEditorWidget
+from moon.external_libraries import ExternalLibraryManager
 
 
-class CircuitView(QGraphicsView):
-    """Vista del circuito con rueda y trackpad nativos."""
+class CircuitView(CanvasView):
+    """Vista del circuito con rueda, trackpad y pantalla táctil."""
 
-    _MIN_ZOOM = 0.2
-    _MAX_ZOOM = 5.0
+    def _touch_can_drag(self):
+        return self.scene()._mode == 'select'
 
-    def _zoom_at(self, factor, position):
-        current = self.transform().m11()
-        factor = max(self._MIN_ZOOM / current, min(factor, self._MAX_ZOOM / current))
-        if factor == 1:
-            return
-
-        scene_pos = self.mapToScene(position.toPoint())
-        self.scale(factor, factor)
-        moved_pos = self.mapFromScene(scene_pos)
-        delta = moved_pos - position.toPoint()
-        self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() + delta.x())
-        self.verticalScrollBar().setValue(self.verticalScrollBar().value() + delta.y())
+    _touch_can_double_tap = _touch_can_drag
 
     def wheelEvent(self, event):
         modifiers = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier
@@ -129,7 +121,7 @@ class CircuitView(QGraphicsView):
 class MainWindow(MainWindowUI, QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(self.tr("Kirho — Circuit Simulator"))
+        self.setWindowTitle(self.tr("Moon — Circuit Simulator"))
         self.resize(1280, 800)
         self._active_theme_id = _INITIAL_THEME_ID
 
@@ -223,32 +215,6 @@ class MainWindow(MainWindowUI, QMainWindow):
             else:
                 _msg(self.tr("Clipboard is empty"))
 
-        def do_undo():
-            pcb = self._active_pcb_editor()
-            if pcb is not None:
-                _msg(self.tr("Action undone (Ctrl+Z)")) if pcb.undo() else _msg(
-                    self.tr("Nothing to undo"))
-                return
-            sc = self.scene
-            if sc is None:
-                return
-            if sc.undo():
-                _msg(self.tr("Action undone (Ctrl+Z)"))
-            else:
-                _msg(self.tr("Nothing to undo"))
-
-        def do_redo():
-            pcb = self._active_pcb_editor()
-            if pcb is not None:
-                _msg(self.tr("Action redone")) if pcb.redo() else _msg(
-                    self.tr("Nothing to redo"))
-                return
-            sc = self.scene
-            if sc is not None and sc.redo():
-                _msg(self.tr("Action redone"))
-            else:
-                _msg(self.tr("Nothing to redo"))
-
         def do_duplicate():
             pcb = self._active_pcb_editor()
             if pcb is not None:
@@ -262,10 +228,10 @@ class MainWindow(MainWindowUI, QMainWindow):
         _bind_string("Ctrl+C", do_copy)
         _bind_string("Ctrl+X", do_cut)
         _bind_string("Ctrl+V", do_paste)
-        _bind_string("Ctrl+Z", do_undo)
-        _bind_string("Ctrl+Y", do_redo)
-        _bind_string("Ctrl+Shift+Z", do_redo)
-        _bind_string("Meta+Shift+Z", do_redo)
+        _bind_string("Ctrl+Z", self._undo_active_sheet)
+        _bind_string("Ctrl+Y", self._redo_active_sheet)
+        _bind_string("Ctrl+Shift+Z", self._redo_active_sheet)
+        _bind_string("Meta+Shift+Z", self._redo_active_sheet)
         _bind_string("Ctrl+D", do_duplicate)
 
         # Rotación: event filter a nivel de QApplication.
@@ -321,7 +287,8 @@ class MainWindow(MainWindowUI, QMainWindow):
                     and sc.handle_keypad_key(event, False)):
                 return True
         elif et == QEvent.Type.Enter:
-            if getattr(self, '_tools_button', None) is obj:
+            if (getattr(self, '_tools_button', None) is obj
+                    and not self._touch_mode_action.isChecked()):
                 obj.showMenu()
         return super().eventFilter(obj, event)
 
@@ -438,7 +405,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         # Import perezoso: el diálogo importa símbolos de main.py (ComponentItem,
         # WireItem, COLORS, etc.), por eso se carga en el momento de uso para
         # evitar una importación circular en tiempo de carga del módulo.
-        from kirho.ui.dialogs.circuit_analyzer_dialog import CircuitAnalyzerDialog
+        from moon.ui.dialogs.circuit_analyzer_dialog import CircuitAnalyzerDialog
         state = getattr(self, '_analyzer_state', None)
         dlg = CircuitAnalyzerDialog(parent=self, initial_state=state)
         dlg.exec()
@@ -454,7 +421,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         recalcular al gusto."""
         if self.scene is None:
             return
-        from kirho.ui.dialogs.bode_dialog import BodeDialog
+        from moon.ui.dialogs.bode_dialog import BodeDialog
         dlg = BodeDialog(self.scene, COLORS, parent=self)
         dlg.show()
 
@@ -491,16 +458,18 @@ class MainWindow(MainWindowUI, QMainWindow):
         idx = self.tab_widget.currentIndex()
         return self._sheets[0]['view'] if idx < 0 and self._sheets else None
 
-    def _create_scene_view(self) -> Tuple[CircuitScene, QGraphicsView]:
-        scene = CircuitScene()
-        scene.external_components = dict(
-            getattr(self, '_external_components', {}))
+    def _create_scene_view(self, scene=None) -> Tuple[CircuitScene, QGraphicsView]:
+        if scene is None:
+            scene = CircuitScene()
+            scene.external_components = dict(self._external_components)
         scene.component_selected.connect(self._on_component_selected)
         scene.status_message.connect(self.statusBar().showMessage)
         scene.mode_changed.connect(
             lambda mode, source=scene: self._on_scene_mode_changed(source, mode))
         scene.logic_state_toggled.connect(self._on_logic_state_toggled)
         scene.instrument_changed.connect(self._on_instrument_changed)
+        scene.history_restoring.connect(
+            lambda: self._stop_simulation() if self._sim_running else None)
         scene.title_block_edit_requested.connect(self._edit_title_block)
 
         view = CircuitView(scene)
@@ -532,15 +501,16 @@ class MainWindow(MainWindowUI, QMainWindow):
         self.btn_wire.setChecked(mode == 'wire')
         self.btn_select.blockSignals(False)
         self.btn_wire.blockSignals(False)
+        self._touch_wire.setChecked(mode == 'wire')
         self.view.setDragMode(
             QGraphicsView.DragMode.RubberBandDrag
             if mode == 'select' else QGraphicsView.DragMode.NoDrag)
 
-    def _add_sheet(self, name: str = ''):
+    def _add_sheet(self, name: str = '', scene=None):
         if not name:
             idx = len(self._sheets) + 1
             name = self.tr("Sheet {number}").format(number=idx)
-        scene, view = self._create_scene_view()
+        scene, view = self._create_scene_view(scene)
         sheet = {'kind': 'schematic', 'scene': scene, 'view': view,
                  'widget': view, 'name': name}
         self._sheets.append(sheet)
@@ -585,6 +555,10 @@ class MainWindow(MainWindowUI, QMainWindow):
         pcb_widget.object_selected.connect(self._on_pcb_object_selected)
         pcb_widget.route_mode_changed.connect(
             lambda enabled: self._shared_actions['pcb_route'].setChecked(enabled))
+        pcb_widget.route_mode_changed.connect(
+            lambda enabled: self._touch_route.setChecked(enabled))
+        pcb_widget.route_mode_changed.connect(self._touch_via.setEnabled)
+        pcb_widget.select_action.triggered.connect(lambda: self._set_touch_pan(False))
         pcb_widget.layer_changed.connect(self._on_pcb_layer_changed)
         pcb_widget.route_status.connect(self.statusBar().showMessage)
         self._sheets.append(sheet)
@@ -596,11 +570,6 @@ class MainWindow(MainWindowUI, QMainWindow):
         if not tab or tab.get('kind') != 'pcb':
             return
         tab['widget']._regenerate()
-
-    def _set_pcb_unit(self, unit: str):
-        tab = self._active_tab()
-        if tab and tab.get('kind') == 'pcb':
-            tab['widget'].set_unit(unit)
 
     def _set_pcb_layer(self, layer: str):
         pcb = self._active_pcb_editor()
@@ -631,6 +600,8 @@ class MainWindow(MainWindowUI, QMainWindow):
             pcb.set_ratsnest_visible(visible)
 
     def _toggle_pcb_route(self, enabled: bool):
+        if enabled:
+            self._set_touch_pan(False)
         pcb = self._active_pcb_editor()
         if pcb is not None:
             pcb.set_route_mode(enabled)
@@ -642,6 +613,7 @@ class MainWindow(MainWindowUI, QMainWindow):
             action.blockSignals(False)
 
     def _set_pcb_area_mode(self):
+        self._set_touch_pan(False)
         tab = self._active_tab()
         if tab and tab.get('kind') == 'pcb':
             tab['widget'].set_area_mode(not tab['widget'].area_mode)
@@ -668,7 +640,7 @@ class MainWindow(MainWindowUI, QMainWindow):
             self._configure_external_runtimes()
             self._update_tab_mode()
             if self._sheets[index].get('kind') == 'pcb':
-                self._on_component_selected(None)
+                self._sheets[index]['widget']._emit_selection()
                 self.statusBar().showMessage(self.tr("Active tab: PCB"))
                 return
             if hasattr(self, '_snap_action'):
@@ -769,27 +741,21 @@ class MainWindow(MainWindowUI, QMainWindow):
     def _show_about(self):
         QMessageBox.about(
             self,
-            self.tr("About Kirho"),
-            self.tr("Kirho — Circuit Simulator\nVersion 0.1.0"),
+            self.tr("About Moon"),
+            self.tr("Moon — Circuit Simulator\nVersion 0.1.0"),
         )
 
     def _undo_active_sheet(self):
-        pcb = self._active_pcb_editor()
-        if pcb is not None:
-            if not pcb.undo():
-                self.statusBar().showMessage(self.tr("Nothing to undo"))
-            return
-        if self.scene is None or not self.scene.undo():
-            self.statusBar().showMessage(self.tr("Nothing to undo"))
+        editor = self._active_pcb_editor() or self.scene
+        undone = editor is not None and editor.undo()
+        self.statusBar().showMessage(self.tr("Action undone (Ctrl+Z)") if undone
+                                     else self.tr("Nothing to undo"))
 
     def _redo_active_sheet(self):
-        pcb = self._active_pcb_editor()
-        if pcb is not None:
-            if not pcb.redo():
-                self.statusBar().showMessage(self.tr("Nothing to redo"))
-            return
-        if self.scene is None or not self.scene.redo():
-            self.statusBar().showMessage(self.tr("Nothing to redo"))
+        editor = self._active_pcb_editor() or self.scene
+        redone = editor is not None and editor.redo()
+        self.statusBar().showMessage(self.tr("Action redone") if redone
+                                     else self.tr("Nothing to redo"))
 
     def _copy_active_selection(self):
         pcb = self._active_pcb_editor()
@@ -874,7 +840,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         if THEME_MANAGER.save_language(language):
             QMessageBox.information(
                 self, self.tr("Language"),
-                self.tr("Language saved. Restart Kirho to apply it."))
+                self.tr("Language saved. Restart Moon to apply it."))
 
     def _refresh_theme_in_ui(self):
         """Re-aplica stylesheet y fuerza redibujo del canvas tras cambiar tema."""
@@ -886,7 +852,8 @@ class MainWindow(MainWindowUI, QMainWindow):
 
     def _show_picker(self, category_name: str, items: List[tuple]):
         """Abre el diálogo de selección y, si se acepta, activa el modo colocación."""
-        dialog = ComponentPickerDialog(category_name, items, ComponentItem, COLORS, self)
+        dialog = ComponentPickerDialog(category_name, items, ComponentItem, COLORS, self,
+                                       touch=self.view.touch_mode)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             ctype = dialog.get_selected_type()
             if ctype:
@@ -894,50 +861,91 @@ class MainWindow(MainWindowUI, QMainWindow):
 
     def _show_subcircuit_picker(self):
         """Lista los subcircuitos de la biblioteca y activa colocación."""
-        from kirho.subcircuit_manager import SUBCIRCUIT_MANAGER
+        from moon.subcircuit_manager import SUBCIRCUIT_MANAGER
         SUBCIRCUIT_MANAGER.refresh()
         subs = SUBCIRCUIT_MANAGER.list_subcircuits()
         if not subs:
             QMessageBox.information(
                 self, self.tr("Subcircuits"),
                 self.tr("There are no subcircuits in the library.\n\n"
-                        "Create one: add Net Labels (input/output) to a sheet and "
-                        "click «＋ Create Subckt»."))
+                        "Select a circuit and click «＋ Create Subckt»."))
             return
         items = [(f"SUBCKT:{s['name']}", s['name'],
                   self.tr("⊞ {count} pins").format(count=len(s.get('ports', [])))) for s in subs]
         dialog = ComponentPickerDialog(self.tr("Subcircuits"), items,
-                                       ComponentItem, COLORS, self)
+                                       ComponentItem, COLORS, self, touch=self.view.touch_mode)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             ctype = dialog.get_selected_type()
             if ctype:
                 self._set_place_mode(ctype)
 
-    def _create_subcircuit_from_sheet(self):
-        """Empaqueta la hoja activa como un subcircuito .sub.json.
-
-        Los pines del IC se derivan de los NET LABELS de la hoja: cada
-        `sheet_label` único se convierte en un pin (NET_LABEL_IN → entrada,
-        NET_LABEL_OUT → salida, ambos → bidireccional).
-        """
-        from kirho.subcircuit_manager import SUBCIRCUIT_MANAGER
+    def _create_subcircuit(self):
+        """Guarda la selección, o la hoja activa, como un bloque reutilizable."""
+        from moon.subcircuit_manager import SUBCIRCUIT_MANAGER
         scene = self.scene
-        _LBL = ('NET_LABEL_IN', 'NET_LABEL_OUT')
-        label_items = [c for c in scene.components if c.comp_type in _LBL
-                       and (c.sheet_label or '').strip()]
-        if not label_items:
-            QMessageBox.warning(
-                self, self.tr("Create Subcircuit"),
-                self.tr("This sheet has no Net Labels.\n\n"
-                        "Add one «Net Label Input/Output» for each pin you want to "
-                        "expose; its name will become the IC pin name."))
+        if scene is None:
             return
-        nested = [c for c in scene.components if c.comp_type == 'SUBCKT']
-        body = [c for c in scene.components if c.comp_type not in _LBL
-                and c.comp_type not in ('PORT',)]
+        selected = set(scene.selectedItems())
+        scope = [c for c in scene.components if not selected or c in selected]
+        label_types = {'NET_LABEL_IN': 'in', 'NET_LABEL_OUT': 'out'}
+        body = {c for c in scope if c.comp_type not in label_types and c.comp_type != 'PORT'}
         if not body:
             QMessageBox.warning(self, self.tr("Create Subcircuit"),
-                                self.tr("This sheet has no components to package."))
+                                self.tr("Select components to package, or clear the selection to use the entire sheet."))
+            return
+
+        wire_nets = []
+        pin_node = scene.extract_netlist(wire_nets=wire_nets if selected else None)
+        internal_nets, external_nets = {}, set()
+        for item in scene.components:
+            if item.comp_type in label_types or item.comp_type == 'PORT':
+                continue
+            for index in range(1, len(item.all_pin_positions_scene()) + 1):
+                key = f"{item.name}__p{index}"
+                if item.comp_type == 'IC555':
+                    manual = item.timer_nodes[index - 1]
+                elif item.comp_type in DIGITAL_GATE_TYPES and index >= 4:
+                    extra = item.dig_input_nodes
+                    manual = extra[index - 4] if index - 4 < len(extra) else ''
+                else:
+                    manual = getattr(item, f'node{index}', '')
+                net = manual.strip() or pin_node.get(key)
+                if not net:
+                    continue
+                if net.lower() == 'gnd':
+                    net = '0'
+                if item in body:
+                    internal_nets[key] = net
+                else:
+                    external_nets.add(net)
+
+        body_nets = set(internal_nets.values())
+        labels = sorted((c for c in scope if c.comp_type in label_types),
+                        key=lambda c: (c.y(), c.x(), c.name))
+        ports = {}
+        for label in labels:
+            net = pin_node.get(f'{label.name}__p1')
+            name = (label.sheet_label or '').strip()
+            if not name or net not in body_nets or net == '0':
+                continue
+            direction = label_types[label.comp_type]
+            if net not in ports:
+                ports[net] = {'name': name, 'dir': direction}
+            elif ports[net]['dir'] != direction:
+                ports[net]['dir'] = 'bidir'
+
+        if selected:
+            used_names = {port['name'] for port in ports.values()}
+            for net in sorted((body_nets & external_nets) - ports.keys() - {'0'}):
+                name = net.removeprefix('net_').replace('__p', '.p')
+                while name in used_names:
+                    name += '_'
+                ports[net] = {'name': name, 'dir': 'bidir'}
+                used_names.add(name)
+        if not ports:
+            QMessageBox.warning(
+                self, self.tr("Create Subcircuit"),
+                self.tr("Connect a Net Label to each pin you want to expose and include it in the selection."))
             return
 
         name, ok = QInputDialog.getText(self, self.tr("Create Subcircuit"),
@@ -945,75 +953,42 @@ class MainWindow(MainWindowUI, QMainWindow):
         if not ok or not name.strip():
             return
         name = name.strip()
-        nested_used = {c.subckt_name for c in nested}
+        nested_used = {c.subckt_name for c in body if c.comp_type == 'SUBCKT'}
         if name in nested_used:
             QMessageBox.warning(self, self.tr("Create Subcircuit"),
                                 self.tr("A subcircuit cannot contain itself "
-                                        "(there is an instance of «{name}» on this sheet).").format(name=name))
+                                        "(there is an instance of «{name}» in the block).").format(name=name))
             return
-        if SUBCIRCUIT_MANAGER.exists(name):
+        SUBCIRCUIT_MANAGER.refresh()
+        overwrite = SUBCIRCUIT_MANAGER.exists(name)
+        if overwrite:
             r = QMessageBox.question(
                 self, self.tr("Create Subcircuit"),
                 self.tr("«{name}» already exists. Overwrite it?").format(name=name))
             if r != QMessageBox.StandardButton.Yes:
                 return
 
-        pin_node = scene.extract_netlist()
         full = self._serialize_sheet(scene)
-        # Los net labels y PORT no se empaquetan como componentes: su
-        # conectividad ya quedó resuelta en internal_nets (extract_netlist).
-        comp_entries = [e for e in full['components']
-                        if e['type'] not in _LBL and e['type'] != 'PORT']
-
-        # ── Agrupar net labels por sheet_label → un pin único por etiqueta ──
-        # Dirección: solo IN → 'in', solo OUT → 'out', ambos → 'bidir'.
-        # Orden estable: por posición del primer label de cada etiqueta
-        # (arriba→abajo, izq→der).
-        groups: dict = {}
-        for it in label_items:
-            lbl = it.sheet_label.strip()
-            g = groups.setdefault(lbl, {'in': False, 'out': False,
-                                        'y': it.pos().y(), 'x': it.pos().x(),
-                                        'item': it})
-            if it.comp_type == 'NET_LABEL_IN':
-                g['in'] = True
-            else:
-                g['out'] = True
-            if (round(it.pos().y()), round(it.pos().x())) < (round(g['y']),
-                                                             round(g['x'])):
-                g['y'], g['x'], g['item'] = it.pos().y(), it.pos().x(), it
-
-        ordered = sorted(groups.items(),
-                         key=lambda kv: (round(kv[1]['y']), round(kv[1]['x'])))
-        ports_def, port_nets, appearance_pins = [], {}, []
-        for lbl, g in ordered:
-            if g['in'] and g['out']:
-                d = 'bidir'
-            elif g['out']:
-                d = 'out'
-            else:
-                d = 'in'
-            ports_def.append({'name': lbl, 'dir': d})
-            # El net canónico de un grupo etiquetado en extract_netlist es la
-            # propia etiqueta; usamos el pin del label como respaldo robusto.
-            ref = g['item']
-            port_nets[lbl] = pin_node.get(f"{ref.name}__p1", lbl)
-            side = 'left' if d == 'in' else ('right' if d == 'out' else 'left')
-            appearance_pins.append({'name': lbl, 'side': side})
+        body_names = {c.name for c in body}
+        wires = full['wires']
+        if selected:
+            wires = [entry for wire, entry, net in zip(scene.wires, wires, wire_nets)
+                     if net in body_nets and (wire in selected or net not in external_nets)]
 
         definition = {
             'name': name,
-            'ports': ports_def,
-            'components': comp_entries,
-            'wires': full['wires'],
-            'port_nets': port_nets,
-            'internal_nets': pin_node,
+            'ports': list(ports.values()),
+            'components': [e for e in full['components'] if e['name'] in body_names],
+            'wires': wires,
+            'port_nets': {port['name']: net for net, port in ports.items()},
+            'internal_nets': internal_nets,
             'appearance': {
                 'label': name, 'body_color': '', 'text_color': '',
-                'pins': appearance_pins,
+                'pins': [{'name': p['name'], 'side': 'right' if p['dir'] == 'out' else 'left'}
+                         for p in ports.values()],
             },
         }
-        path = SUBCIRCUIT_MANAGER.save(definition, overwrite=True)
+        path = SUBCIRCUIT_MANAGER.save(definition, overwrite=overwrite)
         if path:
             QMessageBox.information(
                 self, self.tr("Create Subcircuit"),
@@ -1024,6 +999,7 @@ class MainWindow(MainWindowUI, QMainWindow):
                                  self.tr("The subcircuit could not be saved."))
 
     def _set_place_mode(self, comp_type: str):
+        self._set_touch_pan(False)
         self.scene.set_mode(f'place_{comp_type}')
         self.btn_select.setChecked(False)
         self.btn_wire.setChecked(False)
@@ -1031,13 +1007,17 @@ class MainWindow(MainWindowUI, QMainWindow):
         self.statusBar().showMessage(self.tr("Click the canvas to place: {component}").format(component=comp_type))
 
     def _set_wire_mode(self):
+        self._set_touch_pan(False)
         self.scene.set_mode('wire')
         self.btn_select.setChecked(False)
         self.btn_wire.setChecked(True)
         self.view.setDragMode(QGraphicsView.DragMode.NoDrag)
-        self.statusBar().showMessage(self.tr("Wire: click to start, click to finish, ESC to cancel"))
+        self.statusBar().showMessage(
+            self.tr("Wire: tap both ends. Choose Select to cancel.") if self.view.touch_mode
+            else self.tr("Wire: click to start, click to finish, ESC to cancel"))
 
     def _set_select_mode(self):
+        self._set_touch_pan(False)
         self.scene.set_mode('select')
         self.btn_select.setChecked(True)
         self.btn_wire.setChecked(False)
@@ -1401,7 +1381,9 @@ class MainWindow(MainWindowUI, QMainWindow):
             (self.tr("Type"), item.comp_type),
             (self.tr("Name"), item.name),
         ]
-        if item.comp_type not in no_value_types and not item.is_external_component():
+        if item.comp_type in TEMPERATURE_RANGES:
+            rows.append((self.tr("Temperature (°C)"), f"{item.value:g} °C"))
+        elif item.comp_type not in no_value_types and not item.is_external_component():
             rows.append((self.tr("Value"), f"{item.value} {item.unit}"))
         rows.append((self.tr("Rotation"), f"{item._angle}°"))
         if options:
@@ -1695,9 +1677,11 @@ class MainWindow(MainWindowUI, QMainWindow):
 
     def _on_footprint_changed(self, footprint_name: str):
         item = getattr(self, '_selected_component', None)
-        if item is None or footprint_name not in footprint_names_for_type(
-                item.comp_type):
+        if (self.scene is None or item not in self.scene.components
+                or item.footprint_name == footprint_name
+                or footprint_name not in footprint_names_for_type(item.comp_type)):
             return
+        self.scene.push_undo()
         item.footprint_name = footprint_name
         for row in range(self.prop_table.rowCount()):
             field = self.prop_table.item(row, 0)
@@ -1726,6 +1710,8 @@ class MainWindow(MainWindowUI, QMainWindow):
             (self.tr("Side"), footprint.side),
             (self.tr("Pads"), str(len(footprint.pads))),
         ]
+        rows.extend((self.tr('Pad {number}').format(number=pad.number), pad.net)
+                    for pad in footprint.pads)
         for label, value in rows:
             row = self.prop_table.rowCount()
             self.prop_table.insertRow(row)
@@ -1783,14 +1769,19 @@ class MainWindow(MainWindowUI, QMainWindow):
                 field.editingFinished.connect(commit)
 
     def _on_pcb_object_selected(self, selected):
+        pcb = self._active_pcb_editor()
+        if pcb is None:
+            return
+        has_properties = isinstance(selected, (PcbFootprint, PcbPad, PcbTrack, PcbVia, PcbText))
+        self.prop_label.setVisible(has_properties)
+        self.prop_table.setVisible(has_properties)
         if isinstance(selected, PcbFootprint):
             self._on_pcb_footprint_selected(selected)
             return
         self._on_component_selected(None)
-        if not isinstance(selected, (PcbPad, PcbTrack, PcbVia, PcbText)):
+        if not has_properties:
             return
-        pcb = self._active_pcb_editor()
-        format_length = pcb._format_length if pcb is not None else str
+        format_length = pcb._format_length
         if isinstance(selected, PcbPad):
             footprint = next(fp for fp in pcb.board.footprints
                              if any(pad is selected for pad in fp.pads))
@@ -1871,7 +1862,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         if reply == QMessageBox.StandardButton.Yes:
             self._clear_all_sheets()
             self._current_file = None
-            self.setWindowTitle("Kirho — Simulador de Circuitos")
+            self.setWindowTitle(self.tr("Moon — Circuit Simulator"))
             self._load_demo_circuit()
 
     def _clear_circuit(self):
@@ -1902,7 +1893,7 @@ class MainWindow(MainWindowUI, QMainWindow):
             self._add_sheet(name=self.tr("Sheet 1"))
         self.results_text.clear()
         self._current_file = None
-        self.setWindowTitle(self.tr("Kirho — Circuit Simulator"))
+        self.setWindowTitle(self.tr("Moon — Circuit Simulator"))
 
     # ── Fachada de documentos e impresión ───────────────────────────────
     def _serialize_sheet(self, scene: CircuitScene) -> dict:
@@ -1960,8 +1951,9 @@ class MainWindow(MainWindowUI, QMainWindow):
 # ══════════════════════════════════════════════════════════════
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("Kirho")
-    app.setWindowIcon(QIcon(str(Path(__file__).resolve().parent / "assets" / "kirho.png")))
+    app.setApplicationName("Moon")
+    icon_name = "apple-icon.png" if sys.platform == "darwin" else "moon.png"
+    app.setWindowIcon(QIcon(str(ASSETS / icon_name)))
     app.setStyle("Fusion")
     load_translator(app, THEME_MANAGER.load_language())
     window = MainWindow()
