@@ -2,7 +2,7 @@
 
 ## Sin publicar
 
-- **Moon.** Nuevo nombre para el simulador, con el logo de luna llena en Windows, Linux y la documentación. macOS conserva su icono actual. Los archivos de proyecto siguen usando las extensiones .csin y .kpcb.
+- **Moon.** Nuevo nombre para el simulador, con el logo de luna llena en Windows, Linux y la documentación. macOS conserva el osciloscopio verde, con el rótulo MOON. Los archivos de proyecto siguen usando las extensiones .csin y .kpcb.
 
 - **Modo táctil.** Vista → Modo táctil muestra una barra inferior con controles grandes y permite plegar el inspector. En el esquemático y la PCB, un toque selecciona y dos dedos desplazan o amplían el lienzo. La barra da acceso a cableado, ruteo y colocación de vías sin teclado.
 

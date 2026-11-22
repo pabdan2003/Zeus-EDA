@@ -41,8 +41,6 @@ install -m 0644 "$ROOT/LICENSE" "$PACKAGE_ROOT/usr/share/doc/moon/copyright"
 
 cat > "$PACKAGE_ROOT/DEBIAN/control" <<EOF
 Package: moon
-Conflicts: kirho
-Replaces: kirho
 Version: $VERSION
 Section: science
 Priority: optional

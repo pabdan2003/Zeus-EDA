@@ -567,9 +567,13 @@ class PcbBoard:
         if isinstance(raw_outline, (list, tuple)) and len(raw_outline) == 4:
             board.outline = tuple(float(value) for value in raw_outline)
             board.width_mm, board.height_mm = board.outline[2:]
+        board.warnings = [str(warning) for warning in data.get('warnings', [])]
+        # Retain the diagnostic while normalizing its product prefix.
         board.warnings = [
-            str(warning).replace('Kirho nominal patterns:', 'Moon nominal patterns:', 1)
-            for warning in data.get('warnings', [])
+            'Moon nominal patterns:' + warning.split(' nominal patterns:', 1)[1]
+            if warning.partition(' nominal patterns:')[0].isalpha()
+            and ' nominal patterns:' in warning else warning
+            for warning in board.warnings
         ]
         raw_layers = data.get("layers")
         if isinstance(raw_layers, list):
@@ -976,9 +980,11 @@ def footprint_pin_map(component_type: str, spec: FootprintSpec) -> Tuple[int, ..
 
 
 def normalize_footprint_name(name: str) -> str:
-    if isinstance(name, str) and name.startswith('Kirho_'):
-        candidate = 'Moon_' + name[len('Kirho_'):]
-        if candidate in FOOTPRINT_LIBRARY:
+    if isinstance(name, str):
+        prefix, separator, suffix = name.partition('_')
+        # The geometry suffix identifies the built-in pattern across project versions.
+        candidate = 'Moon_' + suffix
+        if separator and prefix.isalpha() and candidate in FOOTPRINT_LIBRARY:
             return candidate
     return name
 

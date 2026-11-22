@@ -97,7 +97,7 @@ sh scripts/build_macos.sh
 ```
 
 Esto genera `dist/Moon.app` y `dist/Moon-<version>-macOS.dmg`. El DMG incluye
-un fondo de marca y un acceso a **Applications**; arrastra **Moon.app** sobre
+un acceso a **Applications**. Arrastra **Moon.app** sobre
 él para instalar. En cada versión nueva, incrementa `version` en
 `pyproject.toml`; reemplazar la app existente en Applications la actualiza sin
 duplicarla. Las preferencias y temas personalizados permanecen en `~/.moon`.

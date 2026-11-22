@@ -14,7 +14,7 @@ python3 -m PyInstaller \
   --clean \
   --windowed \
   --name Moon \
-  --osx-bundle-identifier com.github.pabdan2003.kirho \
+  --osx-bundle-identifier com.github.pabdan2003.moon \
   --icon assets/apple-icon.icns \
   --add-data "moon/assets/apple-icon.png:moon/assets" \
   --add-data "moon/translations:moon/translations" \
@@ -36,7 +36,7 @@ plist_add() {
 }
 plist_add "Add :UTExportedTypeDeclarations array"
 plist_add "Add :UTExportedTypeDeclarations:0 dict"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeIdentifier string com.github.pabdan2003.kirho.csin"
+plist_add "Add :UTExportedTypeDeclarations:0:UTTypeIdentifier string com.github.pabdan2003.moon.csin"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeDescription string Moon Circuit"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeIconFile string apple-icon.icns"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo array"
@@ -44,7 +44,7 @@ plist_add "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo:0 string public.da
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification dict"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension array"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension:0 string csin"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.mime-type string application/x-kirho-circuit"
+plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.mime-type string application/x-moon-circuit"
 plist_add "Add :CFBundleDocumentTypes array"
 plist_add "Add :CFBundleDocumentTypes:0 dict"
 plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeName string Moon Circuit"
@@ -53,7 +53,7 @@ plist_add "Add :CFBundleDocumentTypes:0:LSHandlerRank string Owner"
 plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions array"
 plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:0 string csin"
 plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes array"
-plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string com.github.pabdan2003.kirho.csin"
+plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string com.github.pabdan2003.moon.csin"
 plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeIconFile string apple-icon.icns"
 plutil -lint "$PLIST" >/dev/null
 /usr/libexec/PlistBuddy -c \
@@ -78,8 +78,6 @@ trap cleanup EXIT HUP INT TERM
 MOUNT_DIR=$(hdiutil attach -readwrite -noverify -noautoopen "$DMG_RW" | sed -n 's/.*\t\(\/Volumes\/.*\)$/\1/p')
 ditto "dist/Moon.app" "$MOUNT_DIR/Moon.app"
 ln -s /Applications "$MOUNT_DIR/Applications"
-mkdir "$MOUNT_DIR/.background"
-cp assets/dmg-background.png "$MOUNT_DIR/.background/background.png"
 cp assets/apple-icon.icns "$MOUNT_DIR/.VolumeIcon.icns"
 SetFile -a V "$MOUNT_DIR/.VolumeIcon.icns"
 SetFile -a C "$MOUNT_DIR"
@@ -97,7 +95,6 @@ tell application "Finder"
     set viewOptions to the icon view options of container window
     set arrangement of viewOptions to not arranged
     set icon size of viewOptions to 128
-    set background picture of viewOptions to file ".background:background.png"
     set position of item "Moon.app" of container window to {180, 210}
     set position of item "Applications" of container window to {470, 210}
     close

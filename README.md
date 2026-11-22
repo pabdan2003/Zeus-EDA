@@ -108,7 +108,7 @@ sh scripts/build_macos.sh
 ```
 
 This produces `dist/Moon.app` and `dist/Moon-<version>-macOS.dmg`. The DMG
-includes a branded background and an **Applications** shortcut; drag
+includes an **Applications** shortcut. Drag
 **Moon.app** onto it to install. For each new release, build it with an
 increased `version` in `pyproject.toml`; replacing the existing app in
 Applications updates it in place, without duplicating the application. User

@@ -43,34 +43,3 @@ def test_user_themes_folder_includes_a_guide_and_template(tmp_path):
     assert manager.ensure_user_themes_dir() == str(path)
     assert (path / 'README.md').is_file()
     assert (path / 'theme-template.json.example').is_file()
-
-
-def test_legacy_preferences_and_themes_are_discovered(tmp_path, monkeypatch):
-    import json
-    from pathlib import Path
-    from moon.subcircuit_manager import SubcircuitManager
-
-    monkeypatch.setattr(Path, 'home', lambda: tmp_path)
-    legacy = tmp_path / '.kirho'
-    (legacy / 'themes').mkdir(parents=True)
-    (legacy / 'subcircuits').mkdir()
-    (legacy / 'config.json').write_text('{"theme": "kirho", "language": "es"}')
-    (legacy / 'themes' / 'custom.json').write_text(json.dumps({
-        'name': 'Custom theme', 'colors': BUILTIN_THEMES['dark']['colors'],
-    }))
-    (legacy / 'subcircuits' / 'old.sub.json').write_text('{"name": "Old"}')
-
-    manager = ThemeManager()
-    manager.refresh()
-    assert manager.load_selection() == 'forest'
-    assert manager.load_language() == 'es'
-    assert manager.get_theme_meta('custom')['name'] == 'Custom theme'
-    assert manager.save_selection('moon')
-    assert json.loads((tmp_path / '.moon' / 'config.json').read_text()) == {
-        'theme': 'moon', 'language': 'es',
-    }
-    assert json.loads((legacy / 'config.json').read_text())['theme'] == 'kirho'
-
-    subcircuits = SubcircuitManager()
-    subcircuits.refresh()
-    assert subcircuits.get('Old') is not None

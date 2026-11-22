@@ -169,7 +169,7 @@ def test_legacy_footprint_name_round_trips_to_moon_without_moving_pads():
     from moon.pcb import build_pcb_board
     from moon.ui.document_controller import DocumentController
 
-    previous = 'Kirho_3pin_Dbody_P2.54'
+    previous = 'Previous_3pin_Dbody_P2.54'
     current = 'Moon_3pin_Dbody_P2.54'
     scene = CircuitScene()
     transistor = scene.place_component('BJT_NPN', QPointF(), node1='collector')

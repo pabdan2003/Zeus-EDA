@@ -36,7 +36,7 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from moon.paths import LEGACY_USER_DIR_NAME, USER_DIR_NAME
+from moon.paths import USER_DIR_NAME
 
 
 class SubcircuitManager:
@@ -49,7 +49,6 @@ class SubcircuitManager:
             app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.app_dir = app_dir
         self.user_dir = str(Path.home() / USER_DIR_NAME)
-        self._legacy_dir = Path.home() / LEGACY_USER_DIR_NAME
         self._cache: Dict[str, Dict] = {}   # name -> definition dict
         self._paths: Dict[str, str] = {}    # name -> source path
 
@@ -58,7 +57,6 @@ class SubcircuitManager:
         return [
             os.path.join(self.app_dir, 'subcircuits'),
             os.path.join(self.user_dir, 'subcircuits'),
-            str(self._legacy_dir / 'subcircuits'),
         ]
 
     def user_subcircuits_dir(self) -> str:

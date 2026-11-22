@@ -14,11 +14,10 @@ import subprocess
 import sys
 from typing import List
 
-from moon.paths import LEGACY_USER_DIR_NAME, USER_DIR_NAME
+from moon.paths import USER_DIR_NAME
 
 
 BACKEND_ENTRY_POINT_GROUP = "moon.backends"
-_BACKEND_GROUPS = {BACKEND_ENTRY_POINT_GROUP, "kirho.backends"}
 
 
 class ExternalLibraryManager:
@@ -27,9 +26,6 @@ class ExternalLibraryManager:
     def __init__(self, user_dir: str | os.PathLike[str] | None = None,
                  python_executable: str | None = None):
         self.user_dir = Path(user_dir or Path.home() / USER_DIR_NAME / "libraries")
-        self._paths = [str(self.user_dir)]
-        if user_dir is None:
-            self._paths.append(str(Path.home() / LEGACY_USER_DIR_NAME / "libraries"))
         self.python_executable = python_executable or sys.executable
 
     def ensure_user_dir(self) -> str:
@@ -39,16 +35,16 @@ class ExternalLibraryManager:
 
     def activate(self) -> str:
         """Hace importables las librerías instaladas, sin importarlas todavía."""
-        for folder in reversed(self._paths):
-            if folder not in sys.path and Path(folder).is_dir():
-                sys.path.insert(0, folder)
-        return str(self.user_dir)
+        path = str(self.user_dir)
+        if path not in sys.path and self.user_dir.is_dir():
+            sys.path.insert(0, path)
+        return path
 
     def list_installed(self) -> List[dict]:
         """Lista los paquetes instalados en la carpeta externa del usuario."""
         packages = []
         for distribution in importlib.metadata.distributions(
-                path=self._paths):
+                path=[str(self.user_dir)]):
             name = distribution.metadata.get("Name") or distribution.name
             packages.append({"name": name, "version": distribution.version})
         return sorted(packages, key=lambda package: package["name"].lower())
@@ -57,10 +53,10 @@ class ExternalLibraryManager:
         """Descubre entry points de simuladores externos sin cargarlos."""
         backends = {}
         for distribution in importlib.metadata.distributions(
-                path=self._paths):
+                path=[str(self.user_dir)]):
             package = distribution.metadata.get("Name") or distribution.name
             for entry_point in distribution.entry_points:
-                if entry_point.group not in _BACKEND_GROUPS:
+                if entry_point.group != BACKEND_ENTRY_POINT_GROUP:
                     continue
                 backends.setdefault(entry_point.name, {
                     "name": entry_point.name,
@@ -106,9 +102,9 @@ class ExternalLibraryManager:
         """Carga un backend descubierto por nombre cuando Moon lo necesite."""
         self.activate()
         for distribution in importlib.metadata.distributions(
-                path=self._paths):
+                path=[str(self.user_dir)]):
             for entry_point in distribution.entry_points:
-                if (entry_point.group in _BACKEND_GROUPS
+                if (entry_point.group == BACKEND_ENTRY_POINT_GROUP
                         and entry_point.name == name):
                     return entry_point.load()
         raise LookupError(f"External backend not found: {name}")

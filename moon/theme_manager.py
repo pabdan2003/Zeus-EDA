@@ -35,7 +35,7 @@ import os
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from moon.paths import LEGACY_USER_DIR_NAME, USER_DIR_NAME
+from moon.paths import USER_DIR_NAME
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -263,7 +263,6 @@ class ThemeManager:
         self.app_dir = app_dir
 
         self.user_dir = str(Path.home() / USER_DIR_NAME)
-        self._legacy_dir = Path.home() / LEGACY_USER_DIR_NAME
         self.config_path = os.path.join(self.user_dir, self.CONFIG_FILENAME)
 
         # Caché de temas externos {id: theme_dict}
@@ -274,7 +273,6 @@ class ThemeManager:
         return [
             os.path.join(self.app_dir,  'themes'),
             os.path.join(self.user_dir, 'themes'),
-            str(self._legacy_dir / 'themes'),
         ]
 
     # ── Descubrimiento ──────────────────────────────────────────────────────
@@ -354,12 +352,8 @@ class ThemeManager:
 
     # ── Persistencia ────────────────────────────────────────────────────────
     def _read_config(self) -> dict:
-        path = Path(self.config_path)
-        legacy_path = self._legacy_dir / self.CONFIG_FILENAME
-        if path.parent == self._legacy_dir.with_name(USER_DIR_NAME) and not path.exists():
-            path = legacy_path
         try:
-            with path.open(encoding='utf-8') as f:
+            with open(self.config_path, encoding='utf-8') as f:
                 config = json.load(f)
             return config if isinstance(config, dict) else {}
         except (OSError, json.JSONDecodeError):
@@ -368,8 +362,6 @@ class ThemeManager:
     def _save_config_value(self, key: str, value: str) -> bool:
         config = self._read_config()
         config[key] = value
-        if config.get('theme') == 'kirho':
-            config['theme'] = 'forest'
         try:
             os.makedirs(self.user_dir, exist_ok=True)
             with open(self.config_path, 'w', encoding='utf-8') as f:
@@ -380,8 +372,6 @@ class ThemeManager:
 
     def load_selection(self) -> str:
         theme_id = self._read_config().get('theme', DEFAULT_THEME_ID)
-        if theme_id == 'kirho':
-            return 'forest'
         return theme_id if isinstance(theme_id, str) else DEFAULT_THEME_ID
 
     def save_selection(self, theme_id: str) -> bool:

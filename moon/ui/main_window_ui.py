@@ -336,10 +336,8 @@ class MainWindowUI:
         self._touch_settings = QSettings('Moon', 'Moon')
         self._touch_mode_action = view_menu.addAction(self.tr("Touch Mode"))
         self._touch_mode_action.setCheckable(True)
-        touch_settings = self._touch_settings
-        if not touch_settings.contains('touchMode'):
-            touch_settings = QSettings('Kirho', 'Kirho')
-        self._touch_mode_action.setChecked(touch_settings.value('touchMode', False, type=bool))
+        self._touch_mode_action.setChecked(
+            self._touch_settings.value('touchMode', False, type=bool))
         self._touch_mode_action.toggled.connect(self._set_touch_mode)
 
         self._paper_visibility_action = view_menu.addAction(
