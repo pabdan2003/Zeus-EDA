@@ -1952,8 +1952,10 @@ class MainWindow(MainWindowUI, QMainWindow):
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Moon")
-    icon_name = "apple-icon.png" if sys.platform == "darwin" else "moon.png"
-    app.setWindowIcon(QIcon(str(ASSETS / icon_name)))
+    # Finder and the Dock use the packaged icon, including its native appearances.
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        icon_name = "apple-icon.png" if sys.platform == "darwin" else "moon.png"
+        app.setWindowIcon(QIcon(str(ASSETS / icon_name)))
     app.setStyle("Fusion")
     load_translator(app, THEME_MANAGER.load_language())
     window = MainWindow()

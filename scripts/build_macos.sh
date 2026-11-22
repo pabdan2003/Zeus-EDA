@@ -55,12 +55,43 @@ plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:0 string csin"
 plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes array"
 plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string com.github.pabdan2003.moon.csin"
 plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeIconFile string apple-icon.icns"
+
+# Prefer the system-rendered icon while retaining CFBundleIconFile for older macOS.
+if ! xcrun --find actool >/dev/null 2>&1 \
+    && [ -z "${DEVELOPER_DIR:-}" ] \
+    && [ -d /Applications/Xcode.app/Contents/Developer ]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
+if xcrun --find actool >/dev/null 2>&1; then
+  (
+    CATALOG_TMP=$(mktemp -d)
+    trap 'rm -rf "$CATALOG_TMP"' EXIT
+    xcrun actool assets/MoonAppIcon.icon \
+      --compile "$CATALOG_TMP" \
+      --app-icon MoonAppIcon \
+      --output-partial-info-plist "$CATALOG_TMP/IconInfo.plist" \
+      --enable-on-demand-resources NO \
+      --development-region en \
+      --target-device mac \
+      --minimum-deployment-target 12.0 \
+      --platform macosx
+    test -s "$CATALOG_TMP/Assets.car"
+    cp "$CATALOG_TMP/Assets.car" "dist/Moon.app/Contents/Resources/"
+    plist_add "Add :CFBundleIconName string MoonAppIcon"
+  )
+else
+  echo "Xcode asset compiler unavailable. Using the static macOS icon." >&2
+fi
 plutil -lint "$PLIST" >/dev/null
 /usr/libexec/PlistBuddy -c \
   "Print :CFBundleDocumentTypes:0:LSItemContentTypes:0" "$PLIST" >/dev/null
 /usr/libexec/PlistBuddy -c \
   "Print :UTExportedTypeDeclarations:0:UTTypeIconFile" "$PLIST" >/dev/null
 codesign --force --deep --sign - "dist/Moon.app"
+
+if [ "${1:-}" = "--app-only" ]; then
+  exit 0
+fi
 
 rm -f "$DMG" "$DMG_RW"
 DMG_SIZE_KB=$(du -sk "dist/Moon.app" | awk '{print $1 + 12288}')

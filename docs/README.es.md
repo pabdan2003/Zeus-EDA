@@ -102,6 +102,10 @@ un acceso a **Applications**. Arrastra **Moon.app** sobre
 `pyproject.toml`; reemplazar la app existente en Applications la actualiza sin
 duplicarla. Las preferencias y temas personalizados permanecen en `~/.moon`.
 
+Si el compilador de recursos de Xcode está disponible, la compilación incluye
+el icono por capas de `assets/MoonAppIcon.icon`. Con solo Command Line Tools
+se usa el icono estático. Usa `--app-only` para compilar la app sin crear un DMG.
+
 Antes de distribuir fuera de un grupo pequeño y confiable, firma y notariza la
 app con un certificado de Apple Developer; de lo contrario macOS mostrará una
 advertencia de seguridad en el primer inicio.

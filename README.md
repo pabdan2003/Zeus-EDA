@@ -114,6 +114,10 @@ increased `version` in `pyproject.toml`; replacing the existing app in
 Applications updates it in place, without duplicating the application. User
 preferences and custom themes remain in `~/.moon`.
 
+When the Xcode asset compiler is available, the build includes the layered
+macOS icon in `assets/MoonAppIcon.icon`. Builds with Command Line Tools alone
+use the static icon. Pass `--app-only` to build the app without creating a DMG.
+
 Before distributing outside a small trusted group, sign and notarize the app
 with an Apple Developer certificate; otherwise macOS will show a security
 warning on first launch.
