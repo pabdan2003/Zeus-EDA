@@ -1,30 +1,30 @@
 <p align="center">
-  <img src="moon/assets/moon.png" width="160" alt="Moon">
+  <img src="docs/img/moon-eda-banner.png" alt="Moon EDA — Electronic Design Automation. Schematics, simulation, and PCB layout." width="100%">
   <br>
-  <a href="https://github.com/pabdan2003/Moon-EDA/releases/latest"><img src="https://img.shields.io/github/v/release/pabdan2003/Moon-EDA?style=flat-square&label=release&labelColor=211c38&color=8174bd" alt="Latest release"></a>
+  <a href="https://github.com/pabdan2003/Moon-EDA/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/pre--release-v0.1.0-8174bd?style=flat-square&labelColor=211c38" alt="Pre-release v0.1.0"></a>
   <a href="https://github.com/pabdan2003/Moon-EDA/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pabdan2003/Moon-EDA/ci.yml?branch=main&style=flat-square&label=tests&labelColor=211c38&color=8174bd" alt="Test status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d6c8ff?style=flat-square&labelColor=211c38" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10%2B-d6c8ff?style=flat-square&logo=python&logoColor=d6c8ff&labelColor=211c38" alt="Python 3.10+"></a>
 </p>
 
-# Moon
+# Moon EDA
 
-**Measure · Generate · Explore** with an open-source electronic circuit simulator for analog, digital, and mixed-signal systems.
+Moon is an open-source **EDA (electronic design automation)** application for drawing schematics, simulating analog, digital, and mixed-signal circuits, and laying out PCBs.
 
 <p align="center">
-  <a href="#-quick-start">Quick start</a> ·
-  <a href="#-features">Features</a> ·
-  <a href="#-downloads">Downloads</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#downloads">Downloads</a> ·
   <a href="docs/README.es.md">Documentación en español</a>
 </p>
 
-Moon is a schematic-capture and simulation environment built with Python + PyQt6. Its custom MNA (Modified Nodal Analysis) engine solves DC, AC, and transient analyses from the same netlist, with virtual instruments (a multimeter, two-channel oscilloscope, and function generator) integrated into the canvas.
+The schematic editor integrates a multimeter, two-channel oscilloscope, and function generator. Moon uses Python and PyQt6, with a custom modified nodal analysis (MNA) engine for DC, AC, and transient simulation.
 
 ![Main interface](docs/img/screenshot-main.png)
 
 ---
 
-## ⚙️ Features
+## Features
 
 ### Simulation engine
 
@@ -54,6 +54,11 @@ into the schematic editor.
 - **Multimeter** — DC/AC voltage, current and resistance readings between two schematic pins.
 - **Oscilloscope** — two differential channels with configurable time base and vertical scale; it can also read the optional serial hardware stream.
 - **Function generator** — sine, square and triangle waveforms with amplitude, frequency and offset controls.
+
+### PCB layout
+
+Generate a board from the schematic, assign footprints, route tracks and vias,
+and check clearances and unconnected nets with DRC.
 
 ### Additional tools
 
@@ -135,21 +140,23 @@ py -m pip install ".[build]"
 This produces `dist\Moon-<version>-Windows-x64-Setup.exe` with Start menu and
 optional desktop shortcuts.
 
-## 💾 Downloads
+## Downloads
 
-| Platform | Status | Download |
+[Pre-release v0.1.0](https://github.com/pabdan2003/Moon-EDA/releases/tag/v0.1.0) includes builds for the platforms below.
+The published binaries still use the former **Kirho** name.
+
+| Platform | Architecture | Download |
 | --- | --- | --- |
-| macOS (Apple Silicon) | Available | [Latest release](https://github.com/pabdan2003/Moon-EDA/releases/latest) |
-| Windows (x64) | Testing | Build the installer locally |
-| Linux | Coming soon | — |
+| macOS | Apple Silicon | [Disk image (.dmg)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-macOS.dmg) |
+| Windows | x64 | [Installer (.exe)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-Setup.exe) · [Portable (.zip)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-portable.zip) |
+| Linux (Debian / Ubuntu / Kubuntu) | amd64 | [Debian package (.deb)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-amd64.deb) |
+| Linux (Debian / Ubuntu / Kubuntu) | arm64 | [Debian package (.deb)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-arm64.deb) |
 
-For macOS, download the `.dmg` asset from the release, open it, and drag
-**Moon.app** to **Applications**. The current build is for Apple Silicon
-(M1, M2, M3, M4, or M5); an Intel macOS build is not available yet.
+On macOS, open the disk image and drag the included app to **Applications**.
 
 ---
 
-## 🚀 Quick start
+## Quick start
 
 1. Start Moon with `python main.py`.
 2. Choose a category and component, then click the canvas to place it.

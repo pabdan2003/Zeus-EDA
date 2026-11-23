@@ -1,12 +1,12 @@
-# Moon
+<img src="img/moon-eda-banner.png" alt="Moon EDA. Diseño de esquemáticos, simulación y diseño de PCB." width="100%">
 
-<img src="../moon/assets/moon.png" width="160" alt="Moon">
+# Moon EDA
 
-**Simulador de circuitos electrónicos open source — analógico, digital y señal mixta.**
+Moon es una aplicación **EDA (automatización del diseño electrónico)** de código abierto para dibujar esquemáticos, simular circuitos analógicos, digitales y de señal mixta, y diseñar placas PCB.
 
 [Read the English documentation in the project README](../README.md).
 
-Moon es un entorno de captura de esquemáticos y simulación construido en Python + PyQt6, con un motor MNA (Modified Nodal Analysis) propio que resuelve DC, AC y transitorios sobre el mismo netlist, e instrumentos virtuales (multímetro, osciloscopio de 2 canales y generador de funciones) integrados en el canvas.
+El editor integra un multímetro, un osciloscopio de dos canales y un generador de funciones. Moon usa Python y PyQt6, con un motor propio de análisis nodal modificado (MNA) para simulación DC, AC y transitoria.
 
 ![Captura principal](img/screenshot-main.png)
 
@@ -125,15 +125,17 @@ Inicio y, opcionalmente, en el escritorio.
 
 ## Descargas
 
-| Plataforma | Estado | Descarga |
-| --- | --- | --- |
-| macOS (Apple Silicon) | Disponible | [Última versión](https://github.com/pabdan2003/Moon-EDA/releases/latest) |
-| Windows (x64) | Pruebas | Compila el instalador localmente |
-| Linux | Próximamente | — |
+La [pre-release v0.1.0](https://github.com/pabdan2003/Moon-EDA/releases/tag/v0.1.0) incluye compilaciones para las plataformas de la tabla.
+Los binarios publicados todavía llevan el nombre anterior **Kirho**.
 
-En macOS, descarga el archivo `.dmg` de la versión, ábrelo y arrastra
-**Moon.app** a **Applications**. La compilación actual es para Apple Silicon
-(M1, M2, M3, M4 o M5); aún no hay una compilación para Mac Intel.
+| Plataforma | Arquitectura | Descarga |
+| --- | --- | --- |
+| macOS | Apple Silicon | [Imagen de disco (.dmg)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-macOS.dmg) |
+| Windows | x64 | [Instalador (.exe)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-Setup.exe) · [Portable (.zip)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-portable.zip) |
+| Linux (Debian / Ubuntu / Kubuntu) | amd64 | [Paquete Debian (.deb)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-amd64.deb) |
+| Linux (Debian / Ubuntu / Kubuntu) | arm64 | [Paquete Debian (.deb)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-arm64.deb) |
+
+En macOS, abrí la imagen de disco y arrastrá la aplicación incluida a **Aplicaciones**.
 
 ---
 
