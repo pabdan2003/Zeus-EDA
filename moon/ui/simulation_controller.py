@@ -215,7 +215,6 @@ class SimulationController:
         )
         if (flags.has_bridges or bool(flags.implicit_boundary_nodes)) and not digital_indicator_circuit:
             self.run_btn.setChecked(False)
-            self.run_btn.setText(self.tr("▶  SIMULATE"))
             self._run_simulation_auto(flags, pin_node)
         elif flags.has_ac:
             self._start_live_transient(flags, pin_node)
@@ -223,7 +222,6 @@ class SimulationController:
         elif flags.has_dc or flags.has_digital:
             self._sim_running = True
             self._sim_mode    = 'dc_tick'
-            self.run_btn.setText(self.tr("■  STOP"))
             self._sim_timer.setInterval(self._DC_TICK_MS)
             self._run_simulation_dc()
             firmware_running = self._start_external_firmware()
@@ -231,9 +229,8 @@ class SimulationController:
                 self._sim_timer.start()
         else:
             self.run_btn.setChecked(False)
-            self.run_btn.setText(self.tr("▶  SIMULATE"))
             self.results_text.setPlainText(self.tr(
-                "⚠  No components were found to simulate.\n"
+                "[!] No components were found to simulate.\n"
                 "Add components to the canvas and connect them to ground."))
 
     def _stop_simulation(self):
@@ -254,7 +251,6 @@ class SimulationController:
         self._live_adaptive       = True
         self._external_gpio_values.clear()
         self.run_btn.setChecked(False)
-        self.run_btn.setText(self.tr("▶  SIMULATE"))
         for sheet in self._schematic_sheets():
             for item in sheet['scene'].components:
                 if item.comp_type in ComponentItem.LIGHT_TYPES:
@@ -389,7 +385,7 @@ class SimulationController:
 
         if not analog_comps:
             self.results_text.setPlainText(
-                self.tr("⚠  There are no analog components to simulate."))
+                self.tr("[!] There are no analog components to simulate."))
             self._stop_simulation()
             return
 
@@ -437,7 +433,6 @@ class SimulationController:
         # solver; los no lineales mantienen el control adaptativo.
         self._live_adaptive = bool(flags.has_nonlinear)
 
-        self.run_btn.setText(self.tr("■  STOP"))
         self.run_btn.setChecked(True)
         self._sim_timer.setInterval(self._LIVE_TICK_MS)
         self._sim_timer.start()
@@ -459,7 +454,7 @@ class SimulationController:
         if build_errors:
             msg.append("")
             msg.append("── Warnings ──")
-            msg.extend([f"  ⚠ {e}" for e in build_errors])
+            msg.extend([f"  [!] {e}" for e in build_errors])
         self.results_text.setPlainText("\n".join(msg))
 
     def _tick_live_transient(self):
@@ -853,7 +848,7 @@ class SimulationController:
         out = [self.tr("═══ SIMULATION ({mode}) ═══").format(mode=_mode_str),
                f"  {flags.summary()}", ""]
         if flags.warnings:
-            out.extend([f"  ⚠ {w}" for w in flags.warnings]); out.append("")
+            out.extend([f"  [!] {w}" for w in flags.warnings]); out.append("")
 
         analog_comps, build_errors = self._build_analog_components(
             sim_components, pin_node)
@@ -1117,7 +1112,7 @@ class SimulationController:
 
         if build_errors:
             out.append("── Warnings ──")
-            out.extend([f"  ⚠ {e}" for e in build_errors])
+            out.extend([f"  [!] {e}" for e in build_errors])
         self.results_text.setPlainText("\n".join(out))
         self.scene.update()
 
@@ -1317,7 +1312,7 @@ class SimulationController:
             if 'iterations' in result:
                 out.append(self.tr("\n  [NR converged in {iterations} iterations]").format(iterations=result['iterations']))
             if 'warning' in result:
-                out.append(f"\n  ⚠ {result['warning']}")
+                out.append(f"\n  [!] {result['warning']}")
 
             # Puntos de operación de componentes no-lineales
             if result.get('operating_points'):
@@ -1405,7 +1400,7 @@ class SimulationController:
 
         if errors and not silent:
             out.append("\n── Warnings ──")
-            out.extend([f"  ⚠ {e}" for e in errors])
+            out.extend([f"  [!] {e}" for e in errors])
 
         # Evaluar puertas digitales y actualizar LEDs en su salida
         if result.get('success'):
@@ -1691,7 +1686,7 @@ class SimulationController:
         ac_items = [it for it in sim_comps if it.comp_type in ('VAC', 'FGEN')]
         if not ac_items:
             self.results_text.setPlainText(self.tr(
-                "⚠  There are no AC sources in the circuit.\n"
+                "[!] There are no AC sources in the circuit.\n"
                 "Add a VAC or FGEN source for AC analysis."))
             return
 
@@ -1763,7 +1758,7 @@ class SimulationController:
                 errors.append(f"{item.name}: {e}")
 
         if not components:
-            self.results_text.setPlainText("⚠  There are no simulatable components.")
+            self.results_text.setPlainText("[!] There are no simulatable components.")
             return
 
         solver = MNASolver()
@@ -1772,7 +1767,7 @@ class SimulationController:
         out = [self.tr("═══ AC ANALYSIS ═══"), self.tr("  Frequency: {frequency} Hz").format(frequency=freq), ""]
 
         if errors:
-            out.append(self.tr("⚠ Warnings:"))
+            out.append(self.tr("[!] Warnings:"))
             out += [f"  {e}" for e in errors]
             out.append("")
 
@@ -1920,7 +1915,7 @@ class SimulationController:
                         it.led_on = on
                         it.update()
                 else:
-                    out.append(self.tr("\n  ⚠ Rectified-side DC analysis failed: {error}").format(error=dc_res.get('error')))
+                    out.append(self.tr("\n  [!] Rectified-side DC analysis failed: {error}").format(error=dc_res.get('error')))
 
         # ── Potencias por componente ──────────────────────────────────────
         out.append(self.tr("\n── Power by component ──"))
@@ -1939,10 +1934,10 @@ class SimulationController:
         out.append(f"  S  = {t['S']:.4f} VA     (apparent power)")
         out.append(f"  fp = {t['fp']:.4f}  ({self._localized_power_factor_type(t['fp_type'])})")
         out.append("")
-        out.append(self.tr("  [Click '📐 View Power Triangle']"))
+        out.append(self.tr("  [Click 'View Power Triangle']"))
 
         if result.get('warning'):
-            out.append(f"\n⚠ {result['warning']}")
+            out.append(f"\n[!] {result['warning']}")
 
         self.results_text.setPlainText('\n'.join(out))
         self._last_ac_result = result

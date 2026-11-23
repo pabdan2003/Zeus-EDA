@@ -373,8 +373,8 @@
     </message>
     <message>
         <location filename="../ui/dialogs/circuit_analyzer_dialog.py" line="909"/>
-        <source>⚙  Build Circuit Automatically</source>
-        <translation>⚙  Construir circuito automáticamente</translation>
+        <source>Build Circuit Automatically</source>
+        <translation>Construir circuito automáticamente</translation>
     </message>
     <message>
         <location filename="../ui/dialogs/circuit_analyzer_dialog.py" line="911"/>
@@ -1555,8 +1555,8 @@ Si la simulación está activa, el efecto se ve al instante.</translation>
     </message>
     <message>
         <location filename="../../main.py" line="572"/>
-        <source>📐  View Power Triangle</source>
-        <translation>📐  Ver Triángulo de Potencia</translation>
+        <source>View Power Triangle</source>
+        <translation>Ver Triángulo de Potencia</translation>
     </message>
     <message>
         <location filename="../../main.py" line="586"/>
@@ -1855,8 +1855,8 @@ Si la simulación está activa, el efecto se ve al instante.</translation>
     </message>
     <message>
         <location filename="../../main.py" line="628"/>
-        <source>⚙ Settings</source>
-        <translation>⚙ Configuración</translation>
+        <source>Settings</source>
+        <translation>Configuración</translation>
     </message>
     <message>
         <location filename="../../main.py" line="631"/>
@@ -1924,22 +1924,12 @@ Si la simulación está activa, el efecto se ve al instante.</translation>
         <translation>Crea un subcircuito reutilizable a partir de la selección, o de toda la hoja si no hay selección.</translation>
     </message>
     <message>
-        <location filename="../../main.py" line="768"/>
-        <source>↖ Select</source>
-        <translation>↖ Seleccionar</translation>
-    </message>
-    <message>
-        <location filename="../../main.py" line="777"/>
-        <source>✏ Wire</source>
-        <translation>✏ Cable</translation>
-    </message>
-    <message>
         <location filename="../../main.py" line="789"/>
         <location filename="../../main.py" line="1127"/>
         <location filename="../../main.py" line="1140"/>
         <location filename="../../main.py" line="1160"/>
-        <source>▶  SIMULATE</source>
-        <translation>▶  SIMULAR</translation>
+        <source>SIMULATE</source>
+        <translation>SIMULAR</translation>
     </message>
     <message>
         <location filename="../../main.py" line="793"/>
@@ -2036,20 +2026,20 @@ Disponible en «⊞ Subcircuitos».</translation>
     <message>
         <location filename="../../main.py" line="1134"/>
         <location filename="../../main.py" line="1270"/>
-        <source>■  STOP</source>
-        <translation>■  DETENER</translation>
+        <source>STOP</source>
+        <translation>DETENER</translation>
     </message>
     <message>
         <location filename="../../main.py" line="1142"/>
-        <source>⚠  No components were found to simulate.
+        <source>[!] No components were found to simulate.
 Add components to the canvas and connect them to ground.</source>
-        <translation>⚠  No se encontraron componentes para simular.
+        <translation>[!] No se encontraron componentes para simular.
 Añade componentes al canvas y conéctalos a tierra.</translation>
     </message>
     <message>
         <location filename="../../main.py" line="1226"/>
-        <source>⚠  There are no analog components to simulate.</source>
-        <translation>⚠  No hay componentes analógicos para simular.</translation>
+        <source>[!] There are no analog components to simulate.</source>
+        <translation>[!] No hay componentes analógicos para simular.</translation>
     </message>
     <message>
         <location filename="../../main.py" line="1276"/>
@@ -2190,9 +2180,9 @@ Verifica que el circuito tenga:</translation>
     </message>
     <message>
         <location filename="../../main.py" line="2397"/>
-        <source>⚠  There are no AC sources in the circuit.
+        <source>[!] There are no AC sources in the circuit.
 Add a VAC or FGEN source for AC analysis.</source>
-        <translation>⚠  No hay fuentes AC en el circuito.
+        <translation>[!] No hay fuentes AC en el circuito.
 Agrega una fuente VAC o FGEN para el análisis AC.</translation>
     </message>
     <message>
@@ -2217,8 +2207,8 @@ Agrega una fuente VAC o FGEN para el análisis AC.</translation>
     </message>
     <message>
         <location filename="../../main.py" line="2478"/>
-        <source>⚠ Warnings:</source>
-        <translation>⚠ Advertencias:</translation>
+        <source>[!] Warnings:</source>
+        <translation>[!] Advertencias:</translation>
     </message>
     <message>
         <location filename="../../main.py" line="2483"/>
@@ -2250,9 +2240,9 @@ Agrega una fuente VAC o FGEN para el análisis AC.</translation>
     <message>
         <location filename="../../main.py" line="2629"/>
         <source>
-  ⚠ Rectified-side DC analysis failed: {error}</source>
+  [!] Rectified-side DC analysis failed: {error}</source>
         <translation>
-  ⚠ Análisis DC del lado rectificado falló: {error}</translation>
+  [!] Análisis DC del lado rectificado falló: {error}</translation>
     </message>
     <message>
         <location filename="../../main.py" line="2632"/>
@@ -2270,8 +2260,8 @@ Agrega una fuente VAC o FGEN para el análisis AC.</translation>
     </message>
     <message>
         <location filename="../../main.py" line="2648"/>
-        <source>  [Click &apos;📐 View Power Triangle&apos;]</source>
-        <translation>  [Haz clic en &apos;📐 Ver Triángulo de Potencia&apos;]</translation>
+        <source>  [Click &apos;View Power Triangle&apos;]</source>
+        <translation>  [Haz clic en &apos;Ver Triángulo de Potencia&apos;]</translation>
     </message>
     <message>
         <location filename="../../main.py" line="2780"/>
@@ -2456,7 +2446,7 @@ V1=10V, R1=R2=1kΩ
 
 Expected: V(B) = 5.0 V
 
-Press ▶ SIMULATE to verify.
+Press SIMULATE to verify.
 
 Tip: double-click a component
 to edit its nodes and values.</source>
@@ -2465,7 +2455,7 @@ V1=10V, R1=R2=1kΩ
 
 Esperado: V(B) = 5.0 V
 
-Presiona ▶ SIMULAR para verificar.
+Presiona SIMULAR para verificar.
 
 Tip: doble clic sobre un componente
 para editar sus nodos y valores.</translation>
@@ -3013,6 +3003,10 @@ Capacitivo: fuerza un Q resultante negativo.</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
+        <source>Open libraries folder</source>
+        <translation>Abrir carpeta de bibliotecas</translation>
+    </message>
+    <message>
         <location filename="../ui/dialogs/settings_dialog.py" line="33"/>
         <source>Settings</source>
         <translation>Configuración</translation>
@@ -3036,8 +3030,8 @@ Se aplica de inmediato y se recuerda entre sesiones.</translation>
     </message>
     <message>
         <location filename="../ui/dialogs/settings_dialog.py" line="64"/>
-        <source>📁  Open themes folder</source>
-        <translation>📁  Abrir carpeta de temas</translation>
+        <source>Open themes folder</source>
+        <translation>Abrir carpeta de temas</translation>
     </message>
     <message>
         <location filename="../ui/dialogs/settings_dialog.py" line="66"/>
@@ -3048,8 +3042,8 @@ para añadir tus propios temas.</translation>
     </message>
     <message>
         <location filename="../ui/dialogs/settings_dialog.py" line="71"/>
-        <source>🔄  Reload list</source>
-        <translation>🔄  Recargar lista</translation>
+        <source>Reload list</source>
+        <translation>Recargar lista</translation>
     </message>
     <message>
         <location filename="../ui/dialogs/settings_dialog.py" line="73"/>
@@ -3060,8 +3054,8 @@ archivos .json, sin reiniciar la aplicación.</translation>
     </message>
     <message>
         <location filename="../ui/dialogs/settings_dialog.py" line="78"/>
-        <source>💾  Export current theme…</source>
-        <translation>💾  Exportar tema actual…</translation>
+        <source>Export current theme…</source>
+        <translation>Exportar tema actual…</translation>
     </message>
     <message>
         <location filename="../ui/dialogs/settings_dialog.py" line="80"/>

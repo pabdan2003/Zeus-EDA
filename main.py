@@ -1848,7 +1848,7 @@ class MainWindow(MainWindowUI, QMainWindow):
             self.tr("Demo circuit: voltage divider\n"
             "V1=10V, R1=R2=1kΩ\n\n"
             "Expected: V(B) = 5.0 V\n\n"
-            "Press ▶ SIMULATE to verify.\n\n"
+            "Press SIMULATE to verify.\n\n"
             "Tip: double-click a component\nto edit its nodes and values.")
         )
 

@@ -145,7 +145,7 @@ class MixedSimResult:
                 f"{self.analog_dt_stats.get('mean',0):.2e} s"
             )
         for w in self.warnings:
-            lines.append(f"  ⚠  {w}")
+            lines.append(f"  [!] {w}")
         return '\n'.join(lines)
 
 

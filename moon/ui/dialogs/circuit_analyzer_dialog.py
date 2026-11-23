@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QColor, QPen, QBrush, QFont
 from PyQt6.QtCore import Qt, QPointF
 
+from moon.ui.monochrome_icons import line_icon
 from moon.ui.style import COLORS, GRID_SIZE, _qfont
 from moon.ui.items.component_item import ComponentItem
 from moon.ui.items.wire_item import WireItem
@@ -906,7 +907,7 @@ class CircuitAnalyzerDialog(QDialog):
         # Botón futuro: armar circuito automáticamente
         btn_row = QHBoxLayout()
         btn_row.addStretch(1)
-        self.btn_build_circuit = QPushButton(self.tr("⚙  Build Circuit Automatically"))
+        self.btn_build_circuit = QPushButton(line_icon("settings"), self.tr("Build Circuit Automatically"))
         self.btn_build_circuit.setToolTip(
             self.tr("Generates and places the required logic gates on a new sheet, "
                     "connecting them according to the SOP equations."))

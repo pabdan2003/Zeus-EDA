@@ -12,6 +12,7 @@ from PyQt6.QtGui import QAction, QFont, QKeySequence
 from PyQt6.QtCore import QSettings, Qt
 
 from moon.analog_parts import ANALOG_PARTS, OP_AMPS, VOLTAGE_SENSORS
+from moon.ui.monochrome_icons import line_icon
 from moon.ui.scene import PAPER_FORMATS
 from moon.pcb import LAYER_COLORS
 from moon.ui.style import (
@@ -175,7 +176,7 @@ class MainWindowUI:
         layout.addWidget(self.results_text)
 
         # Botón triángulo de potencia (visible solo tras análisis AC)
-        self.btn_power_triangle = QPushButton(self.tr("📐  View Power Triangle"))
+        self.btn_power_triangle = QPushButton(line_icon("power"), self.tr("View Power Triangle"))
         self.btn_power_triangle.setFont(_qfont('Menlo', 9))
         self.btn_power_triangle.setVisible(False)
         self.btn_power_triangle.clicked.connect(self._show_power_triangle)
@@ -201,7 +202,7 @@ class MainWindowUI:
             ('zoom_in', 'Zoom +', lambda: self.view and self.view.zoom_center(1.2), None),
             ('zoom_out', 'Zoom −', lambda: self.view and self.view.zoom_center(1 / 1.2), None),
             ('reset', 'Reset', self._reset_zoom, 'Ctrl+0'),
-            ('settings', '⚙ Settings', self._open_settings_dialog, 'Ctrl+,'),
+            ('settings', 'Settings', self._open_settings_dialog, 'Ctrl+,'),
             ('undo', 'Undo', self._undo_active_sheet, None),
             ('redo', 'Redo', self._redo_active_sheet, None),
             ('copy', 'Copy', self._copy_active_selection, None),
@@ -231,6 +232,7 @@ class MainWindowUI:
             action.triggered.connect(slot)
             self._shared_actions[key] = action
 
+        self._shared_actions['settings'].setIcon(line_icon('settings'))
         self._shared_actions['print'].setShortcut(
             QKeySequence(QKeySequence.StandardKey.Print))
 
@@ -287,6 +289,7 @@ class MainWindowUI:
         act_settings.setToolTip(
             self.tr("Open settings window (themes, preferences…)") )
         tb.addAction(act_settings)
+        tb.widgetForAction(act_settings).setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
         self._current_file: Optional[str] = None
         self._pcb_file: Optional[str] = None
@@ -392,7 +395,7 @@ class MainWindowUI:
         categories = [
             (self.tr("Passive"), [
                 ('R',    'Resistor',      '━┤ZZZ├━'),
-                ('POT',  'Potentiometer', '━┤Z↗├━'),
+                ('POT',  'Potentiometer', '━┤Z⇗├━'),
                 ('C',    'Capacitor',     '━┤  ├━'),
                 ('L',    'Inductor',      '━⌒⌒⌒━'),
                 ('Z',    'Impedance',     '━┤▭├━'),
@@ -429,7 +432,7 @@ class MainWindowUI:
                 ('DPDT', 'DPDT switch',   '━o/ o━\n━o/ o━'),
                 ('RELAY','Relay',         '⌁'),
                 ('LAMP', 'Bulb', '(*)'),
-                ('KEYPAD4X4', '4x4 Keypad', '⌨'),
+                ('KEYPAD4X4', '4x4 Keypad', ''),
             ]),
             (self.tr("Reference"), [
                 ('GND',          'Ground',          '⏚'),
@@ -503,7 +506,7 @@ class MainWindowUI:
         tb.addSeparator()
 
         # ── Herramientas ─────────────────────────────────────────────────
-        self.btn_select = QPushButton(self.tr("↖ Select"))
+        self.btn_select = QPushButton(line_icon("select"), self.tr("Select"))
         self.btn_select.setFont(_qfont('Menlo', 9))
         self.btn_select.setFixedHeight(28)
         self.btn_select.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -512,7 +515,7 @@ class MainWindowUI:
         self.btn_select.clicked.connect(self._set_select_mode)
         tb.addWidget(self.btn_select)
 
-        self.btn_wire = QPushButton(self.tr("✏ Wire"))
+        self.btn_wire = QPushButton(line_icon("wire"), self.tr("Wire"))
         self.btn_wire.setFont(_qfont('Menlo', 9))
         self.btn_wire.setFixedHeight(28)
         self.btn_wire.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -524,12 +527,13 @@ class MainWindowUI:
 
         # ── Simulación ─────────────────────────────────────────────────────
         # Estándar lógico fijo: CMOS 5 V (no expuesto en la UI)
-        self.run_btn = QPushButton(self.tr("▶  SIMULATE"))
+        self.run_btn = QPushButton(line_icon("play"), self.tr("SIMULATE"))
         self.run_btn.setFont(_qfont('Menlo', 10, QFont.Weight.Bold))
         self.run_btn.setFixedHeight(28)
         self.run_btn.setCheckable(True)
         self.run_btn.setToolTip(self.tr("Automatically detects: DC · AC · Digital · Mixed"))
         self.run_btn.clicked.connect(self._toggle_simulation)
+        self.run_btn.toggled.connect(self._sync_simulation_buttons)
         tb.addWidget(self.run_btn)
 
     def _build_pcb_toolbar(self):
@@ -609,12 +613,22 @@ class MainWindowUI:
             self.tr("Place Via"), lambda: self._active_pcb_editor().place_via())
         tools.addAction(self._shared_actions['reset'])
 
-        self._touch_run = toolbar.addAction(self.tr("▶  SIMULATE"), self.run_btn.click)
-        self.run_btn.toggled.connect(lambda running: self._touch_run.setText(
-            self.tr("■  STOP") if running else self.tr("▶  SIMULATE")))
+        self._touch_run = toolbar.addAction(self.tr("SIMULATE"), self.run_btn.click)
+        toolbar.widgetForAction(self._touch_run).setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self._sync_simulation_buttons(self.run_btn.isChecked())
         self._touch_inspector = toolbar.addAction(self.tr("Inspector"))
         self._touch_inspector.setCheckable(True)
         self._touch_inspector.toggled.connect(self.right_panel.setVisible)
+
+    def _sync_simulation_buttons(self, running):
+        text = self.tr("STOP") if running else self.tr("SIMULATE")
+        icon = line_icon("stop" if running else "play")
+        self.run_btn.setText(text)
+        self.run_btn.setIcon(icon)
+        if hasattr(self, '_touch_run'):
+            self._touch_run.setText(text)
+            self._touch_run.setIcon(icon)
 
     def _touch_menu(self, toolbar, text):
         action = toolbar.addAction(text)

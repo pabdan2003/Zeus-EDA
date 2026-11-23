@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
     QApplication, QInputDialog,
 )
 
+from moon.ui.monochrome_icons import line_icon
 from moon.external_libraries import ExternalLibraryManager
 
 
@@ -66,21 +67,21 @@ class SettingsDialog(QDialog):
         gl.addWidget(self.theme_desc)
 
         row2 = QHBoxLayout()
-        btn_open = QPushButton(self.tr("📁  Open themes folder"))
+        btn_open = QPushButton(line_icon("folder"), self.tr("Open themes folder"))
         btn_open.setToolTip(
             self.tr("Opens the folder where you can place .json files\n"
                     "to add your own themes."))
         btn_open.clicked.connect(self._open_themes_folder)
         row2.addWidget(btn_open)
 
-        btn_reload = QPushButton(self.tr("🔄  Reload list"))
+        btn_reload = QPushButton(line_icon("reload"), self.tr("Reload list"))
         btn_reload.setToolTip(
             self.tr("Rescans theme folders after adding or removing\n"
                     ".json files without restarting the app."))
         btn_reload.clicked.connect(self._reload_themes)
         row2.addWidget(btn_reload)
 
-        btn_export = QPushButton(self.tr("💾  Export current theme…"))
+        btn_export = QPushButton(line_icon("save"), self.tr("Export current theme…"))
         btn_export.setToolTip(
             self.tr("Saves the selected theme as a .json template\n"
                     "that you can modify to create your own."))
@@ -114,7 +115,7 @@ class SettingsDialog(QDialog):
         libraries_layout.addWidget(self.external_libraries_list)
 
         libraries_buttons = QHBoxLayout()
-        btn_open_libraries = QPushButton(self.tr("📁  Open libraries folder"))
+        btn_open_libraries = QPushButton(line_icon("folder"), self.tr("Open libraries folder"))
         btn_open_libraries.clicked.connect(self._open_libraries_folder)
         libraries_buttons.addWidget(btn_open_libraries)
 

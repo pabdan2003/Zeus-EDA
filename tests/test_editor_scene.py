@@ -1219,3 +1219,26 @@ def test_keypad_double_click_pulses_only_the_button_under_the_cursor():
     time.sleep(0.16)
     _APP.processEvents()
     assert not keypad.keypad_pressed[0]
+
+
+def test_toolbar_icons_are_drawn_and_simulation_updates_both_bars():
+    window = MainWindow()
+    try:
+        for control in (window.btn_select, window.btn_wire, window.run_btn):
+            image = control.icon().pixmap(16, 16).toImage()
+            assert not image.isNull()
+            assert any(image.pixelColor(x, y).alpha() > 0
+                       for x in range(image.width()) for y in range(image.height()))
+
+        play = window.run_btn.icon().pixmap(16, 16).toImage()
+        window.run_btn.setChecked(True)
+        assert window.run_btn.text() == window._touch_run.text() == window.tr("STOP")
+        stop = window.run_btn.icon().pixmap(16, 16).toImage()
+        assert stop != play
+        assert window._touch_run.icon().pixmap(16, 16).toImage() == stop
+
+        window.run_btn.setChecked(False)
+        assert window.run_btn.text() == window._touch_run.text() == window.tr("SIMULATE")
+        assert window.run_btn.icon().pixmap(16, 16).toImage() == play
+    finally:
+        window.close()

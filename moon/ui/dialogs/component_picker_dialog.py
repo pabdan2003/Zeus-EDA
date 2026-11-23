@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
 
 
 from moon.analog_parts import ANALOG_PARTS
+from moon.ui.monochrome_icons import line_icon
 
 
 PREVIEW_DEFAULT_VALUES = {
@@ -113,7 +114,11 @@ class ComponentPickerDialog(QDialog):
         }
         for component in self._components:
             ctype, label, sym = component[:3]
-            item = QListWidgetItem(f"{sym}   {names.get(label, label)}")
+            label = names.get(label, label)
+            if ctype == 'KEYPAD4X4':
+                item = QListWidgetItem(line_icon('keypad'), label)
+            else:
+                item = QListWidgetItem(f"{sym}   {label}" if sym else label)
             item.setData(Qt.ItemDataRole.UserRole, ctype)
             self.list_widget.addItem(item)
         self.list_widget.currentRowChanged.connect(self._update_preview)
