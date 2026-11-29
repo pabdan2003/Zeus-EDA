@@ -62,6 +62,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from .native_mixed import run_windows
+
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Resultado de simulación mixta
@@ -288,77 +290,38 @@ class MixedSignalInterface:
 
             # ── Co-simulación digital sincronizada ─────────────────────
             # 1. Correr el simulador digital hasta t_stop
-            digital_events = self._digital.run(until=t_stop)
-            result.events_count = len(digital_events)
+            result.events_count = self._digital.advance(until=t_stop)
 
             # 2. Guardar formas de onda digitales
             all_nets = set(self._digital.history.keys())
             for net in all_nets:
                 result.digital_waveforms[net] = self._digital.waveform(net)
 
-            # ── Procesar ADCs ──────────────────────────────────────────
+            times = np.ascontiguousarray(t_arr, dtype=np.float64)
             for adc in self._adcs:
                 samples = []
-                # Muestrear en cada punto de tiempo analógico
-                for i, t in enumerate(t_arr):
-                    v_snap = {node: float(arr[i]) for node, arr in v_arrays.items()}
-                    v_snap['0'] = 0.0
-
-                    # Estado digital en este instante
-                    d_snap = {net: self._digital.value_at(net, t)
-                              for net in all_nets}
-
-                    out = adc.sample(v_snap, d_snap, t)
-                    if out is not None:
-                        samples.append((t, adc.last_code))
-                        # Registrar las señales digitales producidas
-                        for net, val in out.items():
-                            if net not in result.digital_waveforms:
-                                result.digital_waveforms[net] = []
-                            result.digital_waveforms[net].append((t, val))
-
+                for t, code, outputs in adc._sample_series(v_arrays, self._digital, times):
+                    samples.append((t, code))
+                    for net, value in outputs.items():
+                        result.digital_waveforms.setdefault(net, []).append((t, value))
                 result.adc_samples[adc.name] = samples
 
-            # ── Procesar Comparadores ──────────────────────────────────
             for comp in self._comparators:
-                wf = []
-                for i, t in enumerate(t_arr):
-                    v_snap = {node: float(arr[i]) for node, arr in v_arrays.items()}
-                    v_snap['0'] = 0.0
-                    out = comp.evaluate(v_snap)
-                    for net, val in out.items():
-                        wf.append((t, val))
-                        result.digital_waveforms.setdefault(net, []).append((t, val))
+                waveform = list(comp._evaluate_series(v_arrays, times))
+                if waveform:
+                    result.digital_waveforms.setdefault(comp.output_net, []).extend(waveform)
 
-            # ── Procesar DACs ──────────────────────────────────────────
             for dac, src_name in self._dacs:
-                dac_hist = []
-                for i, t in enumerate(t_arr):
-                    d_snap = {net: self._digital.value_at(net, t)
-                              for net in all_nets}
-                    v_out = dac.convert(d_snap, t)
-                    if v_out is not None:
-                        dac_hist.append((t, v_out))
+                dac_hist = dac._convert_series(self._digital, times)
                 result.dac_outputs[dac.name] = dac_hist
-
-                # Advertencia: la salida del DAC no retroalimenta el MNA
-                # en esta pasada (one_shot). Para retroalimentación completa
-                # usar coupling='relaxation' o simulación iterativa.
                 if self.coupling == 'one_shot' and dac_hist:
                     result.warnings.append(
                         f"DAC '{dac.name}' → '{src_name}': output calculated "
                         f"post-hoc. Use coupling='relaxation' for real feedback."
                     )
 
-            # ── Procesar PWM ───────────────────────────────────────────
             for pwm in self._pwms:
-                pwm_hist = []
-                for i, t in enumerate(t_arr):
-                    d_snap = {net: self._digital.value_at(net, t)
-                              for net in all_nets}
-                    duty = pwm.update(d_snap, t)
-                    pwm_hist.append((t, duty))
-                result.pwm_duties[pwm.name] = pwm_hist
+                result.pwm_duties[pwm.name] = pwm._update_series(self._digital, times)
 
             result.success = True
 
@@ -394,7 +357,6 @@ class MixedSignalInterface:
 
         try:
             self._digital.reset(preserve_events=True)
-            t_curr = 0.0
 
             # Acumuladores
             t_acc   = []
@@ -406,9 +368,20 @@ class MixedSignalInterface:
             self._update_dacs_in_mna(d_state, 0.0)
             self._update_logic_drivers(d_state)
 
-            chunk_idx = 0
-            while t_curr < t_stop:
-                t_end   = min(t_curr + dt_chunk, t_stop)
+            analog_pins = {adc.node for adc in self._adcs}
+            analog_pins.update(adc.node_neg for adc in self._adcs if adc.differential)
+            analog_pins.update(comp.node_pos for comp in self._comparators)
+            analog_pins.update(comp.node_neg for comp in self._comparators)
+            analog_pins.update(sh.node for sh in self._sh)
+
+            digital_pins = {adc.clk for adc in self._adcs if adc.clk is not None}
+            digital_pins.update(sh.clk for sh in self._sh)
+            digital_pins.update(pwm.pwm_net for pwm in self._pwms)
+            digital_pins.update(net for dac, _ in self._dacs for net in dac.input_nets)
+            digital_pins.update(dac.clk for dac, _ in self._dacs if dac.clk is not None)
+            digital_pins.update(net for net, _, _, _ in self._logic_drivers)
+
+            def step(chunk_idx, t_curr, t_end):
                 dt_span = t_end - t_curr
 
                 # ── 1. Resolver MNA para este chunk ───────────────────
@@ -423,7 +396,7 @@ class MixedSignalInterface:
                 if not tr['success']:
                     result.success = False
                     result.error   = f"MNA chunk {chunk_idx} failed: {tr['error']}"
-                    break
+                    return False
 
                 # Ajustar tiempos al eje global
                 t_chunk = tr['time'] + t_curr
@@ -444,7 +417,8 @@ class MixedSignalInterface:
                 # ── 2. ADC / Comparadores: analógico → digital ─────────
                 # Usar el último punto de voltaje del chunk
                 last_idx = len(t_chunk) - 1
-                v_snap   = {node: float(arr[last_idx]) for node, arr in v_chunk.items()}
+                v_snap = {node: float(v_chunk[node][last_idx])
+                          for node in analog_pins if node in v_chunk}
                 v_snap['0'] = 0.0
 
                 for sh in self._sh:
@@ -464,8 +438,8 @@ class MixedSignalInterface:
                             self._digital.set_input(net, val, at=t_end)
 
                 # ── 3. Avanzar simulador digital hasta t_end ───────────
-                self._digital.run(until=t_end)
-                d_state.update(self._digital.nets)
+                self._digital.advance(until=t_end)
+                d_state.update(self._digital._levels_for(digital_pins))
 
                 # ── 4. DACs / PWM: digital → analógico ────────────────
                 for pwm in self._pwms:
@@ -474,8 +448,9 @@ class MixedSignalInterface:
                 self._update_dacs_in_mna(d_state, t_end)
                 self._update_logic_drivers(d_state)
 
-                t_curr    = t_end
-                chunk_idx += 1
+                return True
+
+            run_windows(t_stop, dt_chunk, step)
 
             # ── Consolidar resultado ──────────────────────────────────
             result.t               = np.array(t_acc)
@@ -492,7 +467,7 @@ class MixedSignalInterface:
             for net in all_nets:
                 result.digital_waveforms[net] = self._digital.waveform(net)
 
-            result.events_count = sum(len(v) for v in self._digital.history.values())
+            result.events_count = self._digital.events_count
             result.success      = result.success if not result.error else False
 
             if not result.error:

@@ -9,6 +9,8 @@ VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -n 1)
 DMG="dist/Moon-${VERSION}-macOS.dmg"
 DMG_RW="dist/.Moon-${VERSION}-macOS-rw.dmg"
 
+NATIVE_LIBRARY=$(python3 scripts/build_native.py)
+
 python3 -m PyInstaller \
   --noconfirm \
   --clean \
@@ -16,6 +18,7 @@ python3 -m PyInstaller \
   --name Moon \
   --osx-bundle-identifier com.github.pabdan2003.moon \
   --icon assets/apple-icon.icns \
+  --add-binary "${NATIVE_LIBRARY}:moon/engine" \
   --add-data "moon/assets/apple-icon.png:moon/assets" \
   --add-data "moon/translations:moon/translations" \
   main.py

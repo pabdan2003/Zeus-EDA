@@ -26,6 +26,9 @@ jobs:
           python -m PyInstaller --version
           choco install innosetup --no-progress --yes
 
+      - name: Update Rust
+        run: rustup update stable && rustup default stable
+
       - name: Build installer
         shell: pwsh
         run: |

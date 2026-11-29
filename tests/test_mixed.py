@@ -73,10 +73,14 @@ def test_555_holds_state_during_newton_iterations():
                            "CAP", "DISCH", "VCC")
     nodes = {"CAP": 0, "OUT": 1, "RESET": 2, "CTRL": 3,
              "DISCH": 4, "VCC": 5}
-    timer.prepare_transient_step(np.array([0, 0, 5, 0, 0, 5.0]), nodes)
+    from moon.engine.native_netlist import TRAP, prepare_netlist
+
+    netlist = prepare_netlist([timer], nodes, {}, 6, TRAP)
+    netlist.prepare(np.array([0, 0, 5, 0, 0, 5.0]))
+    netlist.sync()
     assert timer.q == 1
-    G, I = np.zeros((6, 6)), np.zeros(6)
-    timer.stamp_linear(G, I, nodes, np.array([5, 0, 5, 0, 0, 5.0]))
+    netlist.assemble(TRAP, solution=np.array([5, 0, 5, 0, 0, 5.0]))
+    netlist.sync()
     assert timer.q == 1  # no conmuta dentro de Newton-Raphson
 
 
@@ -282,3 +286,40 @@ def test_timing_analyzer_detects_setup_violation():
     violations = ta.check_setup_hold("D", "CLK", t_setup=3e-9, t_hold=1e-9)
     assert len(violations) > 0
     assert violations[0]["type"] == "setup"
+
+
+def test_mixed_native_bridge_series_preserves_clock_and_missing_pins():
+    digital = DigitalSimulator()
+    digital.set_input("clk", 1, at=1e-6)
+    digital.set_input("clk", 0, at=2e-6)
+    digital.set_input("clk", 1, at=3e-6)
+    digital.set_input("D1", 1, at=0)
+    digital.set_input("unrelated", 1, at=0)
+
+    iface = MixedSignalInterface(MNASolver(), digital, [
+        VoltageSource("V1", "pos", "0", 2.5),
+    ])
+    adc = ADC("A", "pos", bits=3, vref=4.0, clk="clk", encoding="gray",
+              differential=True, node_neg="missing", offset=0.5)
+    dac = DAC("D", bits=3, vref=4.0, in_prefix="D", clk="clk", encoding="gray")
+    iface.add_adc(adc).add_dac(dac)
+
+    result = iface.run(t_stop=4e-6, dt_analog=1e-6, adaptive=False)
+
+    assert result.success, result.error
+    assert result.adc_samples["A"] == [(1e-6, 4), (3e-6, 4)]
+    assert result.digital_waveforms["A_D0"] == [(1e-6, 0), (3e-6, 0)]
+    assert result.digital_waveforms["A_D1"] == [(1e-6, 1), (3e-6, 1)]
+    assert result.digital_waveforms["A_D2"] == [(1e-6, 1), (3e-6, 1)]
+    assert result.dac_outputs["D"] == [(1e-6, 1.5), (3e-6, 1.5)]
+    assert adc.last_code == 4
+    assert dac.current_voltage == 1.5
+
+
+def test_mixed_iterative_rejects_window_without_progress():
+    iface = MixedSignalInterface(MNASolver(), DigitalSimulator(), [])
+
+    result = iface.run_iterative(t_stop=1e-6, dt_chunk=0)
+
+    assert not result.success
+    assert "advance the timeline" in result.error

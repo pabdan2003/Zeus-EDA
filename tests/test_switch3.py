@@ -3,12 +3,12 @@ import os
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-import numpy as np
 from PyQt6.QtCore import QEvent, QPointF, Qt
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
 
 from moon.engine.components import SPDT3
+from moon.engine.native_netlist import DC, prepare_netlist
 from moon.ui.dialogs.component_dialog import ComponentDialog
 from moon.ui.scene import CircuitScene, build_engine_components_for_item
 from moon.ui.style import COLORS
@@ -21,10 +21,9 @@ def test_spdt3_connects_only_the_selected_output():
     node_map = {'COM': 0, 'ON1': 1, 'ON2': 2}
 
     for position in (-1, 0, 1):
-        matrix = np.zeros((3, 3))
-        current = np.zeros(3)
-        SPDT3('S1', 'COM', 'ON1', 'ON2', position).stamp(
-            matrix, current, node_map)
+        component = SPDT3('S1', 'COM', 'ON1', 'ON2', position)
+        netlist = prepare_netlist([component], node_map, {}, 3, DC)
+        matrix, _ = netlist.assemble(DC)
 
         on1_closed = position == -1
         on2_closed = position == 1

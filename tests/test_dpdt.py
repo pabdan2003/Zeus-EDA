@@ -3,12 +3,12 @@ import os
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-import numpy as np
 from PyQt6.QtCore import QEvent, QPointF, Qt
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
 
 from moon.engine.components import DPDT
+from moon.engine.native_netlist import DC, prepare_netlist
 from moon.ui.dialogs.component_dialog import ComponentDialog
 from moon.ui.scene import CircuitScene, build_engine_components_for_item
 from moon.ui.style import COLORS
@@ -22,10 +22,9 @@ def test_dpdt_switches_both_poles_together():
                 'CB': 3, 'B1': 4, 'B2': 5}
 
     for position in (False, True):
-        matrix = np.zeros((6, 6))
-        current = np.zeros(6)
-        DPDT('S1', 'CA', 'A1', 'A2', 'CB', 'B1', 'B2', position).stamp(
-            matrix, current, node_map)
+        component = DPDT('S1', 'CA', 'A1', 'A2', 'CB', 'B1', 'B2', position)
+        netlist = prepare_netlist([component], node_map, {}, 6, DC)
+        matrix, _ = netlist.assemble(DC)
 
         assert bool(abs(matrix[0, 1]) > 900) is (not position)
         assert bool(abs(matrix[0, 2]) > 900) is position

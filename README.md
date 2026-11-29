@@ -74,7 +74,7 @@ and check clearances and unconnected nets with DRC.
 
 ## 📦 Installation
 
-**Requirements:** Python 3.10 or later; Windows, Linux, or macOS.
+**Source build requirements.** Python 3.10 or later and Cargo with Rust 1.85 or later on Windows, Linux, or macOS.
 
 ```bash
 git clone https://github.com/pabdan2003/Moon-EDA.git
@@ -85,6 +85,7 @@ python -m venv .venv
 # Linux/macOS
 source .venv/bin/activate
 pip install -r requirements.txt
+python scripts/build_native.py
 python main.py
 ```
 
@@ -240,6 +241,7 @@ Moon-EDA/
 
 ```bash
 pip install -r requirements-dev.txt
+python scripts/build_native.py
 pytest -v
 ```
 

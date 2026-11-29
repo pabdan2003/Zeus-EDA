@@ -1,0 +1,15 @@
+[package]
+name = "moon_engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+faer = { version = "=0.24.4", default-features = false, features = ["std", "sparse-linalg"] }
+
+[profile.release]
+strip = "none"

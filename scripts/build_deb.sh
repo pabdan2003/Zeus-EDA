@@ -2,7 +2,8 @@
 set -euo pipefail
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-ARCH="${1:-$(dpkg --print-architecture)}"
+HOST_ARCH="$(dpkg --print-architecture)"
+ARCH="${1:-$HOST_ARCH}"
 
 case "$ARCH" in
     amd64|arm64) ;;
@@ -11,6 +12,11 @@ case "$ARCH" in
         exit 2
         ;;
 esac
+
+if [[ "$ARCH" != "$HOST_ARCH" ]]; then
+    echo "Build the $ARCH package on a $ARCH host to include the correct Rust library." >&2
+    exit 2
+fi
 
 VERSION="$(sed -nE 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"([^"]+)".*$/\1/p' "$ROOT/pyproject.toml" | head -n 1)"
 if [[ -z "$VERSION" ]]; then
@@ -36,6 +42,8 @@ install -d \
 
 cp "$ROOT/main.py" "$PACKAGE_ROOT/opt/moon/"
 cp -R "$ROOT/moon" "$PACKAGE_ROOT/opt/moon/"
+python3 "$ROOT/scripts/build_native.py" \
+    --output-dir "$PACKAGE_ROOT/opt/moon/moon/engine" >/dev/null
 cp -R "$ROOT/themes" "$PACKAGE_ROOT/opt/moon/"
 install -m 0644 "$ROOT/LICENSE" "$PACKAGE_ROOT/usr/share/doc/moon/copyright"
 

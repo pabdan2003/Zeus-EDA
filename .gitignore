@@ -35,3 +35,9 @@ Thumbs.db
 
 # Claude Code (worktrees, sesiones, configuración local de la herramienta)
 .claude/
+
+# Locally compiled Rust engine
+moon/engine/libmoon_engine.dylib
+moon/engine/libmoon_engine.so
+moon/engine/moon_engine.dll
+native/target/

@@ -6,7 +6,7 @@ import pytest
 
 from moon.engine import (
     Resistor, VoltageSource, VoltageSourceAC, CurrentSource,
-    Capacitor, Impedance, MNASolver,
+    BJT, Capacitor, Diode, Impedance, MNASolver,
 )
 
 
@@ -145,3 +145,62 @@ def test_transient_can_return_partial_state_at_runtime_budget(solver):
     assert result["success"]
     assert result["steps"] == 0
     assert result["final_state"]["t"] == 0.0
+
+
+def test_transient_reports_singular_system(solver):
+    components = [
+        VoltageSource('V1', 'in', '0', 1.0),
+        VoltageSource('V2', 'in', '0', 2.0),
+    ]
+    components.extend(Capacitor(f'C{i}', 'in', '0', 1e-6) for i in range(8))
+    result = solver.solve_transient(components, t_stop=1e-3, dt=1e-5)
+    assert not result['success']
+    assert result['error'] == 'Singular system'
+
+
+def test_nonlinear_dc_preserves_bjt_operating_point(solver):
+    components = [
+        VoltageSource('Vcc', 'vcc', '0', 12.0),
+        Resistor('Rtop', 'vcc', 'b', 100000.0),
+        Resistor('Rbottom', 'b', '0', 15000.0),
+        Resistor('Re', 'e', '0', 2200.0),
+        Resistor('Rc', 'vcc', 'c', 3300.0),
+        BJT('Q1', 'c', 'b', 'e'),
+    ]
+    result = solver.solve_dc(components)
+    assert result['success'] and 'warning' not in result, result['error']
+    assert result['voltages']['c'] == pytest.approx(10.7704652, abs=1e-6)
+    assert result['branch_currents']['Vcc'] == pytest.approx(-4.77432294e-4, rel=1e-6)
+    assert result['operating_points']['Q1']['region'] == 'activo'
+
+
+def test_large_sparse_transient_matches_dense(solver, monkeypatch):
+    from moon.engine import mna
+
+    components = [
+        VoltageSourceAC('Vin', 'in', '0', 0.05, 1000, mode='peak'),
+        Diode('D1', 'in', '0'),
+        *(Resistor(f'R{i}', 'in', f'n{i}', 1000.0) for i in range(510)),
+    ]
+    _, _, size = solver._build_maps(components)
+    state = {'x': np.zeros(size), 't': 0.0}
+    options = dict(t_stop=2e-5, dt=1e-5, dt_max=1e-5, initial_state=state)
+    used_sparse = []
+    sparse = mna.solve_real_sparse
+
+    def record_sparse(matrix, rhs):
+        used_sparse.append(matrix.shape[0])
+        return sparse(matrix, rhs)
+
+    monkeypatch.setattr(mna, 'solve_real_sparse', record_sparse)
+    result = solver.solve_transient(components, **options)
+    assert result['success'], result['error']
+    assert used_sparse == [512] * len(used_sparse) and len(used_sparse) > result['steps']
+
+    monkeypatch.setattr(mna, 'solve_real_sparse', lambda matrix, rhs: None)
+    dense = solver.solve_transient(components, **options)
+    assert dense['success'], dense['error']
+    np.testing.assert_array_equal(result['time'], dense['time'])
+    for key in ('voltages', 'branch_currents'):
+        for name in dense[key]:
+            np.testing.assert_allclose(result[key][name], dense[key][name], atol=1e-11)

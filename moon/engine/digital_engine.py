@@ -1,5 +1,5 @@
 """
-Motor de simulación digital de eventos discretos.
+API de Moon para el motor digital de eventos discretos en Rust.
 
 Modelo: cada compuerta/flip-flop tiene un retardo de propagación (t_pd).
 La simulación avanza en orden cronológico de eventos, nunca construye
@@ -14,11 +14,9 @@ Componentes disponibles:
     Registros:     ShiftRegister (SISO / SIPO / PISO / PIPO)
     Contadores:    BinaryCounter (síncrono, n bits)
     Multiplexores: MUX2, MUX4, MUX8, DEMUX2
-    Codificadores: Encoder4to2, Decoder2to4
     Temporizador:  Timer555 (modelo funcional de los comparadores y biestable)
     Memorias:      ROM (tabla verdad), RAM (lectura/escritura)
     Buses:         Bus (agrupación de señales)
-    Nodo de señal: SignalNode (fuente/sumidero externo, útil para test bench)
 
 Interfaz principal:
     sim = DigitalSimulator()
@@ -31,10 +29,17 @@ Interfaz principal:
 
 from __future__ import annotations
 
-import heapq
+from collections.abc import Mapping
+from ctypes import byref
 from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+import math
+from operator import index
+from threading import RLock
+from typing import Any, List
+from weakref import finalize, ref
+
+from .native_digital import BYTE, CLOCK, MISSING, SIZE, U32, UNSET, digital_api
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -62,7 +67,7 @@ def to_logic(val) -> int:
 # Evento de simulación
 # ──────────────────────────────────────────────────────────────────────────────
 
-@dataclass(order=True)
+@dataclass(order=True, slots=True)
 class Event:
     time:   float          # segundos
     net:    str  = field(compare=False)   # nombre de la señal que cambia
@@ -74,150 +79,185 @@ class Event:
 # Simulador de eventos discretos
 # ──────────────────────────────────────────────────────────────────────────────
 
-class DigitalSimulator:
-    """
-    Motor de simulación digital basado en lista de eventos.
+class _History(Mapping):
+    def __init__(self, simulator):
+        self._simulator = simulator
 
-    Attributes:
-        nets:       estado actual de cada señal {nombre: int (0/1)}
-        history:    {nombre: [(tiempo, valor), ...]}  historial de cambios
-        components: lista de componentes registrados
+    def __getitem__(self, net):
+        with self._simulator._lock:
+            trace = self._simulator._trace(net)
+        if not trace:
+            raise KeyError(net)
+        return trace
+
+    def __iter__(self):
+        return iter(self._simulator._seen_names())
+
+    def __len__(self):
+        with self._simulator._lock:
+            size = SIZE()
+            self._simulator._api.seen(self._simulator._handle, byref(size))
+            return size.value
+
+
+class DigitalSimulator:
+    """API de lógica discreta de Moon.
+
+    Rust posee los eventos y estados. `history` permite consultar las trazas
+    y `nets` devuelve una copia de los niveles actuales.
     """
 
     def __init__(self):
-        self.nets:       Dict[str, int]                  = {}
-        self.history:    Dict[str, List[Tuple[float,int]]] = {}
-        self.components: List[DigitalComponent]           = []
-        self._queue:     List[Event]                      = []  # heap
-        self._time:      float                            = 0.0
-        self._listeners: Dict[str, List[DigitalComponent]] = {}  # net → comps
+        self._api = digital_api()
+        self._handle = self._api.new()
+        self._finalizer = finalize(self, self._api.free, self._handle)
+        self._lock = RLock()
+        self._names = []
+        self._ids = {}
+        self.components = []
 
-    # ── Construcción ───────────────────────────────────────────────────────
+    def _net(self, name):
+        if name is None:
+            return MISSING
+        if name not in self._ids:
+            if len(self._names) >= CLOCK:
+                raise OverflowError('Too many digital signals')
+            self._ids[name] = len(self._names)
+            self._names.append(name)
+        return self._ids[name]
 
-    def add(self, comp: 'DigitalComponent') -> 'DigitalSimulator':
-        """Registra un componente y suscribe sus entradas al simulador."""
-        comp.attach(self)
-        self.components.append(comp)
-        for net in comp.inputs:
-            self._listeners.setdefault(net, []).append(comp)
+    @property
+    def history(self):
+        return _History(self)
+
+    def _seen_names(self):
+        with self._lock:
+            length = SIZE()
+            ids = self._api.seen(self._handle, byref(length))
+            return [self._names[ids[i]] for i in range(length.value)]
+
+    @property
+    def nets(self):
+        with self._lock:
+            return self._levels_for(self._seen_names())
+
+    def _levels_for(self, names):
+        with self._lock:
+            levels = {}
+            for name in names:
+                value = self._api.level(self._handle, self._ids.get(name, MISSING))
+                if value != UNSET:
+                    levels[name] = value
+            return levels
+
+    def add(self, comp):
+        """Registra un componente incorporado en el motor Rust."""
+        if not math.isfinite(comp.t_pd) or comp.t_pd < 0:
+            raise ValueError('Digital propagation delay must be finite and nonnegative')
+        kind, config, pins, outputs, data = _descriptor(comp)
+        with self._lock:
+            if len(self.components) >= CLOCK:
+                raise OverflowError('Too many digital components')
+            if not 0 <= config < CLOCK:
+                raise ValueError('Digital component width is outside the supported range')
+            inputs = [name for name in comp.inputs if name is not None]
+            arrays = [(U32 * len(nets))(*(self._net(net) for net in nets))
+                      for nets in (pins, outputs, inputs)]
+            payload = (BYTE * len(data))(*data)
+            identifier = self._api.add(
+                self._handle, kind, config, comp.t_pd,
+                arrays[0], len(pins), arrays[1], len(outputs),
+                arrays[2], len(inputs), payload, len(payload))
+            if identifier == MISSING:
+                raise ValueError(f'Invalid wiring for digital model: {type(comp).__name__}')
+            comp._sim = ref(self)
+            comp._component_id = identifier
+            self.components.append(comp)
         return self
 
-    def set_input(self, net: str, value: int, at: float = 0.0) -> 'DigitalSimulator':
-        """Programa un cambio externo en la señal `net` en el tiempo `at`."""
-        heapq.heappush(self._queue, Event(at, net, int(bool(value)), 'stimulus'))
+    def set_input(self, net, value, at=0.0):
+        if net is None or not math.isfinite(at):
+            raise ValueError('A digital input needs a signal and a finite time')
+        with self._lock:
+            self._api.schedule(self._handle, self._net(net), at, int(bool(value)))
         return self
 
-    def set_clock(self, net: str, period: float,
-                  duty: float = 0.5, until: float = None) -> 'DigitalSimulator':
-        """
-        Genera un reloj cuadrado en `net` con el período y duty cycle dados.
-        Si `until` es None se limita al tiempo máximo de la simulación.
-        """
-        t_high = period * duty
-        t = 0.0
-        stop = until if until else 1.0  # se ajusta en run()
-        self._pending_clocks = getattr(self, '_pending_clocks', [])
-        self._pending_clocks.append((net, period, duty))
+    def set_clock(self, net, period, duty=0.5, until=None):
+        if net is None or not math.isfinite(period) or period <= 0:
+            raise ValueError('A digital clock needs a signal and a positive finite period')
+        if not 0 <= duty <= 1 or (until is not None and not math.isfinite(until)):
+            raise ValueError('Invalid digital clock duty or stop time')
+        with self._lock:
+            self._api.clock(self._handle, self._net(net), period, duty,
+                            math.inf if until is None else until)
         return self
 
-    def _inject_clock(self, net: str, period: float, duty: float, until: float):
-        t_high = period * duty
-        t = 0.0
-        v = 1
-        while t <= until:
-            heapq.heappush(self._queue, Event(t, net, v, 'clock'))
-            t += t_high if v == 1 else (period - t_high)
-            v = 1 - v
+    def _run(self, until, capture):
+        if not math.isfinite(until):
+            raise ValueError('Digital simulation needs a finite stop time')
+        return self._api.run(self._handle, until, capture)
 
-    # ── Ejecución ──────────────────────────────────────────────────────────
+    def advance(self, until):
+        """Avanza y devuelve el número de cambios, con trazas retenidas en Rust."""
+        with self._lock:
+            return self._run(until, False)
 
-    def run(self, until: float) -> List[Event]:
-        """
-        Avanza la simulación hasta `until` segundos.
-        Devuelve la lista de todos los eventos procesados.
-        """
-        # Inyectar relojes pendientes con el tiempo final correcto
-        for net, period, duty in getattr(self, '_pending_clocks', []):
-            self._inject_clock(net, period, duty, until)
-        self._pending_clocks = []
+    def run(self, until):
+        """Avanza y devuelve los eventos procesados como objetos Event."""
+        with self._lock:
+            count = self._run(until, True)
+            events = self._api.events(self._handle)
+            result = []
+            try:
+                for i in range(count):
+                    event = events[i]
+                    source = event.source
+                    name = ('stimulus' if source == MISSING else 'clock' if source == CLOCK
+                            else self.components[source].name)
+                    result.append(Event(event.time, self._names[event.net], event.value, name))
+                return result
+            finally:
+                self._api.release_events(self._handle)
 
-        processed: List[Event] = []
+    def _trace(self, net):
+        size = SIZE()
+        result = self._api.trace(self._handle, self._ids.get(net, MISSING), byref(size))
+        return [(sample.time, sample.value) for sample in (result[i] for i in range(size.value))]
 
-        while self._queue:
-            if self._queue[0].time > until:  # peek sin consumir
-                break
-            ev = heapq.heappop(self._queue)
+    def waveform(self, net, t_start=0.0, t_stop=None):
+        with self._lock:
+            trace = self._trace(net)
+            if not trace or trace[0][0] > 0:
+                trace.insert(0, (t_start, self.final_value(net)))
+            return trace if t_stop is None else [(t, value) for t, value in trace if t <= t_stop]
 
-            self._time = ev.time
+    def final_value(self, net):
+        with self._lock:
+            value = self._api.level(self._handle, self._ids.get(net, MISSING))
+            return 0 if value == UNSET else value
 
-            # Ignorar eventos redundantes (misma señal ya tiene ese valor)
-            if self.nets.get(ev.net) == ev.value:
-                continue
+    def value_at(self, net, t):
+        with self._lock:
+            return self._api.at(self._handle, self._ids.get(net, MISSING), t)
 
-            # Actualizar estado y registrar historia
-            self.nets[ev.net] = ev.value
-            self.history.setdefault(ev.net, []).append((ev.time, ev.value))
-            processed.append(ev)
+    @property
+    def events_count(self):
+        with self._lock:
+            return self._api.count(self._handle)
 
-            # Propagar a todos los componentes que escuchan este net
-            for comp in self._listeners.get(ev.net, []):
-                new_events = comp.evaluate(self._time, self.nets)
-                for ne in new_events:
-                    heapq.heappush(self._queue, ne)
+    def _counter_value(self, component):
+        with self._lock:
+            length = SIZE()
+            bits = self._api.counter(self._handle, component, byref(length))
+            return sum(bits[i] << i for i in range(length.value))
 
-        return processed
+    def reset(self, preserve_events=False):
+        with self._lock:
+            self._api.reset(self._handle, bool(preserve_events))
 
-    # ── Consultas ──────────────────────────────────────────────────────────
-
-    def waveform(self, net: str, t_start: float = 0.0,
-                 t_stop: float = None) -> List[Tuple[float, int]]:
-        """
-        Devuelve la forma de onda de `net` como lista [(tiempo, valor), ...].
-        Incluye el punto t=0 con el valor inicial 0 si no hay eventos previos.
-        """
-        hist = self.history.get(net, [])
-        if not hist or hist[0][0] > 0:
-            hist = [(t_start, self.nets.get(net, 0))] + hist
-        if t_stop is not None:
-            hist = [(t, v) for t, v in hist if t <= t_stop]
-        return hist
-
-    def final_value(self, net: str) -> int:
-        """Valor actual (al final de la simulación) de una señal."""
-        return self.nets.get(net, 0)
-
-    def value_at(self, net: str, t: float) -> int:
-        """Valor de la señal en un instante específico (interpolación escalón)."""
-        hist = self.history.get(net, [])
-        v = 0
-        for ev_t, ev_v in hist:
-            if ev_t <= t:
-                v = ev_v
-            else:
-                break
-        return v
-
-    def reset(self, preserve_events: bool = False):
-        """Reinicia el estado; conserva estímulos programados si se solicita."""
-        self.nets.clear()
-        self.history.clear()
-        if not preserve_events:
-            self._queue.clear()
-        self._time = 0.0
-        for comp in self.components:
-            comp.reset()
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Clase base de componente digital
-# ──────────────────────────────────────────────────────────────────────────────
 
 class DigitalComponent:
-    """
-    Interfaz base para todos los componentes digitales.
-
-    Subclases deben implementar `evaluate()`.
-    """
+    """Descriptor de un modelo incorporado en el motor Rust."""
 
     def __init__(self, name: str, inputs: List[str], outputs: List[str],
                  t_pd: float = 1e-9):
@@ -225,28 +265,7 @@ class DigitalComponent:
         self.inputs  = inputs
         self.outputs = outputs
         self.t_pd    = t_pd    # retardo de propagación en segundos
-        self._sim: Optional[DigitalSimulator] = None
-
-    def attach(self, sim: DigitalSimulator):
-        self._sim = sim
-
-    def reset(self):
-        """Hook para reiniciar estado interno (flip-flops, registros, etc.)."""
-        pass
-
-    def evaluate(self, t: float, nets: Dict[str, int]) -> List[Event]:
-        """
-        Calcula las salidas dado el estado actual de las señales.
-        Devuelve una lista de eventos futuros (programados t + t_pd).
-        """
-        raise NotImplementedError
-
-    def _emit(self, t: float, net: str, value: int) -> Event:
-        """Helper para crear un evento de salida con retardo."""
-        return Event(t + self.t_pd, net, int(bool(value)), self.name)
-
-    def _get(self, nets: Dict[str, int], key: str, default: int = 0) -> int:
-        return nets.get(key, default)
+        self._sim = None
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -256,42 +275,21 @@ class DigitalComponent:
 class Gate(DigitalComponent):
     """Puerta lógica genérica de N entradas → 1 salida."""
 
-    _FUNCS: Dict[str, Callable] = {
-        'AND':  lambda vals: all(vals),
-        'OR':   lambda vals: any(vals),
-        'NAND': lambda vals: not all(vals),
-        'NOR':  lambda vals: not any(vals),
-        'XOR':  lambda vals: bool(sum(vals) % 2),
-        'XNOR': lambda vals: not bool(sum(vals) % 2),
-        'BUF':  lambda vals: bool(vals[0]),
-        'NOT':  lambda vals: not bool(vals[0]),
-    }
+    _OPCODES = dict(zip(('AND', 'OR', 'NAND', 'NOR', 'XOR', 'XNOR', 'BUF', 'NOT'), range(8)))
 
     def __init__(self, name: str, gate_type: str,
                  inputs: List[str], output: str,
                  t_pd: float = 1e-9,
-                 input_invert: Optional[List[bool]] = None):
+                 input_invert: List[bool] | None = None):
         super().__init__(name, inputs, [output], t_pd)
         gt = gate_type.upper()
-        if gt not in self._FUNCS:
+        if gt not in self._OPCODES:
             raise ValueError(f"Tipo de puerta desconocido: {gate_type}")
         self.gate_type = gt
         self.output    = output
-        self._func     = self._FUNCS[gt]
         # Máscara opcional de negación por entrada (alineada con `inputs`).
         # True ⇒ esa entrada se invierte antes de aplicar la función.
         self._input_invert = list(input_invert) if input_invert else []
-
-    def evaluate(self, t, nets):
-        vals = [self._get(nets, inp) for inp in self.inputs]
-        if self._input_invert:
-            vals = [
-                (1 - int(bool(v))) if (i < len(self._input_invert)
-                                       and self._input_invert[i]) else v
-                for i, v in enumerate(vals)
-            ]
-        out  = int(self._func(vals))
-        return [self._emit(t, self.output, out)]
 
 
 # Alias de conveniencia
@@ -328,25 +326,17 @@ class Timer555(DigitalComponent):
         super().__init__(name, [gnd, trigger, reset, control, threshold, vcc],
                          [output, discharge], t_pd)
         self.gnd, self.trigger, self.output = gnd, trigger, output
-        # No usar ``self.reset``: ocultaría el método reset() que el
-        # simulador invoca al arrancar una co-simulación.
         self.reset_net, self.control, self.threshold = reset, control, threshold
         self.discharge, self.vcc = discharge, vcc
-        self.q = 0
 
-    def evaluate(self, t, nets):
-        # RESET (pin 4) es activo bajo y domina ambos comparadores.
-        if not self._get(nets, self.reset_net, 1):
-            self.q = 0
-        elif self._get(nets, self.threshold):
-            self.q = 0
-        elif not self._get(nets, self.trigger, 1):
-            self.q = 1
-        return [self._emit(t, self.output, self.q),
-                self._emit(t, self.discharge, 1 - self.q)]
 
-    def reset(self):
-        self.q = 0
+    @property
+    def q(self):
+        simulator = self._sim() if self._sim is not None else None
+        if simulator is None:
+            return 0
+        with simulator._lock:
+            return simulator._api.latch(simulator._handle, self._component_id)
 
 
 class TristateBuffer(DigitalComponent):
@@ -359,15 +349,6 @@ class TristateBuffer(DigitalComponent):
         self.enable     = enable
         self.output     = output
         self.active_high = active_high
-
-    def evaluate(self, t, nets):
-        en  = self._get(nets, self.enable)
-        val = self._get(nets, self.inp)
-        if self.active_high:
-            out = val if en else 0
-        else:
-            out = val if not en else 0
-        return [self._emit(t, self.output, out)]
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -395,32 +376,6 @@ class DFF(DigitalComponent):
         self.qn    = qn
         self.reset = reset
         self.set_  = set_
-        self._Q    = 0
-        self._last_clk = 0
-
-    def reset(self):
-        self._Q = 0
-        self._last_clk = 0
-
-    def evaluate(self, t, nets):
-        clk_now = self._get(nets, self.clk)
-        events  = []
-
-        # Solo actuar en flanco de subida
-        if clk_now == 1 and self._last_clk == 0:
-            if self.reset and self._get(nets, self.reset):
-                self._Q = 0
-            elif self.set_ and self._get(nets, self.set_):
-                self._Q = 1
-            else:
-                self._Q = self._get(nets, self.d)
-
-            events.append(self._emit(t, self.q, self._Q))
-            if self.qn:
-                events.append(self._emit(t, self.qn, 1 - self._Q))
-
-        self._last_clk = clk_now
-        return events
 
 
 class SRFF(DigitalComponent):
@@ -434,27 +389,6 @@ class SRFF(DigitalComponent):
         super().__init__(name, [s, r], [q] + ([qn] if qn else []), t_pd)
         self.s  = s;  self.r  = r
         self.q  = q;  self.qn = qn
-        self._Q = 0
-
-    def reset(self):
-        self._Q = 0
-
-    def evaluate(self, t, nets):
-        S = self._get(nets, self.s)
-        R = self._get(nets, self.r)
-        events = []
-        if S and R:
-            self._Q = 0   # estado no permitido → 0
-        elif S:
-            self._Q = 1
-        elif R:
-            self._Q = 0
-        # else: mantener estado
-
-        events.append(self._emit(t, self.q, self._Q))
-        if self.qn:
-            events.append(self._emit(t, self.qn, 1 - self._Q))
-        return events
 
 
 class JKFF(DigitalComponent):
@@ -473,32 +407,6 @@ class JKFF(DigitalComponent):
         self.j  = j;  self.k  = k;  self.clk = clk
         self.q  = q;  self.qn = qn
         self.reset = reset; self.set_ = set_
-        self._Q = 0;  self._last_clk = 0
-
-    def reset(self):
-        self._Q = 0; self._last_clk = 0
-
-    def evaluate(self, t, nets):
-        clk_now = self._get(nets, self.clk)
-        events  = []
-        # Asíncronos: tienen prioridad sobre el reloj
-        if self.reset and self._get(nets, self.reset):
-            self._Q = 0
-        elif self.set_ and self._get(nets, self.set_):
-            self._Q = 1
-        elif clk_now == 1 and self._last_clk == 0:
-            J = self._get(nets, self.j)
-            K = self._get(nets, self.k)
-            if   J == 0 and K == 0: pass          # hold
-            elif J == 0 and K == 1: self._Q = 0   # reset
-            elif J == 1 and K == 0: self._Q = 1   # set
-            else:                   self._Q ^= 1   # toggle
-
-        events.append(self._emit(t, self.q, self._Q))
-        if self.qn:
-            events.append(self._emit(t, self.qn, 1 - self._Q))
-        self._last_clk = clk_now
-        return events
 
 
 class TFF(DigitalComponent):
@@ -517,26 +425,6 @@ class TFF(DigitalComponent):
         self.t_in = t_in; self.clk = clk
         self.q    = q;    self.qn  = qn
         self.reset = reset; self.set_ = set_
-        self._Q   = 0;    self._last_clk = 0
-
-    def reset(self):
-        self._Q = 0; self._last_clk = 0
-
-    def evaluate(self, t, nets):
-        clk_now = self._get(nets, self.clk)
-        events  = []
-        if self.reset and self._get(nets, self.reset):
-            self._Q = 0
-        elif self.set_ and self._get(nets, self.set_):
-            self._Q = 1
-        elif clk_now == 1 and self._last_clk == 0:
-            if self._get(nets, self.t_in):
-                self._Q ^= 1
-        events.append(self._emit(t, self.q, self._Q))
-        if self.qn:
-            events.append(self._emit(t, self.qn, 1 - self._Q))
-        self._last_clk = clk_now
-        return events
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -576,40 +464,12 @@ class ShiftRegister(DigitalComponent):
         self.load      = load
         self.d_prefix  = d_prefix
         self.direction = direction
-        self._reg      = [0] * n
-        self._last_clk = 0
 
         q_nets  = [f'{q_prefix}{i}' for i in range(n)]
         d_nets  = [f'{d_prefix}{i}' for i in range(n)] if load else []
         inputs  = [din, clk] + ([load] if load else []) + d_nets
         outputs = q_nets + ([dout] if dout and dout not in q_nets else [])
         super().__init__(name, inputs, outputs, t_pd)
-
-    def reset(self):
-        self._reg = [0] * self.n
-        self._last_clk = 0
-
-    def evaluate(self, t, nets):
-        clk_now = self._get(nets, self.clk_net)
-        events  = []
-        if clk_now == 1 and self._last_clk == 0:
-            if self.load and self._get(nets, self.load):
-                # Carga paralela
-                self._reg = [self._get(nets, f'{self.d_prefix}{i}')
-                             for i in range(self.n)]
-            else:
-                # Desplazamiento
-                new_bit = self._get(nets, self.din)
-                if self.direction == 'left':
-                    self._reg = self._reg[1:] + [new_bit]
-                else:
-                    self._reg = [new_bit] + self._reg[:-1]
-
-            for i, v in enumerate(self._reg):
-                events.append(self._emit(t, f'{self.q_prefix}{i}', v))
-
-        self._last_clk = clk_now
-        return events
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -639,43 +499,17 @@ class BinaryCounter(DigitalComponent):
         self.reset_net = reset
         self.q_prefix  = q_prefix
         self.carry_net = carry
-        self._count    = 0
-        self._last_clk = 0
-        self._max      = (1 << n) - 1
 
         inputs  = [clk] + ([en] if en else []) + ([reset] if reset else [])
         self.q_outputs = q_outputs or [f'{q_prefix}{i}' for i in range(n)]
         outputs = self.q_outputs + ([carry] if carry else [])
         super().__init__(name, inputs, outputs, t_pd)
 
-    def reset(self):
-        self._count = 0
-        self._last_clk = 0
-
-    def evaluate(self, t, nets):
-        clk_now = self._get(nets, self.clk_net)
-        events  = []
-        if clk_now == 1 and self._last_clk == 0:
-            en = self._get(nets, self.en_net, 1) if self.en_net else 1
-            if self.reset_net and self._get(nets, self.reset_net):
-                self._count = 0
-            elif en:
-                self._count = (self._count + 1) & self._max
-
-            for i in range(self.n):
-                bit = (self._count >> i) & 1
-                if i < len(self.q_outputs):
-                    events.append(self._emit(t, self.q_outputs[i], bit))
-            if self.carry_net:
-                events.append(self._emit(t, self.carry_net,
-                                         int(self._count == self._max and en)))
-
-        self._last_clk = clk_now
-        return events
 
     @property
-    def count(self) -> int:
-        return self._count
+    def count(self):
+        simulator = self._sim() if self._sim is not None else None
+        return 0 if simulator is None else simulator._counter_value(self._component_id)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -697,12 +531,6 @@ class MUX(DigitalComponent):
         self.sel         = sel
         self.output      = output
 
-    def evaluate(self, t, nets):
-        idx = sum(self._get(nets, s) << i for i, s in enumerate(self.sel))
-        idx = min(idx, len(self.data_inputs) - 1)
-        out = self._get(nets, self.data_inputs[idx])
-        return [self._emit(t, self.output, out)]
-
 
 class DEMUX(DigitalComponent):
     """
@@ -719,15 +547,6 @@ class DEMUX(DigitalComponent):
         self.sel        = sel
         self.out_prefix = out_prefix
         self.n_out      = 1 << n
-
-    def evaluate(self, t, nets):
-        idx = sum(self._get(nets, s) << i for i, s in enumerate(self.sel))
-        val = self._get(nets, self.inp)
-        events = []
-        for i in range(self.n_out):
-            events.append(self._emit(t, f'{self.out_prefix}{i}',
-                                     val if i == idx else 0))
-        return events
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -752,12 +571,6 @@ class ROM(DigitalComponent):
         else:
             self._table = dict(table)
 
-    def evaluate(self, t, nets):
-        addr = sum(self._get(nets, a) << i for i, a in enumerate(self.addr))
-        val  = self._table.get(addr, 0)
-        return [self._emit(t, f'{self.data_prefix}{i}', (val >> i) & 1)
-                for i in range(self.data_bits)]
-
 
 class RAM(DigitalComponent):
     """
@@ -774,40 +587,71 @@ class RAM(DigitalComponent):
         self.clk_net       = clk
         self.wr_net        = wr
         self.data_bits     = data_bits
-        self._mem: Dict[int, int] = {}
-        self._last_clk     = 0
 
         data_out = [f'{data_out_prefix}{i}' for i in range(data_bits)]
         super().__init__(name, addr + data_in + [clk, wr], data_out, t_pd)
-
-    def reset(self):
-        self._mem.clear()
-        self._last_clk = 0
-
-    def evaluate(self, t, nets):
-        clk_now = self._get(nets, self.clk_net)
-        addr    = sum(self._get(nets, a) << i for i, a in enumerate(self.addr))
-        events  = []
-
-        if clk_now == 1 and self._last_clk == 0:
-            if self._get(nets, self.wr_net):
-                # Escritura
-                val = sum(self._get(nets, d) << i
-                          for i, d in enumerate(self.data_in_nets))
-                self._mem[addr] = val & ((1 << self.data_bits) - 1)
-
-        # Lectura combinacional (siempre)
-        val = self._mem.get(addr, 0)
-        for i in range(self.data_bits):
-            events.append(self._emit(t, f'{self.data_out_pref}{i}', (val >> i) & 1))
-
-        self._last_clk = clk_now
-        return events
 
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Bus (agrupación de señales)
 # ──────────────────────────────────────────────────────────────────────────────
+
+def _descriptor(comp):
+    kind = type(comp)
+    pins, outputs, config, data = comp.inputs, comp.outputs, 0, ()
+    if kind is Gate:
+        if comp.gate_type in ('BUF', 'NOT') and not pins:
+            raise ValueError(f'{comp.gate_type} needs an input')
+        return comp._OPCODES[comp.gate_type], 0, pins, outputs, [int(bool(x)) for x in comp._input_invert]
+    if kind is Timer555:
+        opcode = 8
+    elif kind is TristateBuffer:
+        opcode, config = 9, int(bool(comp.active_high))
+    elif kind is DFF:
+        opcode, pins = 10, [comp.d, comp.clk, comp.reset or None, comp.set_ or None]
+    elif kind is SRFF:
+        opcode = 11
+    elif kind is JKFF:
+        opcode, pins = 12, [comp.j, comp.k, comp.clk, comp.reset or None, comp.set_ or None]
+    elif kind is TFF:
+        opcode, pins = 13, [comp.t_in, comp.clk, comp.reset or None, comp.set_ or None]
+    elif kind is ShiftRegister:
+        if comp.n < 0:
+            raise ValueError('A shift register needs a nonnegative width')
+        opcode, config = 14, int(comp.direction != 'left')
+        pins = [comp.din, comp.clk_net, comp.load or None] + [
+            f'{comp.d_prefix}{i}' for i in range(comp.n) if comp.load or None]
+        outputs = outputs[:comp.n]
+    elif kind is BinaryCounter:
+        opcode, config = 15, comp.n
+        pins = [comp.clk_net, comp.en_net or None, comp.reset_net or None]
+        outputs = comp.q_outputs[:comp.n] + [None] * max(0, comp.n - len(comp.q_outputs))
+        if comp.carry_net:
+            outputs.append(comp.carry_net)
+    elif kind is MUX:
+        opcode, config = 16, len(comp.data_inputs)
+        if not config:
+            raise ValueError('A MUX needs a data input')
+    elif kind is DEMUX:
+        opcode = 17
+    elif kind is ROM:
+        opcode = 18
+        data = bytearray()
+        for address, word in comp._table.items():
+            try:
+                address = index(address)
+            except TypeError:
+                continue
+            if address < 0 or address.bit_length() > len(pins):
+                continue
+            data.extend((address >> i) & 1 for i in range(len(pins)))
+            data.extend((word >> i) & 1 for i in range(len(outputs)))
+    elif kind is RAM:
+        opcode, config = 19, len(comp.addr)
+    else:
+        raise ValueError(f'Unsupported digital model: {kind.__name__}')
+    return opcode, config, pins, outputs, data
+
 
 class Bus:
     """

@@ -10,7 +10,7 @@ donde:
     I  = vector de excitaciones
 
 Optimizaciones implementadas:
-    1. Matrices sparse (scipy.sparse + SuperLU)
+    1. Factorización LU densa y dispersa en Rust
     2. Reutilización de factorización LU en barrido AC
     3. Timestep adaptativo en análisis transitorio
 
@@ -18,36 +18,38 @@ Referencia: Vlach & Singhal, "Computer Methods for Circuit Analysis and Design"
 """
 
 import time
-import warnings
 import numpy as np
 from typing import Dict, List, Tuple, Optional
-from scipy.sparse import lil_matrix, csc_matrix
-from scipy.sparse.linalg import splu, spsolve, MatrixRankWarning
-from scipy.linalg import lu_factor, lu_solve
 
 from .components import (
     Component, VoltageSource, VoltageSourceAC, CurrentSource, Timer555Analog,
     Capacitor, Inductor, Diode, BJT, MOSFET, OpAmp, Impedance, Relay, PoweredAnalogOutput,
 )
 from .components import Resistor as Resistor_cls
+from .native_ac import run_ac_sweep
+from .native_dc import run_dc, run_ramp
+from .native_netlist import AC, BE, DC, NEWTON, RAMP, TRAP, prepare_netlist
+from .native_sparse import (
+    factor_complex_sparse, factor_real_dense, solve_real_dense, solve_real_sparse,
+)
+from .native_transient import run_transient
 
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Utilidades sparse
 # ──────────────────────────────────────────────────────────────────────────────
 
-def _sparse_solve(G_lil, I_vec):
-    """
-    Convierte LIL → CSC y resuelve con SuperLU (spsolve).
-
-    Silencia el `MatrixRankWarning` transitorio: si la matriz queda
-    momentáneamente singular durante NR (típico al arrancar un diodo),
-    spsolve devuelve NaN y la capa superior detecta y maneja ese caso.
-    """
-    G_csc = csc_matrix(G_lil)
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore', MatrixRankWarning)
-        return spsolve(G_csc, I_vec)
+def _solve_linear(matrix, rhs):
+    if rhs.size == 0:
+        return np.empty_like(rhs)
+    result = None
+    if matrix.shape[0] >= 128:
+        result = solve_real_sparse(matrix, rhs)
+    if result is None:
+        result = solve_real_dense(matrix, rhs)
+    if result is None:
+        raise np.linalg.LinAlgError('Singular system')
+    return result
 
 
 # gmin: conductancia mínima a tierra añadida en cada nodo para garantizar
@@ -58,18 +60,9 @@ def _sparse_solve(G_lil, I_vec):
 _GMIN_DEFAULT = 1e-9
 
 
-def _apply_gmin(G, node_map, gmin: float = _GMIN_DEFAULT):
-    """Añade gmin·I a la submatriz nodal de G (in-place).
-
-    Versión vectorizada para `ndarray` (hot path de transient); cae a un
-    loop simple para `lil_matrix` que no soporta indexado avanzado.
-    """
-    if isinstance(G, np.ndarray):
-        idx = np.fromiter(node_map.values(), dtype=np.intp)
-        G[idx, idx] += gmin
-    else:
-        for i in node_map.values():
-            G[i, i] += gmin
+def _apply_gmin(matrix, node_map):
+    indices = np.fromiter(node_map.values(), dtype=np.intp)
+    matrix[indices, indices] += _GMIN_DEFAULT
 
 
 _NONLINEAR_TYPES = (Diode, BJT, MOSFET, Timer555Analog, Relay, PoweredAnalogOutput)
@@ -128,7 +121,7 @@ class MNASolver:
 
     def __init__(self):
         self._last_result: Optional[Dict] = None
-        # Cache LU para barrido AC: (fingerprint_circuito, omega) → SuperLU
+        # Cache LU para barrido AC: (fingerprint_circuito, omega) → Rust
         self._lu_cache: Dict[Tuple, object] = {}
 
     # ──────────────────────────────────────────────
@@ -148,14 +141,19 @@ class MNASolver:
             return self.solve_dc_nonlinear(
                 components, update_relay_state=update_relay_state)
 
+        netlist = None
         try:
             node_map, branch_map, size = self._build_maps(components)
-            G, I = self._build_matrices(components, node_map, branch_map, size)
-            x = _sparse_solve(G, I)
+            netlist = prepare_netlist(components, node_map, branch_map, size, DC)
+            matrix, rhs = netlist.assemble(DC)
+            x = _solve_linear(matrix, rhs)
             return self._parse_result(x, node_map, branch_map, components)
         except Exception as e:
             return {'success': False, 'error': str(e),
                     'voltages': {}, 'branch_currents': {}}
+        finally:
+            if netlist is not None:
+                netlist.sync()
 
     def solve_dc_nonlinear(self, components: List[Component],
                            max_iter: int = 200,
@@ -170,75 +168,39 @@ class MNASolver:
              reducir el paso a la mitad hasta 8 veces antes de continuar
         """
 
+        netlist = None
         try:
             node_map, branch_map, size = self._build_maps(components)
             n_nodes = len(node_map)
+            netlist = prepare_netlist(components, node_map, branch_map, size, DC)
 
-            x = self._source_stepping(components, node_map, branch_map, size, n_nodes)
-
-            branch_components = [c for c in components if c.needs_branch()]
-            branch_idx_map    = {c.name: branch_map[c.name] for c in branch_components}
-
-            for iteration in range(max_iter):
-                V_cur = x[:n_nodes]
-
-                if update_relay_state:
-                    # El estado del contacto depende de la solución de la
-                    # iteración anterior; actualizarlo antes de estamparlo.
-                    for c in components:
-                        if isinstance(c, Relay):
-                            c.prepare_transient_step(V_cur, node_map)
-
-                G     = lil_matrix((size, size), dtype=float)
-                I_vec = np.zeros(size)
-
-                for c in components:
-                    b_idx = branch_idx_map.get(c.name)
-                    if isinstance(c, _NONLINEAR_TYPES):
-                        # stamp_linear trabaja sobre ndarray dense → convertir y reconvertir
-                        G_dense = G.toarray()
-                        c.stamp_linear(G_dense, I_vec, node_map, V_cur)
-                        G = lil_matrix(G_dense)
-                    else:
-                        G_dense = G.toarray()
-                        c.stamp(G_dense, I_vec, node_map, branch_idx=b_idx)
-                        G = lil_matrix(G_dense)
-
-                # gmin a tierra: estabiliza la matriz cuando algún nodo queda
-                # transitoriamente flotante (diodo en corte sin path alternativo).
-                _apply_gmin(G, node_map)
-
+            def solve_step(mode, value, solution):
+                matrix, rhs = netlist.assemble(mode, value, solution=solution)
+                _apply_gmin(matrix, node_map)
                 try:
-                    x_new = _sparse_solve(G, I_vec)
-                except Exception:
-                    return {'success': False,
-                            'error': 'Singular system in NR iteration',
-                            'voltages': {}, 'branch_currents': {}}
+                    return _solve_linear(matrix, rhs)
+                except np.linalg.LinAlgError:
+                    return None
 
-                delta = x_new - x
+            x = np.zeros(size)
+            run_ramp(x, 10, lambda alpha, solution: solve_step(RAMP, alpha, solution))
+            status, iterations = run_dc(
+                x, n_nodes, max_iter, tol,
+                lambda solution: solve_step(NEWTON, float(update_relay_state), solution))
 
-                step  = 1.0
-                norm0 = np.linalg.norm(delta[:n_nodes])
-                x_try = x + step * delta
-                for _ in range(8):
-                    if np.linalg.norm((x_try - x)[:n_nodes]) <= norm0 * 2 + 1e-12:
-                        break
-                    step  *= 0.5
-                    x_try  = x + step * delta
-
-                x = x_try
-
-                if np.linalg.norm(step * delta[:n_nodes]) < tol:
-                    break
-            else:
-                result = self._parse_result(x, node_map, branch_map, components)
+            if status == 1:
+                return {'success': False, 'error': 'Singular system in NR iteration',
+                        'voltages': {}, 'branch_currents': {}}
+            result = self._parse_result(x, node_map, branch_map, components)
+            if status == 3:
                 result['warning'] = (f'Newton-Raphson did not converge in {max_iter} '
                                      f'iterations. The result may be inaccurate.')
                 return result
+            result['iterations'] = iterations
 
-            result = self._parse_result(x, node_map, branch_map, components)
-            result['iterations'] = iteration + 1
-
+            if netlist is not None:
+                netlist.sync()
+                netlist = None
             op_points = {}
             for c in components:
                 if isinstance(c, _NONLINEAR_TYPES) and hasattr(c, 'operating_point'):
@@ -251,62 +213,26 @@ class MNASolver:
         except Exception as e:
             return {'success': False, 'error': str(e),
                     'voltages': {}, 'branch_currents': {}}
+        finally:
+            if netlist is not None:
+                netlist.sync()
 
-    def _source_stepping(self, components, node_map, branch_map, size, n_nodes,
-                         steps: int = 10) -> np.ndarray:
-        """
-        Rampa las fuentes independientes de 0 → valor_final en `steps` pasos.
-        """
-        from .components import VoltageSource, CurrentSource, Diode, BJT, MOSFET
-
-        x = np.zeros(size)
-        branch_components = [c for c in components if c.needs_branch()]
-        branch_idx_map    = {c.name: branch_map[c.name] for c in branch_components}
-
-        for step in range(1, steps + 1):
-            alpha = step / steps
-
-            G_dense = np.zeros((size, size))
-            I_vec   = np.zeros(size)
-            V_cur   = x[:n_nodes]
-
-            for c in components:
-                b_idx = branch_idx_map.get(c.name)
-                if isinstance(c, (Diode, BJT, MOSFET)):
-                    c.stamp_linear(G_dense, I_vec, node_map, V_cur)
-                elif isinstance(c, VoltageSource):
-                    orig_V = c.V
-                    c.V    = orig_V * alpha
-                    c.stamp(G_dense, I_vec, node_map, branch_idx=b_idx)
-                    c.V    = orig_V
-                elif isinstance(c, CurrentSource):
-                    orig_I  = c.I_val
-                    c.I_val = orig_I * alpha
-                    c.stamp(G_dense, I_vec, node_map, branch_idx=b_idx)
-                    c.I_val = orig_I
-                else:
-                    c.stamp(G_dense, I_vec, node_map, branch_idx=b_idx)
-
-            # gmin: protege contra matriz singular durante el rampado
-            _apply_gmin(G_dense, node_map)
-
-            try:
-                G_sp = lil_matrix(G_dense)
-                x_new = _sparse_solve(G_sp, I_vec)
-                # Si el solve devolvió NaN/Inf (matriz mal condicionada),
-                # nos quedamos con el x previo en lugar de propagar basura.
-                if np.all(np.isfinite(x_new)):
-                    x = x_new
-                else:
-                    break
-            except Exception:
-                break
-
-        return x
-
-    # ──────────────────────────────────────────────
-    # AC con reutilización de LU
-    # ──────────────────────────────────────────────
+    def _solve_ac_matrix(self, topology, omega, matrix, rhs, *, limit_cache=False):
+        if rhs.size == 0:
+            return np.empty_like(rhs)
+        key = (topology, round(omega, 10))
+        if key not in self._lu_cache:
+            if limit_cache and len(self._lu_cache) >= 64:
+                self._lu_cache.pop(next(iter(self._lu_cache)))
+            factor = factor_complex_sparse(matrix)
+            if factor is None:
+                raise np.linalg.LinAlgError('Singular system')
+            self._lu_cache[key] = factor
+        try:
+            return self._lu_cache[key].solve(rhs)
+        except np.linalg.LinAlgError:
+            del self._lu_cache[key]
+            raise
 
     def solve_ac(self, components: List[Component],
                  freq_start: float, freq_stop: float,
@@ -319,7 +245,7 @@ class MNASolver:
             Para circuitos lineales (sin fuentes dependientes de frecuencia
             salvo C/L) la ESTRUCTURA de G es idéntica en todos los puntos.
             Factorizamos una vez por punto de frecuencia y reutilizamos el
-            objeto SuperLU si la topología no cambia entre llamadas.
+            factor LU de Rust si la topología no cambia entre llamadas.
 
         Args:
             freq_start, freq_stop: rango en Hz
@@ -333,6 +259,7 @@ class MNASolver:
               'success': bool
             }
         """
+        netlist = None
         try:
             if scale == 'log':
                 freqs = np.logspace(np.log10(freq_start), np.log10(freq_stop), points)
@@ -340,33 +267,25 @@ class MNASolver:
                 freqs = np.linspace(freq_start, freq_stop, points)
 
             node_map, branch_map, size = self._build_maps(components)
-            results = {n: np.zeros(points, dtype=complex) for n in node_map}
+            netlist = prepare_netlist(components, node_map, branch_map, size, AC)
+            topology = _circuit_fingerprint(components)
 
-            # Fingerprint que incluye PARÁMETROS — invalida la caché si
-            # algún valor cambia (potenciómetro, ratio del xfmr, etc.).
-            topo_key = _circuit_fingerprint(components)
+            def solve_frequency(omega):
+                matrix, rhs = netlist.assemble(AC, omega)
+                return self._solve_ac_matrix(topology, omega, matrix, rhs)
 
-            for i, f in enumerate(freqs):
-                omega   = 2 * np.pi * f
-                G, I    = self._build_matrices_ac(components, node_map, branch_map, size, omega)
-                cache_k = (topo_key, round(omega, 10))
-
-                if cache_k not in self._lu_cache:
-                    # ── Factorizar y cachear ──────────────────────────────
-                    G_csc = csc_matrix(G)
-                    self._lu_cache[cache_k] = splu(G_csc)
-
-                lu  = self._lu_cache[cache_k]
-                x   = lu.solve(I)
-
-                for node, idx in node_map.items():
-                    results[node][i] = x[idx]
+            samples = run_ac_sweep(freqs, netlist.size, solve_frequency)
+            results = {node: samples[:, idx].copy() for node, idx in node_map.items()}
 
             return {'success': True, 'frequencies': freqs,
                     'voltages': results, 'error': None}
         except Exception as e:
             return {'success': False, 'error': str(e),
                     'frequencies': np.array([]), 'voltages': {}}
+        finally:
+            if netlist is not None:
+                netlist.sync()
+
 
     def solve_ac_single(self, components: List[Component],
                         frequency: float) -> Dict:
@@ -386,6 +305,7 @@ class MNASolver:
               'error': str | None
             }
         """
+        netlist = None
         try:
             omega = 2 * np.pi * frequency
             node_map, branch_map, size = self._build_maps(components)
@@ -395,22 +315,14 @@ class MNASolver:
                              if c.needs_branch() and not isinstance(c, Inductor)]
             ac_branch_idx = {c.name: n_nodes + i for i, c in enumerate(ac_branch)}
 
-            G, I_vec = self._build_matrices_ac(components, node_map, branch_map, size, omega)
+            netlist = prepare_netlist(components, node_map, branch_map, size, AC)
+            G, I_vec = netlist.assemble(AC, omega)
 
             # Reutilizar LU si está en caché — la huella INCLUYE los valores
             # de los componentes, así que cambiar (p.ej.) el wiper de un
             # potenciómetro fuerza re-factorización.
             topo_key = _circuit_fingerprint(components)
-            cache_k  = (topo_key, round(omega, 10))
-            if cache_k not in self._lu_cache:
-                # Limitar tamaño de la caché para no crecer sin límite
-                # cuando los valores cambian continuamente (slider en vivo).
-                if len(self._lu_cache) >= 64:
-                    self._lu_cache.pop(next(iter(self._lu_cache)))
-                G_csc = csc_matrix(G)
-                self._lu_cache[cache_k] = splu(G_csc)
-
-            x = self._lu_cache[cache_k].solve(I_vec)
+            x = self._solve_ac_matrix(topo_key, omega, G, I_vec, limit_cache=True)
 
             voltages: Dict[str, complex] = {n: complex(x[i]) for n, i in node_map.items()}
             voltages['0'] = 0.0 + 0.0j
@@ -504,6 +416,10 @@ class MNASolver:
         except Exception as e:
             return {'success': False, 'error': str(e),
                     'voltages': {}, 'currents': {}, 'powers': {}, 'total': {}}
+        finally:
+            if netlist is not None:
+                netlist.sync()
+
 
     def correct_power_factor(self, total: Dict,
                               frequency: float,
@@ -644,7 +560,7 @@ class MNASolver:
           el sistema se resuelve con corrientes de rama incluidas).
         - Fuentes con `stamp_transient(t)`: la VAC produce v(t) = Vpeak·sin(ωt+φ).
         - Newton-Raphson anidado por paso para Diodo/BJT/MOSFET (con damping
-          y diode-limiting heredados de `stamp_linear`).
+          y limitación de voltajes de juntura).
         - Timestep adaptativo opcional comparando trapezoidal vs Euler.
 
         Args:
@@ -678,6 +594,7 @@ class MNASolver:
             }
         """
         has_nonlinear = any(isinstance(c, _NONLINEAR_TYPES) for c in components)
+        netlist = None
 
         try:
             deadline = (time.perf_counter() + max(0.0, max_runtime_s)
@@ -690,22 +607,23 @@ class MNASolver:
             node_map, branch_map, size = self._build_maps(components)
             n_nodes = len(node_map)
 
-            branch_components = [c for c in components if c.needs_branch()]
-            branch_idx_map    = {c.name: branch_map[c.name] for c in branch_components}
+            memory_components = [
+                c for c in components if isinstance(c, (Capacitor, Inductor))
+            ]
 
             # ── Estado inicial: o bien reanudar, o bien calcular DC OP ───
             if initial_state is not None:
                 x = np.asarray(initial_state['x'], dtype=float).copy()
-                if x.shape[0] != size:
+                if x.shape != (size,):
                     raise ValueError(
-                        f"initial_state.x has size {x.shape[0]}, but the "
+                        f"initial_state.x has shape {x.shape}, but the "
                         f"current system requires {size}. Topology changed.")
                 cap_states: Dict[str, Tuple[float, float]] = dict(
                     initial_state.get('cap_states', {}))
                 ind_states: Dict[str, Tuple[float, float]] = dict(
                     initial_state.get('ind_states', {}))
                 # Asegurar entradas para componentes que no aparecen en estado
-                for c in components:
+                for c in memory_components:
                     if isinstance(c, Capacitor) and c.name not in cap_states:
                         V_C0 = self._v_diff(c.n1, c.n2, x, node_map)
                         cap_states[c.name] = (V_C0, 0.0)
@@ -722,7 +640,7 @@ class MNASolver:
                 #   inductor:  (i_L(t), V_L(t)) — V_L medido en dirección de i_k
                 cap_states = {}
                 ind_states = {}
-                for c in components:
+                for c in memory_components:
                     if isinstance(c, Capacitor):
                         V_C0 = self._v_diff(c.n1, c.n2, x, node_map)
                         cap_states[c.name] = (V_C0, 0.0)
@@ -732,163 +650,57 @@ class MNASolver:
                         ind_states[c.name] = (i_L0, 0.0)
 
             times_list   = [t_start]
-            volt_lists   = {node: [float(x[idx])] for node, idx in node_map.items()}
-            branch_lists = {name: [float(x[idx])] for name, idx in branch_map.items()}
+            samples = [x.copy()]
+
+            def traces():
+                history = np.asarray(samples)
+                return {
+                    'time': np.array(times_list),
+                    'voltages': {node: history[:, idx].copy() for node, idx in node_map.items()},
+                    'branch_currents': {name: history[:, idx].copy() for name, idx in branch_map.items()},
+                }
+
             dt_list: List[float] = []
 
-            t_abs    = t_start
-            t_local  = 0.0
-            dt_cur   = dt
-            steps    = 0
-            last_err = None
+            netlist = prepare_netlist(components, node_map, branch_map, size,
+                                      TRAP, cap_states, ind_states)
 
-            # Cache de factorización LU: para circuitos lineales con dt fijo,
-            # G es invariante en el tiempo y solo cambia el RHS. Factorizamos
-            # una vez y reutilizamos → O(N³) → O(N²) por paso.
-            _lu_cache = None
-            _lu_can_cache = (not has_nonlinear) and (not adaptive)
+            # Fixed-step linear circuits reuse a factor until dt changes.
+            factor = None
+            factor_dt = None
+            cache_lu = not has_nonlinear and not adaptive
 
-            while t_local < t_stop:
-                if max_steps is not None and steps >= max_steps:
-                    break
-                if deadline is not None and time.perf_counter() >= deadline:
-                    break
-                dt_cur = min(dt_cur, t_stop - t_local)
-                if dt_cur < dt_min:
-                    dt_cur = dt_min
-                t_new_abs = t_abs + dt_cur
+            def solve_step(t, step_dt, solution, integration):
+                nonlocal factor, factor_dt
+                mode = BE if integration == 'backward_euler' else TRAP
+                matrix, rhs = netlist.assemble(mode, t, step_dt, solution)
+                _apply_gmin(matrix, node_map)
+                try:
+                    if cache_lu and rhs.size:
+                        if factor is None or factor_dt != step_dt:
+                            factor = factor_real_dense(matrix)
+                            factor_dt = step_dt
+                        if factor is not None:
+                            return factor.solve(rhs)
+                    return _solve_linear(matrix, rhs)
+                except np.linalg.LinAlgError:
+                    return None
 
-                # Componentes con estado discontinuo (p. ej. el biestable
-                # del 555) conmutan entre pasos, nunca dentro de Newton-Raphson.
-                for c in components:
-                    prepare = getattr(c, 'prepare_transient_step', None)
-                    if prepare is not None:
-                        prepare(x[:n_nodes], node_map)
+            def accept(t_new, step_dt, solution):
+                netlist.accept(solution, step_dt)
+                dt_list.append(step_dt)
+                times_list.append(t_new)
+                samples.append(solution.copy())
 
-                # ── Newton-Raphson dentro del paso ────────────────────────
-                # Para circuitos lineales basta una iteración (NR converge
-                # en 1 paso porque ya estamos resolviendo el sistema lineal).
-                x_iter      = x.copy()
-                converged   = not has_nonlinear
-                nr_used     = 0
-                singular    = False
-
-                max_nr = nr_max_iter if has_nonlinear else 1
-                for nr_i in range(max_nr):
-                    nr_used = nr_i + 1
-                    G, I_vec = self._build_matrices_transient(
-                        components, node_map, branch_map, size,
-                        t_new_abs, dt_cur, x_iter, cap_states, ind_states,
-                        branch_idx_map, _NONLINEAR_TYPES)
-
-                    try:
-                        if _lu_can_cache:
-                            if _lu_cache is None:
-                                _lu_cache = lu_factor(G)
-                            x_new = lu_solve(_lu_cache, I_vec)
-                        else:
-                            # np.linalg.solve emite LinAlgWarning en versiones
-                            # recientes ante matrices casi singulares; el caso
-                            # se detecta abajo vía isfinite().
-                            with warnings.catch_warnings():
-                                warnings.simplefilter('ignore')
-                                x_new = np.linalg.solve(G, I_vec)
-                    except (np.linalg.LinAlgError, ValueError):
-                        singular = True
-                        break
-
-                    # ── Detección de NaN / Inf ──────────────────────────────
-                    # Si la exponencial de un diodo desborda (típico cuando
-                    # un op-amp empuja un LED sin resistencia limitadora),
-                    # x_new contiene NaN. Cualquier comparación con NaN da
-                    # False, por lo que NR nunca convergería. Forzamos el
-                    # fallback a dt más pequeño.
-                    if not np.all(np.isfinite(x_new)):
-                        singular = True       # tratado igual que matriz singular
-                        last_err = float('inf')
-                        break
-
-                    if not has_nonlinear:
-                        x_iter = x_new
-                        converged = True
-                        break
-
-                    err = float(np.max(np.abs(x_new[:n_nodes] - x_iter[:n_nodes])))
-                    last_err = err
-                    x_iter = x_new
-                    if err < nr_tol:
-                        converged = True
-                        break
-
-                if singular or not converged:
-                    # Reducir dt y reintentar
-                    if dt_cur > dt_min + 1e-15:
-                        dt_cur = max(dt_cur * 0.5, dt_min)
-                        continue
-                    return {
-                        'success': False,
-                        'error': ('Singular system' if singular
-                                  else f'NR did not converge in {max_nr} iterations (err={last_err:.2e})'),
-                        'time': np.array(times_list),
-                        'voltages': {n: np.array(v) for n, v in volt_lists.items()},
-                        'branch_currents': {n: np.array(v) for n, v in branch_lists.items()},
-                    }
-
-                # ── Estimación LTE (solo lineal o tras NR convergido) ─────
-                if adaptive and method == 'trapezoidal':
-                    # Construir paso Backward-Euler equivalente con el x_iter
-                    # convergido para comparar con trapezoidal (LTE ≈ |Δ|/3).
-                    G_be, I_be = self._build_matrices_transient(
-                        components, node_map, branch_map, size,
-                        t_new_abs, dt_cur, x_iter, cap_states, ind_states,
-                        branch_idx_map, _NONLINEAR_TYPES,
-                        integration='backward_euler')
-                    try:
-                        x_be = np.linalg.solve(G_be, I_be)
-                        lte  = float(np.max(np.abs(x_iter[:n_nodes] - x_be[:n_nodes])) / 3.0)
-                        ref  = float(np.max(np.abs(x_iter[:n_nodes])) + 1e-12)
-                        tol_mix = tol_abs + tol_rel * ref
-                        if lte > tol_mix and dt_cur > dt_min + 1e-15:
-                            dt_cur = max(dt_cur * 0.5, dt_min)
-                            continue
-                        if lte < tol_mix / 4.0:
-                            dt_cur = min(dt_cur * 1.5, dt_max)
-                    except np.linalg.LinAlgError:
-                        pass  # ignorar control adaptativo si BE falla
-
-                # ── Aceptar el paso: actualizar estados de C, L ──────────
-                for c in components:
-                    if isinstance(c, Capacitor):
-                        V_C_new = self._v_diff(c.n1, c.n2, x_iter, node_map)
-                        V_C_old, i_C_old = cap_states[c.name]
-                        # i_C(t+dt) = -i_C(t) + (2C/dt)·(V(t+dt) - V(t))
-                        i_C_new = -i_C_old + (2.0 * c.C / dt_cur) * (V_C_new - V_C_old)
-                        cap_states[c.name] = (V_C_new, i_C_new)
-                    elif isinstance(c, Inductor):
-                        bidx = branch_map.get(c.name)
-                        if bidx is None:
-                            continue
-                        i_L_new = float(x_iter[bidx])
-                        i_L_old, V_L_old = ind_states[c.name]
-                        # V_L(t+dt) = -V_L(t) + (2L/dt)·(i(t+dt) - i(t))
-                        V_L_new = -V_L_old + (2.0 * c.L / dt_cur) * (i_L_new - i_L_old)
-                        ind_states[c.name] = (i_L_new, V_L_new)
-
-                x        = x_iter
-                t_abs    = t_new_abs
-                t_local += dt_cur
-                steps   += 1
-                dt_list.append(dt_cur)
-
-                times_list.append(t_abs)
-                for node, idx in node_map.items():
-                    volt_lists[node].append(float(x[idx]))
-                for name, idx in branch_map.items():
-                    branch_lists[name].append(float(x[idx]))
-
-            times_arr = np.array(times_list)
-            volt_arrs = {node: np.array(vals) for node, vals in volt_lists.items()}
-            br_arrs   = {name: np.array(vals) for name, vals in branch_lists.items()}
+            pending = initial_state.get('pending_transient') if initial_state else None
+            error, pending = run_transient(
+                x, start=t_start, duration=t_stop, dt=dt, dt_min=dt_min, dt_max=dt_max,
+                nodes=n_nodes, max_steps=max_steps, deadline=deadline, nonlinear=has_nonlinear,
+                max_nr=nr_max_iter, nr_tol=nr_tol, estimate_lte=adaptive and method == 'trapezoidal',
+                tol_abs=tol_abs, tol_rel=tol_rel, prepare=netlist.prepare, solve=solve_step,
+                accept=accept, pending=pending)
+            if error is not None:
+                return {'success': False, 'error': error, **traces()}
 
             dt_arr   = np.array(dt_list) if dt_list else np.array([dt])
             dt_stats = {
@@ -897,20 +709,23 @@ class MNASolver:
                 'mean': float(dt_arr.mean()),
             }
 
+            if netlist is not None:
+                netlist.sync()
+                netlist = None
             final_state = {
-                't': t_abs,
+                't': times_list[-1],
                 'x': x.copy(),
                 'cap_states': dict(cap_states),
                 'ind_states': dict(ind_states),
             }
+            if pending is not None:
+                final_state['pending_transient'] = pending
 
             return {
                 'success':  True,
-                'time':     times_arr,
-                'voltages': volt_arrs,
-                'branch_currents': br_arrs,
+                **traces(),
                 'error':    None,
-                'steps':    steps,
+                'steps':    len(dt_list),
                 'dt_stats': dt_stats,
                 'final_state': final_state,
             }
@@ -919,6 +734,9 @@ class MNASolver:
             return {'success': False, 'error': str(e),
                     'time': np.array([]), 'voltages': {},
                     'branch_currents': {}}
+        finally:
+            if netlist is not None:
+                netlist.sync()
 
     # ──────────────────────────────────────────────
     # Auxiliares de transitorio
@@ -960,145 +778,6 @@ class MNASolver:
                 x[idx] = float(dc.get('branch_currents', {}).get(cname, 0.0))
         return x
 
-    def _build_matrices_transient(self, components, node_map, branch_map,
-                                  size: int, t: float, dt: float,
-                                  x_iter: np.ndarray,
-                                  cap_states: Dict[str, Tuple[float, float]],
-                                  ind_states: Dict[str, Tuple[float, float]],
-                                  branch_idx_map: dict,
-                                  nonlinear_types: tuple,
-                                  integration: str = 'trapezoidal'):
-        """
-        Construye G e I para un paso transitorio en tiempo `t`.
-
-        - Capacitores e inductores: modelo compañero (`trapezoidal` o
-          `backward_euler`, este último solo para estimar LTE).
-        - No-lineales: linealizados en V_iter via `stamp_linear`.
-        - Resto (R, V, I, VAC, etc.): `stamp_transient(t)`.
-        """
-        n_nodes = len(node_map)
-        G       = np.zeros((size, size))
-        I_vec   = np.zeros(size)
-        V_cur   = x_iter[:n_nodes]
-
-        for c in components:
-            b_idx = branch_idx_map.get(c.name)
-
-            if isinstance(c, nonlinear_types):
-                c.stamp_linear(G, I_vec, node_map, V_cur)
-            elif isinstance(c, Capacitor):
-                self._stamp_capacitor_companion(
-                    G, I_vec, c, node_map, dt, cap_states, integration)
-            elif isinstance(c, Inductor):
-                self._stamp_inductor_companion(
-                    G, I_vec, c, node_map, branch_map, dt, ind_states,
-                    integration)
-            else:
-                c.stamp_transient(G, I_vec, node_map, t, branch_idx=b_idx)
-
-        # gmin a tierra en cada nodo (1 pS = 1 TΩ): garantiza que la matriz
-        # nunca sea singular si un diodo entra en corte y deja un nodo sin
-        # path resistivo a tierra durante alguna iteración.
-        _apply_gmin(G, node_map)
-
-        return G, I_vec
-
-    def _stamp_capacitor_companion(self, G, I_vec, c, node_map,
-                                   dt: float, cap_states: dict,
-                                   integration: str):
-        """
-        Modelo compañero del capacitor:
-
-          Trapezoidal: Yeq = 2C/dt
-                       Ieq = (2C/dt)·V(t) + i_C(t)
-          Backward Euler: Yeq = C/dt
-                       Ieq = (C/dt)·V(t)
-
-        Ecuación: i_C(t+dt) = Yeq · V(t+dt) - Ieq
-        """
-        V_old, i_old = cap_states.get(c.name, (0.0, 0.0))
-        if integration == 'backward_euler':
-            Yeq = c.C / dt
-            Ieq = Yeq * V_old
-        else:
-            Yeq = 2.0 * c.C / dt
-            Ieq = Yeq * V_old + i_old
-
-        n1 = node_map.get(c.n1)
-        n2 = node_map.get(c.n2)
-        if n1 is not None:
-            G[n1, n1] += Yeq
-            I_vec[n1] += Ieq
-        if n2 is not None:
-            G[n2, n2] += Yeq
-            I_vec[n2] -= Ieq
-        if n1 is not None and n2 is not None:
-            G[n1, n2] -= Yeq
-            G[n2, n1] -= Yeq
-
-    def _stamp_inductor_companion(self, G, I_vec, c, node_map, branch_map,
-                                  dt: float, ind_states: dict,
-                                  integration: str):
-        """
-        Modelo compañero del inductor (con variable de rama k).
-
-        Convención: i_k es la corriente que entra en n1 desde el inductor
-        (igual que en VoltageSource.stamp existente).
-
-        Trapezoidal:
-            V_L(t+dt) = -V_L(t) + (2L/dt)·(i_k(t+dt) - i_k(t))
-        Backward Euler:
-            V_L(t+dt) = (L/dt)·(i_k(t+dt) - i_k(t))
-
-        donde V_L = V_n2 - V_n1 (caída en dirección de i_k).
-        Reordenando para fila k del sistema MNA:
-            (V_n1 - V_n2) - Req·i_k = -Veq_prev   (trapezoidal)
-        """
-        i_old, V_old = ind_states.get(c.name, (0.0, 0.0))
-        if integration == 'backward_euler':
-            Req = c.L / dt
-            rhs = -Req * i_old
-        else:
-            Req = 2.0 * c.L / dt
-            rhs = -V_old - Req * i_old
-
-        np_ = node_map.get(c.n1)
-        nn  = node_map.get(c.n2)
-        k   = branch_map.get(c.name)
-        if k is None:
-            return
-
-        # Topología: i_k entra a n1, sale por n2 (convención de VoltageSource)
-        if np_ is not None:
-            G[np_, k] += 1.0
-            G[k, np_] += 1.0
-        if nn is not None:
-            G[nn, k] -= 1.0
-            G[k, nn] -= 1.0
-
-        # V_n1 - V_n2 - Req·i_k = rhs
-        G[k, k]  -= Req
-        I_vec[k] += rhs
-
-    # ──────────────────────────────────────────────
-    # Métodos internos
-    # ──────────────────────────────────────────────
-
-    def _solve_dense_or_sparse(self, G_dense: np.ndarray,
-                               I_vec: np.ndarray,
-                               n_nodes: int) -> np.ndarray:
-        """
-        Resuelve G·x = I.
-        Para matrices pequeñas (≤ 50 nodos) usa numpy directo;
-        para más grandes usa SuperLU sobre sparse.
-        """
-        if n_nodes <= 50:
-            if np.linalg.matrix_rank(G_dense) < n_nodes:
-                return np.zeros(n_nodes)
-            return np.linalg.solve(G_dense, I_vec)
-        G_sp = lil_matrix(G_dense)
-        return _sparse_solve(G_sp, I_vec)
-
     def _build_maps(self, components: List[Component]) -> Tuple[Dict, Dict, int]:
         """
         Construye:
@@ -1134,65 +813,6 @@ class MNASolver:
 
         size = n_nodes + len(branch_components)
         return node_map, branch_map, size
-
-    def _build_matrices(self, components, node_map, branch_map, size):
-        """
-        Construye G e I para DC usando arrays densos (compatibles con stamp()).
-        Los componentes estampan directamente sobre np.ndarray.
-        """
-        G = np.zeros((size, size))
-        I = np.zeros(size)
-
-        branch_components = [c for c in components if c.needs_branch()]
-        branch_idx_map    = {c.name: branch_map[c.name] for c in branch_components}
-
-        for c in components:
-            b_idx = branch_idx_map.get(c.name)
-            c.stamp(G, I, node_map, branch_idx=b_idx)
-
-        # Convertir a LIL para devolución uniforme (spsolve lo convertirá a CSC)
-        return lil_matrix(G), I
-
-    def _build_matrices_ac(self, components, node_map, branch_map, size, omega):
-        """
-        Construye G e I para AC (admitancias complejas).
-        En AC los inductores se tratan como admitancias (stamp_ac),
-        NO como variables de rama, así que se excluyen del branch_map AC.
-        Devuelve arrays complejos densos (los componentes estampan en ndarray).
-        """
-        ac_branch     = [c for c in components
-                         if c.needs_branch() and not isinstance(c, Inductor)]
-        n_nodes_ac    = len(node_map)
-        ac_branch_idx = {c.name: n_nodes_ac + i for i, c in enumerate(ac_branch)}
-        size_ac       = n_nodes_ac + len(ac_branch)
-
-        G = np.zeros((size_ac, size_ac), dtype=complex)
-        I = np.zeros(size_ac, dtype=complex)
-
-        for c in components:
-            b_idx = ac_branch_idx.get(c.name)
-            if hasattr(c, 'stamp_ac'):
-                c.stamp_ac(G, I, node_map, omega, branch_idx=b_idx)
-            elif not isinstance(c, Inductor):
-                c.stamp(G, I, node_map, branch_idx=b_idx)
-
-        return G, I
-
-    def _build_capacitance_matrix(self, components, node_map, n_nodes):
-        """Matriz C para integración numérica en transitorio."""
-        C = np.zeros((n_nodes, n_nodes))
-        for c in components:
-            if isinstance(c, Capacitor):
-                n1 = node_map.get(c.n1)
-                n2 = node_map.get(c.n2)
-                if n1 is not None:
-                    C[n1, n1] += c.C
-                if n2 is not None:
-                    C[n2, n2] += c.C
-                if n1 is not None and n2 is not None:
-                    C[n1, n2] -= c.C
-                    C[n2, n1] -= c.C
-        return C
 
     def _parse_result(self, x, node_map, branch_map, components) -> Dict:
         """Convierte el vector solución en un diccionario legible."""

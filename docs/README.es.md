@@ -56,7 +56,7 @@ puentes A/D. No todos están conectados al editor de esquemáticos.
 
 ## Instalación
 
-**Requisitos:** Python 3.10 o superior, Windows / Linux / macOS.
+**Requisitos para ejecutar desde el código fuente.** Python 3.10 o superior y Cargo con Rust 1.85 o superior en Windows, Linux o macOS.
 
 ```bash
 git clone https://github.com/pabdan2003/Moon-EDA.git
@@ -67,6 +67,7 @@ python -m venv .venv
 # Linux/macOS
 source .venv/bin/activate
 pip install -r requirements.txt
+python scripts/build_native.py
 python main.py
 ```
 
@@ -222,6 +223,7 @@ Moon-EDA/
 
 ```bash
 pip install -r requirements-dev.txt
+python scripts/build_native.py
 pytest -v
 ```
 

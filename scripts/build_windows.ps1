@@ -12,6 +12,11 @@ if (-not $Version) {
     throw "Could not determine the application version."
 }
 
+$NativeLibrary = & $Python scripts/build_native.py
+if ($LASTEXITCODE -ne 0) {
+    throw "Rust engine build failed."
+}
+
 & $Python -m PyInstaller `
     --noconfirm `
     --clean `
@@ -19,6 +24,7 @@ if (-not $Version) {
     --onedir `
     --name Moon `
     --icon assets\moon.ico `
+    --add-binary "$NativeLibrary;moon/engine" `
     --add-data "moon/assets/moon.png;moon/assets" `
     --add-data "moon/translations;moon/translations" `
     --add-data "themes;themes" `

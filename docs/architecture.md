@@ -8,7 +8,7 @@ For details about each class or method, go straight to the code docstrings.
 
 ---
 
-## 1. Three engines, one UI
+## 1. Analog, digital and mixed-signal simulation
 
 Moon tiene tres subsistemas de simulación separados: MNA analógico,
 eventos digitales y coordinación mixta. No comparten matrices; el
@@ -43,13 +43,13 @@ coordinador intercambia voltajes y niveles lógicos entre ambos dominios.
 
 - **El motor analógico (MNA)** resuelve ecuaciones algebraicas en
   variables continuas (voltajes nodales y corrientes de rama).
-- **El motor digital** es a eventos discretos sobre niveles `0/1/X/Z`.
+- **El motor digital** procesa eventos discretos en Rust con la semántica binaria de Moon.
 - **El coordinador mixto** avanza ambos dominios por ventanas de tiempo y
   traduce voltajes ↔ niveles lógicos en los puntos de cruce.
 
 ---
 
-## 2. Motor MNA (`moon/engine/mna.py`)
+## 2. Motor MNA (`native/`)
 
 ### Idea
 
@@ -64,9 +64,10 @@ nodo (excepto GND, que es referencia) y la corriente en cada componente
 que requiere variable de rama (fuentes de voltaje, inductores en DC,
 op-amps, transformadores).
 
-Cada componente sabe estampar (`stamp`) su contribución en `G` e `I`.
-El solver no conoce la física — solo orquesta el ensamblaje y la
-resolución del sistema.
+La clase de cada componente describe sus terminales y parámetros.
+`moon/engine/native_netlist.py` los convierte a índices del circuito.
+Rust ensambla las contribuciones a `G` e `I` y resuelve los sistemas.
+`moon/engine/mna.py` presenta los resultados a la interfaz y al simulador mixto.
 
 ### Modos de análisis
 
@@ -86,7 +87,7 @@ resolución del sistema.
   (LEDs apagados, diodos en corte, etc.).
 - **Diode limiting**: dentro de NR, el cambio de `Vd` entre iteraciones
   se acota con la fórmula de Vlach/SPICE para evitar saltos a la zona
-  saturada de la exponencial. Ver `Diode._vd_limit`.
+  saturada de la exponencial. Ver `limit` en `native/bjt.rs`.
 - **Fingerprint del circuito**: la caché de LU se indexa por
   `(_circuit_fingerprint, omega)`. Cambiar el wiper de un potenciómetro
   o la relación de un transformador invalida automáticamente el caché.
@@ -104,13 +105,14 @@ Lo más importante:
 
 ---
 
-## 3. Motor digital (`moon/engine/digital_engine.py`)
+## 3. Motor digital (`native/digital.rs`)
 
 ### Idea
 
-Simulación a eventos discretos sobre una priority-queue. Cada compuerta
-o flip-flop tiene un retardo de propagación `t_pd`; cuando una entrada
-cambia, se programa una evaluación a `t + t_pd`. Cero matrices.
+Rust conserva la cola de eventos, los estados de los componentes y las trazas.
+Cada compuerta o flip-flop tiene un retardo de propagación `t_pd`.
+`moon/engine/digital_engine.py` enlaza el motor con la interfaz y el
+simulador mixto.
 
 ### Modelo de señal
 
@@ -118,8 +120,8 @@ cambia, se programa una evaluación a `t + t_pd`. Cero matrices.
 LogicLevel = { Z=-2, X=0, L=0, H=1 }
 ```
 
-`X` y `L` son ambos 0 internamente — se distinguen sólo por contexto
-(propagación vs. valor estable). `Z` es tristate.
+`X` y `L` comparten el valor 0. El buffer de tres estados deshabilitado
+emite 0, según la semántica binaria de Moon.
 
 ### Componentes
 
@@ -145,20 +147,24 @@ sim.waveform("Y")        # [(t, valor), ...]
 
 ### Algoritmo
 
-Co-simulación por ventanas de tiempo. En cada ventana `[t, t + dt_analog]`:
+Rust calcula las ventanas de intercambio de tamaño `dt_chunk`. En cada
+ventana, Python conecta los resultados de los motores y actualiza el circuito:
 
 1. MNA avanza el dominio analógico con `solve_transient`.
 2. ADCs / comparadores leen los voltajes finales y publican señales
    digitales (eventos).
-3. DigitalSimulator avanza hasta `t + dt_analog`.
-4. Los drivers lógicos internos y los DAC/PWM registrados actualizan las
-   fuentes del MNA para la siguiente ventana.
+3. DigitalSimulator avanza hasta el final de la ventana.
+4. Los DAC y los drivers lógicos internos actualizan las fuentes del MNA
+   para la siguiente ventana. Los puentes PWM actualizan su salida promedio.
 
 La UI crea comparadores CMOS y fuentes lógicas internas cuando un nodo
 conecta ambos dominios; ADC y DAC no son símbolos del canvas. No hay
 iteración entre dominios dentro de una ventana.
 
 ### Puentes disponibles
+
+Los cálculos de los puentes se ejecutan en Rust. En una pasada, se procesan
+por lotes y cada puente consulta solo sus pines en las trazas digitales.
 
 | Puente | Dirección | Para qué |
 |---|---|---|
@@ -253,8 +259,8 @@ esperado tiene el signo que tiene.
 ### Añadir un componente analógico
 
 1. Crear clase en `moon/engine/components.py` heredando de `Component`.
-2. Implementar `stamp` (DC) y opcionalmente `stamp_ac`, `stamp_transient`,
-   `stamp_linear` según corresponda.
+2. Codificar sus pines y parámetros en `moon/engine/native_netlist.py`.
+   Implementar su contribución MNA en `native/netlist.rs` para los modos que correspondan.
 3. Exportar en `moon/engine/__init__.py`.
 4. Añadir tests en `tests/test_engine.py` con un caso analítico cerrado.
 5. Para que aparezca en la UI: definir su entrada en
@@ -263,10 +269,10 @@ esperado tiene el signo que tiene.
 
 ### Añadir una compuerta digital
 
-1. Subclase de `Gate` en `moon/engine/digital_engine.py`.
-2. Implementar `_evaluate(inputs)`.
-3. Exportar en `__init__.py` del paquete.
-4. Test en `tests/test_mixed.py`.
+1. Describir sus terminales en `moon/engine/digital_engine.py`.
+2. Implementar el modelo y su propagación en `native/digital.rs`.
+3. Exportar el descriptor en `moon/engine/__init__.py`.
+4. Añadir una prueba de transiciones y retardos.
 
 ### Añadir un instrumento
 

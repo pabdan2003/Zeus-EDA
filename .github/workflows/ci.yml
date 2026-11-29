@@ -35,5 +35,12 @@ jobs:
       - name: Install local RP2040 backend for integration tests
         run: python -m pip install --target "$HOME/.moon/libraries" ./backends/moon-rp2040-backend
 
+      - name: Build and load the Rust engine
+        run: |
+          rustup update stable
+          rustup default stable
+          python scripts/build_native.py
+          python -c "from moon.engine.native_netlist import load_netlist_kernel; from moon.engine.native_digital import digital_api; load_netlist_kernel(); digital_api()"
+
       - name: Run tests
         run: pytest -v

@@ -22,10 +22,16 @@ def test_rc_relay_oscillator_switches():
 def test_relay_uses_its_configured_activation_voltage():
     relay = Relay("K1", "A", "0", "COM", "NO", threshold=12.0)
 
-    relay.prepare_transient_step([11.9], {"A": 0})
+    import numpy as np
+    from moon.engine.native_netlist import TRAP, prepare_netlist
+
+    netlist = prepare_netlist([relay], {'A': 0}, {}, 1, TRAP)
+    netlist.prepare(np.array([11.9]))
+    netlist.sync()
     assert not relay.active
 
-    relay.prepare_transient_step([12.0], {"A": 0})
+    netlist.prepare(np.array([12.0]))
+    netlist.sync()
     assert relay.active
 
 

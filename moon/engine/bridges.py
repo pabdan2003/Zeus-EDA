@@ -33,10 +33,14 @@ Flujo de uso típico (ver docstring de MixedSignalInterface):
 
 from __future__ import annotations
 
-import math
-from typing import Dict, List, Optional, Tuple
+from threading import RLock
+from typing import Dict, List, Optional
+from weakref import finalize
 
-import numpy as np
+from .native_mixed import (
+    ENCODING, F64, I64, U8, AdcConfig, AdcSample, DacSample,
+    digital_inputs, mixed_api, voltage_series,
+)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -73,6 +77,8 @@ class ADC:
                  encoding: str = 'binary',
                  differential: bool = False,
                  node_neg: str = '0'):
+        if not 1 <= bits <= 63:
+            raise ValueError('ADC resolution must be between 1 and 63 bits')
         self.name        = name
         self.node        = node
         self.bits        = bits
@@ -87,7 +93,6 @@ class ADC:
         self._last_clk   = 0
         self._last_code  = 0
         self._lsb        = vref / (2 ** bits)       # voltios por LSB
-        self._max_code   = (1 << bits) - 1
 
         # Señales de salida digitales
         self.output_nets: List[str] = [f'{self.out_prefix}{i}' for i in range(bits)]
@@ -114,58 +119,40 @@ class ADC:
             dict {net: bit} con los cambios de señales digitales,
             o None si no hay conversión (CLK no ha disparado).
         """
-        # ── Control de CLK ─────────────────────────────────────────────
-        if self.clk is not None:
-            clk_now = digital_nets.get(self.clk, 0)
-            rising  = (clk_now == 1 and self._last_clk == 0)
-            self._last_clk = clk_now
-            if not rising:
-                return None
+        pos = (F64 * 1)(analog_voltages.get(self.node, 0.0))
+        neg = (F64 * 1)(analog_voltages.get(self.node_neg, 0.0)) if self.differential else None
+        clocks = None if self.clk is None else (I64 * 1)(digital_nets.get(self.clk, 0))
+        sample = self._convert_samples(pos, neg, clocks, 1)[0]
+        return None if sample.code == -1 else self._outputs(sample.encoded)
 
-        # ── Lectura del voltaje ─────────────────────────────────────────
-        v_in  = analog_voltages.get(self.node, 0.0)
-        if self.differential:
-            v_neg = analog_voltages.get(self.node_neg, 0.0)
-            v_in  = v_in - v_neg
+    def _config(self):
+        return AdcConfig(self.vref, self._lsb, self.offset, self.bits,
+                         ENCODING.get(self.encoding, 0))
 
-        v_in -= self.offset
+    def _convert_samples(self, pos, neg, clocks, count):
+        samples = (AdcSample * count)()
+        previous = I64(self._last_clk)
+        mixed_api().adc(self._config(), pos, neg, clocks, previous, samples, count)
+        self._last_clk = previous.value
+        for sample in reversed(samples):
+            if sample.code != -1:
+                self._last_code = sample.code
+                break
+        return samples
 
-        # ── Cuantización ───────────────────────────────────────────────
-        code = self._quantize(v_in)
-        self._last_code = code
-
-        # ── Codificación ───────────────────────────────────────────────
-        encoded = self._encode(code)
-
-        # ── Construir mapa de señales digitales ────────────────────────
-        result: Dict[str, int] = {}
-        for i, net in enumerate(self.output_nets):
-            result[net] = (encoded >> i) & 1
+    def _outputs(self, encoded):
+        result = {net: (encoded >> i) & 1 for i, net in enumerate(self.output_nets)}
         result[self.valid_net] = 1
-
         return result
 
-    def _quantize(self, v: float) -> int:
-        """
-        Cuantiza v en rango [0, vref] a un entero [0, 2^bits-1].
-        v >= vref → código máximo (saturación).
-        v <  0   → código 0 (saturación negativa).
-        """
-        if v >= self.vref:
-            return self._max_code
-        v_clipped = max(0.0, v)
-        return min(int(v_clipped / self._lsb), self._max_code)
-
-    def _encode(self, code: int) -> int:
-        if self.encoding == 'gray':
-            return code ^ (code >> 1)
-        elif self.encoding == 'twos_complement':
-            # Rango: [−vref/2, +vref/2) → desplazar y mapear
-            half = 1 << (self.bits - 1)
-            code = code - half
-            return code & self._max_code
-        else:  # 'binary'
-            return code
+    def _sample_series(self, voltages, digital, times):
+        pos = voltage_series(voltages, self.node)
+        neg = voltage_series(voltages, self.node_neg) if self.differential else None
+        clocks = None if self.clk is None else digital_inputs(digital, [self.clk], times)
+        samples = self._convert_samples(pos, neg, clocks, len(times))
+        for time, sample in zip(times, samples):
+            if sample.code != -1:
+                yield time, sample.code, self._outputs(sample.encoded)
 
     @property
     def last_voltage(self) -> float:
@@ -180,7 +167,7 @@ class ADC:
         return code * self._lsb
 
     def voltage_to_code(self, v: float) -> int:
-        return self._quantize(v)
+        return mixed_api().quantize(self._config(), v)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -220,6 +207,8 @@ class DAC:
                  r_out: float = 0.0,
                  clk: str = None,
                  settling_time: float = 1e-7):
+        if not 1 <= bits <= 63:
+            raise ValueError('DAC resolution must be between 1 and 63 bits')
         self.name         = name
         self.bits         = bits
         self.vref         = vref
@@ -232,7 +221,6 @@ class DAC:
         self.settling_time = settling_time
 
         self._lsb         = vref / (2 ** bits)
-        self._max_code    = (1 << bits) - 1
         self._last_clk    = 0
         self._current_v   = 0.0
         self._settled_at  = -1.0
@@ -256,43 +244,29 @@ class DAC:
         Returns:
             voltaje (o corriente) analógico de salida, o None si CLK no disparó.
         """
-        # ── Control de CLK ─────────────────────────────────────────────
-        if self.clk is not None:
-            clk_now = digital_nets.get(self.clk, 0)
-            rising  = (clk_now == 1 and self._last_clk == 0)
-            self._last_clk = clk_now
-            if not rising:
-                return None
+        clocks = None if self.clk is None else (I64 * 1)(digital_nets.get(self.clk, 0))
+        word = sum(digital_nets.get(net, 0) << i for i, net in enumerate(self.input_nets))
+        samples = self._convert_samples((I64 * 1)(word), clocks, [t])
+        return samples[0].voltage if samples[0].converted else None
 
-        # ── Leer código digital ─────────────────────────────────────────
-        raw_code = sum(digital_nets.get(net, 0) << i
-                       for i, net in enumerate(self.input_nets))
+    def _convert_samples(self, words, clocks, times):
+        samples = (DacSample * len(times))()
+        previous = I64(self._last_clk)
+        mixed_api().dac(self.bits, ENCODING.get(self.encoding, 0), self._lsb,
+                        words, clocks, previous, samples, len(times))
+        self._last_clk = previous.value
+        for index in range(len(samples) - 1, -1, -1):
+            if samples[index].converted:
+                self._current_v = samples[index].voltage
+                self._settled_at = times[index] + self.settling_time
+                break
+        return samples
 
-        # ── Decodificación ─────────────────────────────────────────────
-        code = self._decode(raw_code)
-
-        # ── Conversión D→A ─────────────────────────────────────────────
-        v_out = code * self._lsb
-        self._current_v  = v_out
-        self._settled_at = t + self.settling_time
-        return v_out
-
-    def _decode(self, raw: int) -> int:
-        if self.encoding == 'gray':
-            # Decodificar Gray a binario
-            mask = raw >> 1
-            code = raw
-            while mask:
-                code ^= mask
-                mask >>= 1
-            return code
-        elif self.encoding == 'twos_complement':
-            half = 1 << (self.bits - 1)
-            if raw >= half:
-                return raw - (1 << self.bits)
-            return raw
-        else:  # 'binary'
-            return raw
+    def _convert_series(self, digital, times):
+        words = digital_inputs(digital, self.input_nets, times)
+        clocks = None if self.clk is None else digital_inputs(digital, [self.clk], times)
+        return [(time, sample.voltage) for time, sample in
+                zip(times, self._convert_samples(words, clocks, times)) if sample.converted]
 
     def is_settled(self, t: float) -> bool:
         """True si el DAC ha terminado de asentarse."""
@@ -353,18 +327,21 @@ class ComparatorBridge:
         Evalúa el comparador con los voltajes analógicos actuales.
         Retorna {output_net: 0 o 1}.
         """
-        vp = analog_voltages.get(self.node_pos, 0.0)
-        vn = analog_voltages.get(self.node_neg, 0.0)
-        diff = vp - vn - self.vref
+        pos = (F64 * 1)(analog_voltages.get(self.node_pos, 0.0))
+        neg = (F64 * 1)(analog_voltages.get(self.node_neg, 0.0))
+        return {self.output_net: self._evaluate_samples(pos, neg, 1)[0]}
 
-        hys = self.hysteresis / 2.0
-        if diff > hys:
-            self._last_out = 1
-        elif diff < -hys:
-            self._last_out = 0
-        # else: mantener estado (histéresis)
+    def _evaluate_samples(self, pos, neg, count):
+        samples = (U8 * count)()
+        previous = U8(self._last_out)
+        mixed_api().compare(self.vref, self.hysteresis, pos, neg, previous, samples, count)
+        self._last_out = previous.value
+        return samples
 
-        return {self.output_net: self._last_out}
+    def _evaluate_series(self, voltages, times):
+        pos = voltage_series(voltages, self.node_pos)
+        neg = voltage_series(voltages, self.node_neg)
+        return zip(times, self._evaluate_samples(pos, neg, len(times)))
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -393,52 +370,37 @@ class PWMBridge:
         self.vmax    = vmax
         self.window  = window
 
-        # Historial de (tiempo, valor) para calcular duty cycle
-        self._history: List[Tuple[float, int]] = []
-        self._v_out   = 0.0
+        self._handle = None
+        self._lock = RLock()
+        self._v_out = 0.0
+        self._duty = 0.0
 
     def update(self, digital_nets: Dict[str, int], t: float) -> float:
-        """
-        Registra el estado actual del PWM y actualiza el voltaje DC promedio.
-        Llama a esto en cada paso de simulación.
-        """
-        val = digital_nets.get(self.pwm_net, 0)
-        self._history.append((t, val))
+        """Registra el estado actual del PWM y actualiza el voltaje promedio."""
+        values = (I64 * 1)(digital_nets.get(self.pwm_net, 0))
+        return self._update_samples((F64 * 1)(t), values, 1)[0]
 
-        # Eliminar puntos fuera de la ventana
-        t_start = t - self.window
-        self._history = [(ti, vi) for ti, vi in self._history if ti >= t_start]
+    def _update_samples(self, times, values, count):
+        samples = (F64 * count)()
+        with self._lock:
+            api = mixed_api()
+            if self._handle is None:
+                self._handle = api.pwm_new()
+                finalize(self, api.pwm_free, self._handle)
+            self._duty = api.pwm(
+                self._handle, self.window, self.vmax, times, values, samples, count)
+            if count:
+                self._v_out = samples[-1]
+        return samples
 
-        # Calcular duty cycle (tiempo en HIGH / tiempo total)
-        if len(self._history) < 2:
-            self._v_out = val * self.vmax
-            return self._v_out
-
-        t_high = 0.0
-        for i in range(len(self._history) - 1):
-            ti, vi = self._history[i]
-            tn, _  = self._history[i + 1]
-            if vi == 1:
-                t_high += tn - ti
-
-        t_total   = self._history[-1][0] - self._history[0][0]
-        duty      = t_high / t_total if t_total > 0 else 0.0
-        self._v_out = duty * self.vmax
-        return self._v_out
+    def _update_series(self, digital, times):
+        values = digital_inputs(digital, [self.pwm_net], times)
+        return list(zip(times, self._update_samples(times.ctypes.data, values, len(times))))
 
     @property
     def duty_cycle(self) -> float:
         """Último duty cycle calculado (0.0 a 1.0)."""
-        if len(self._history) < 2:
-            return 0.0
-        t_high = 0.0
-        for i in range(len(self._history) - 1):
-            ti, vi = self._history[i]
-            tn, _  = self._history[i + 1]
-            if vi == 1:
-                t_high += tn - ti
-        t_total = self._history[-1][0] - self._history[0][0]
-        return t_high / t_total if t_total > 0 else 0.0
+        return self._duty
 
     @property
     def output_voltage(self) -> float:
@@ -470,11 +432,14 @@ class SampleAndHold:
         """
         Actualiza el S/H. Retorna el voltaje congelado actual.
         """
-        clk_now = digital_nets.get(self.clk, 0)
-        if clk_now == 1 and self._last_clk == 0:
-            self._held       = analog_voltages.get(self.node, 0.0)
-            self._sampled_at = t
-        self._last_clk = clk_now
+        previous = I64(self._last_clk)
+        held = F64(self._held)
+        sampled_at = F64(self._sampled_at)
+        mixed_api().hold(analog_voltages.get(self.node, 0.0), digital_nets.get(self.clk, 0),
+                         t, previous, held, sampled_at)
+        self._last_clk = previous.value
+        self._held = held.value
+        self._sampled_at = sampled_at.value
         return self._held
 
     @property
