@@ -47,6 +47,8 @@ Type: files; Name: "{autodesktop}\Moon.lnk"
 [Files]
 Source: "..\..\dist\Zeus\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
+Source: "..\..\assets\zeus-circuit.ico"; DestDir: "{app}"; Flags: ignoreversion
+
 [Icons]
 Name: "{autoprograms}\Zeus"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"
 Name: "{autodesktop}\Zeus"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
@@ -54,7 +56,7 @@ Name: "{autodesktop}\Zeus"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\.csin"; ValueType: string; ValueName: ""; ValueData: "Moon.Circuit"; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\Moon.Circuit"; ValueType: string; ValueName: ""; ValueData: "Zeus Circuit"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Moon.Circuit\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\Moon.Circuit\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\zeus-circuit.ico,0"
 Root: HKCU; Subkey: "Software\Classes\Moon.Circuit\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
 
 [Run]

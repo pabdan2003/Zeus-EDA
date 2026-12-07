@@ -1,10 +1,12 @@
 <p align="center">
-  <img src="moon/assets/zeus.png" alt="Zeus EDA" width="144">
-  <br>
-  <a href="https://github.com/pabdan2003/Zeus-EDA/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/pre--release-v0.1.0-8174bd?style=flat-square&labelColor=211c38" alt="Pre-release v0.1.0"></a>
-  <a href="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml"><img src="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml/badge.svg?branch=main" alt="Test status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d6c8ff?style=flat-square&labelColor=211c38" alt="MIT License"></a>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10%2B-d6c8ff?style=flat-square&logo=python&logoColor=d6c8ff&labelColor=211c38" alt="Python 3.10+"></a>
+  <img src="docs/img/zeus-eda-banner.png" alt="Zeus EDA · Schematics, circuit simulation and PCB layout" width="100%">
+</p>
+
+<p align="center">
+  <a href="#downloads"><img src="docs/img/badges/downloads.png" alt="Downloads" height="20"></a>
+  <a href="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml"><img src="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" height="20"></a>
+  <a href="LICENSE"><img src="docs/img/badges/license.png" alt="MIT License" height="20"></a>
+  <a href="native/"><img src="docs/img/badges/rust.png" alt="Rust simulation engine" height="20"></a>
 </p>
 
 # Zeus EDA

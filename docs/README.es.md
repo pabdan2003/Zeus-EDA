@@ -1,4 +1,4 @@
-<img src="../moon/assets/zeus.png" alt="Zeus EDA" width="144">
+<img src="img/zeus-eda-banner-es.png" alt="Zeus EDA · Esquemáticos, simulación de circuitos y diseño PCB" width="100%">
 
 # Zeus EDA
 

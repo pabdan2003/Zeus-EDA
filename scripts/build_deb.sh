@@ -38,6 +38,8 @@ install -d \
     "$PACKAGE_ROOT/opt/moon" \
     "$PACKAGE_ROOT/usr/bin" \
     "$PACKAGE_ROOT/usr/share/applications" \
+    "$PACKAGE_ROOT/usr/share/mime/packages" \
+    "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/mimetypes" \
     "$PACKAGE_ROOT/usr/share/doc/moon"
 
 cp "$ROOT/main.py" "$PACKAGE_ROOT/opt/moon/"
@@ -54,7 +56,7 @@ Section: science
 Priority: optional
 Architecture: $ARCH
 Maintainer: Pablo Alfaro <pabdan2003@users.noreply.github.com>
-Depends: python3 (>= 3.10), python3-pyqt6, python3-numpy, python3-scipy, python3-matplotlib, python3-serial
+Depends: python3 (>= 3.10), python3-pyqt6, python3-numpy, python3-scipy, python3-matplotlib, python3-serial, shared-mime-info
 Description: Zeus electronic circuit simulator
  Analog, digital, and mixed-signal circuit simulation.
 EOF
@@ -72,9 +74,23 @@ Type=Application
 Name=Zeus
 Icon=/opt/moon/moon/assets/zeus.png
 Comment=Electronic circuit simulator
-Exec=zeus
+Exec=zeus %f
+MimeType=application/x-moon-circuit;
 Terminal=false
 Categories=Education;Science;Engineering;
+EOF
+
+install -m 0644 "$ROOT/assets/zeus-circuit.png" \
+    "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/mimetypes/application-x-moon-circuit.png"
+
+cat > "$PACKAGE_ROOT/usr/share/mime/packages/zeus-circuit.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+    <mime-type type="application/x-moon-circuit">
+        <comment>Zeus circuit project</comment>
+        <glob pattern="*.csin"/>
+    </mime-type>
+</mime-info>
 EOF
 
 mkdir -p "$ROOT/dist"

@@ -32,7 +32,8 @@ PLIST="dist/Zeus.app/Contents/Info.plist"
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" \
     "$PLIST"
 
-# Register .csin so Finder can use Zeus's document icon and open the file.
+# Register .csin with a dedicated document icon for Finder.
+cp assets/zeus-circuit.icns "dist/Zeus.app/Contents/Resources/"
 plist_add() {
   /usr/libexec/PlistBuddy -c "$1" "$PLIST"
 }
@@ -40,7 +41,7 @@ plist_add "Add :UTExportedTypeDeclarations array"
 plist_add "Add :UTExportedTypeDeclarations:0 dict"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeIdentifier string com.github.pabdan2003.moon.csin"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeDescription string Zeus Circuit"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeIconFile string zeus.icns"
+plist_add "Add :UTExportedTypeDeclarations:0:UTTypeIconFile string zeus-circuit.icns"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo array"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo:0 string public.data"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification dict"
@@ -56,7 +57,7 @@ plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions array"
 plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:0 string csin"
 plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes array"
 plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string com.github.pabdan2003.moon.csin"
-plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeIconFile string zeus.icns"
+plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeIconFile string zeus-circuit.icns"
 
 # Prefer the system-rendered icon while retaining CFBundleIconFile for older macOS.
 if ! xcrun --find actool >/dev/null 2>&1 \
