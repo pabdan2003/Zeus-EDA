@@ -1953,7 +1953,9 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Zeus")
     app.setApplicationVersion("0.1.3")
-    app.setWindowIcon(QIcon(str(ASSETS / "zeus.png")))
+    # Let macOS render the packaged Liquid Glass icon in the Dock.
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        app.setWindowIcon(QIcon(str(ASSETS / "zeus.png")))
     app.setStyle("Fusion")
     load_translator(app, THEME_MANAGER.load_language())
     window = MainWindow()

@@ -1,0 +1,27 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "display-p3:0.09000,0.21500,0.42000,1.00000",
+      "display-p3:0.02000,0.06000,0.15500,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "zeus-character.png",
+          "name": "Zeus",
+          "glass": true
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
