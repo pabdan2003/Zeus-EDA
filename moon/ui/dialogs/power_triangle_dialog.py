@@ -37,8 +37,8 @@ class PowerTriangleDialog(QDialog):
         text = self._color('text', '#e0e0e0')
         dim = self._color('text_dim', '#7f8c8d')
         border = self._color('panel_brd', '#0f3460')
-        accent = self._color('component', '#e94560')
-        hover = self._color('comp_sel', '#f5a623')
+        button_bg = self._color('comp_body', '#16213e')
+        focus_border = self._color('comp_sel', '#f5a623')
         self.setStyleSheet(f"""
             QDialog {{
                 background: {bg};
@@ -67,14 +67,17 @@ class PowerTriangleDialog(QDialog):
                 padding: 4px;
             }}
             QPushButton {{
-                background: {accent};
-                color: white;
-                border: 0;
+                background: {button_bg};
+                color: {text};
+                border: 1px solid {border};
                 border-radius: 4px;
                 padding: 6px 12px;
             }}
-            QPushButton:hover {{
-                background: {hover};
+            QPushButton:hover, QPushButton:focus {{
+                border-color: {focus_border};
+            }}
+            QPushButton:pressed {{
+                background: {field_bg};
             }}
             QSplitter::handle {{
                 background: {border};
