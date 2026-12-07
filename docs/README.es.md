@@ -104,7 +104,7 @@ un acceso a **Applications**. Arrastra **Zeus.app** sobre
 `Zeus.app` en Applications. Las preferencias y temas personalizados
 permanecen en `~/.moon`.
 
-La aplicación usa el mismo icono azul en las dos apariencias de macOS.
+Con Xcode instalado, la compilación para macOS usa un icono de Icon Composer con un fondo azul uniforme y una capa transparente para el personaje.
 Usa `--app-only` para compilar la aplicación sin generar un DMG.
 
 Antes de distribuir fuera de un grupo pequeño y confiable, firma y notariza la

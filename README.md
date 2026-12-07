@@ -120,7 +120,7 @@ higher `version` in `pyproject.toml`. To upgrade from Moon, replace
 `Moon.app` with `Zeus.app` in Applications. User preferences and custom themes
 remain in `~/.moon`.
 
-The app bundle uses the same blue icon in both macOS appearances.
+With Xcode installed, the macOS build uses an Icon Composer icon with a solid blue background and a transparent character layer.
 Pass `--app-only` to build the app without creating a DMG.
 
 Before distributing outside a small trusted group, sign and notarize the app
