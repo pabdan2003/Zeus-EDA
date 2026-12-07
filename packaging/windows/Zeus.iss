@@ -1,6 +1,6 @@
 #define AppName "Zeus"
 #define AppPublisher "Pablo Alfaro"
-#define AppURL "https://github.com/pabdan2003/Moon-EDA"
+#define AppURL "https://github.com/pabdan2003/Zeus-EDA"
 #define AppExeName "Zeus.exe"
 
 #ifndef AppVersion

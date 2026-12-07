@@ -1,8 +1,8 @@
 <p align="center">
   <img src="moon/assets/zeus.png" alt="Zeus EDA" width="144">
   <br>
-  <a href="https://github.com/pabdan2003/Moon-EDA/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/pre--release-v0.1.0-8174bd?style=flat-square&labelColor=211c38" alt="Pre-release v0.1.0"></a>
-  <a href="https://github.com/pabdan2003/Moon-EDA/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pabdan2003/Moon-EDA/ci.yml?branch=main&style=flat-square&label=tests&labelColor=211c38&color=8174bd" alt="Test status"></a>
+  <a href="https://github.com/pabdan2003/Zeus-EDA/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/pre--release-v0.1.0-8174bd?style=flat-square&labelColor=211c38" alt="Pre-release v0.1.0"></a>
+  <a href="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pabdan2003/Zeus-EDA/ci.yml?branch=main&style=flat-square&label=tests&labelColor=211c38&color=8174bd" alt="Test status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d6c8ff?style=flat-square&labelColor=211c38" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10%2B-d6c8ff?style=flat-square&logo=python&logoColor=d6c8ff&labelColor=211c38" alt="Python 3.10+"></a>
 </p>
@@ -77,8 +77,8 @@ and check clearances and unconnected nets with DRC.
 **Source build requirements.** Python 3.10 or later and Cargo with Rust 1.85 or later on Windows, Linux, or macOS.
 
 ```bash
-git clone https://github.com/pabdan2003/Moon-EDA.git
-cd Moon-EDA
+git clone https://github.com/pabdan2003/Zeus-EDA.git
+cd Zeus-EDA
 python -m venv .venv
 # Windows
 .venv\Scripts\activate
@@ -141,15 +141,15 @@ optional desktop shortcuts.
 
 ## Downloads
 
-[Pre-release v0.1.0](https://github.com/pabdan2003/Moon-EDA/releases/tag/v0.1.0) includes builds for the platforms below.
+[Pre-release v0.1.0](https://github.com/pabdan2003/Zeus-EDA/releases/tag/v0.1.0) includes builds for the platforms below.
 These legacy downloads use the former **Kirho** name. To build Zeus, follow the instructions above.
 
 | Platform | Architecture | Download |
 | --- | --- | --- |
-| macOS | Apple Silicon | [Disk image (.dmg)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-macOS.dmg) |
-| Windows | x64 | [Installer (.exe)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-Setup.exe) · [Portable (.zip)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-portable.zip) |
-| Linux (Debian / Ubuntu / Kubuntu) | amd64 | [Debian package (.deb)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-amd64.deb) |
-| Linux (Debian / Ubuntu / Kubuntu) | arm64 | [Debian package (.deb)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-arm64.deb) |
+| macOS | Apple Silicon | [Disk image (.dmg)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-macOS.dmg) |
+| Windows | x64 | [Installer (.exe)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-Setup.exe) · [Portable (.zip)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-portable.zip) |
+| Linux (Debian / Ubuntu / Kubuntu) | amd64 | [Debian package (.deb)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-amd64.deb) |
+| Linux (Debian / Ubuntu / Kubuntu) | arm64 | [Debian package (.deb)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-arm64.deb) |
 
 On macOS, open the disk image and drag the included app to **Applications**.
 
@@ -209,7 +209,7 @@ print(result["voltages"]["out"])  # 5.0 V
 ## 🗂️ Project structure
 
 ```
-Moon-EDA/
+Zeus-EDA/
 ├── main.py                  # Entrypoint (opens the main window)
 ├── moon/                  # Main package
 │   ├── circuit_analyzer.py  # Simulation-mode classification and mixed-boundary detection

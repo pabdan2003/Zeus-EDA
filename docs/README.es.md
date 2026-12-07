@@ -59,8 +59,8 @@ puentes A/D. No todos están conectados al editor de esquemáticos.
 **Requisitos para ejecutar desde el código fuente.** Python 3.10 o superior y Cargo con Rust 1.85 o superior en Windows, Linux o macOS.
 
 ```bash
-git clone https://github.com/pabdan2003/Moon-EDA.git
-cd Moon-EDA
+git clone https://github.com/pabdan2003/Zeus-EDA.git
+cd Zeus-EDA
 python -m venv .venv
 # Windows
 .venv\Scripts\activate
@@ -125,15 +125,15 @@ Inicio y, opcionalmente, en el escritorio.
 
 ## Descargas
 
-La [pre-release v0.1.0](https://github.com/pabdan2003/Moon-EDA/releases/tag/v0.1.0) incluye compilaciones para las plataformas de la tabla.
+La [pre-release v0.1.0](https://github.com/pabdan2003/Zeus-EDA/releases/tag/v0.1.0) incluye compilaciones para las plataformas de la tabla.
 Estas descargas históricas usan el nombre **Kirho**. Para compilar Zeus, sigue las instrucciones anteriores.
 
 | Plataforma | Arquitectura | Descarga |
 | --- | --- | --- |
-| macOS | Apple Silicon | [Imagen de disco (.dmg)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-macOS.dmg) |
-| Windows | x64 | [Instalador (.exe)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-Setup.exe) · [Portable (.zip)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-portable.zip) |
-| Linux (Debian / Ubuntu / Kubuntu) | amd64 | [Paquete Debian (.deb)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-amd64.deb) |
-| Linux (Debian / Ubuntu / Kubuntu) | arm64 | [Paquete Debian (.deb)](https://github.com/pabdan2003/Moon-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-arm64.deb) |
+| macOS | Apple Silicon | [Imagen de disco (.dmg)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-macOS.dmg) |
+| Windows | x64 | [Instalador (.exe)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-Setup.exe) · [Portable (.zip)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-portable.zip) |
+| Linux (Debian / Ubuntu / Kubuntu) | amd64 | [Paquete Debian (.deb)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-amd64.deb) |
+| Linux (Debian / Ubuntu / Kubuntu) | arm64 | [Paquete Debian (.deb)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-arm64.deb) |
 
 En macOS, abrí la imagen de disco y arrastrá la aplicación incluida a **Aplicaciones**.
 
@@ -193,7 +193,7 @@ print(result["voltages"]["out"])  # 5.0 V
 ## Estructura del proyecto
 
 ```
-Moon-EDA/
+Zeus-EDA/
 ├── main.py                  # Entrypoint (lanza la ventana principal)
 ├── moon/                  # Paquete principal
 │   ├── circuit_analyzer.py  # Clasificación del modo y detección de fronteras mixtas
