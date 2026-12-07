@@ -1,10 +1,17 @@
 {
-  "fill": {
-    "linear-gradient": [
-      "display-p3:0.09000,0.21500,0.42000,1.00000",
-      "display-p3:0.02000,0.06000,0.15500,1.00000"
-    ]
-  },
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "extended-srgb:0.02400,0.13900,0.31400,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "extended-srgb:0.02400,0.13900,0.31400,1.00000"
+      }
+    }
+  ],
   "groups": [
     {
       "layers": [
@@ -15,9 +22,10 @@
         }
       ],
       "lighting": "individual",
+      "specular": false,
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.35
+        "opacity": 0.16
       }
     }
   ],

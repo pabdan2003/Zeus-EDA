@@ -79,10 +79,6 @@ if xcrun --find actool >/dev/null 2>&1; then
       --platform macosx
     test -s "$CATALOG_TMP/Assets.car"
     cp "$CATALOG_TMP/Assets.car" "dist/Zeus.app/Contents/Resources/"
-    if [ -s "$CATALOG_TMP/ZeusAppIcon.icns" ]; then
-      cp "$CATALOG_TMP/ZeusAppIcon.icns" "dist/Zeus.app/Contents/Resources/"
-      plist_add "Set :CFBundleIconFile ZeusAppIcon.icns"
-    fi
     plist_add "Add :CFBundleIconName string ZeusAppIcon"
   )
 else
