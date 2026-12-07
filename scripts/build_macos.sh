@@ -58,32 +58,6 @@ plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes array"
 plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string com.github.pabdan2003.moon.csin"
 plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeIconFile string zeus.icns"
 
-# Prefer the system-rendered icon while retaining CFBundleIconFile for older macOS.
-if ! xcrun --find actool >/dev/null 2>&1 \
-    && [ -z "${DEVELOPER_DIR:-}" ] \
-    && [ -d /Applications/Xcode.app/Contents/Developer ]; then
-  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-fi
-if xcrun --find actool >/dev/null 2>&1; then
-  (
-    CATALOG_TMP=$(mktemp -d)
-    trap 'rm -rf "$CATALOG_TMP"' EXIT
-    xcrun actool assets/ZeusAppIcon.icon \
-      --compile "$CATALOG_TMP" \
-      --app-icon ZeusAppIcon \
-      --output-partial-info-plist "$CATALOG_TMP/IconInfo.plist" \
-      --enable-on-demand-resources NO \
-      --development-region en \
-      --target-device mac \
-      --minimum-deployment-target 12.0 \
-      --platform macosx
-    test -s "$CATALOG_TMP/Assets.car"
-    cp "$CATALOG_TMP/Assets.car" "dist/Zeus.app/Contents/Resources/"
-    plist_add "Add :CFBundleIconName string ZeusAppIcon"
-  )
-else
-  echo "Xcode asset compiler unavailable. Using the static macOS icon." >&2
-fi
 plutil -lint "$PLIST" >/dev/null
 /usr/libexec/PlistBuddy -c \
   "Print :CFBundleDocumentTypes:0:LSItemContentTypes:0" "$PLIST" >/dev/null

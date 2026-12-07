@@ -120,8 +120,7 @@ higher `version` in `pyproject.toml`. To upgrade from Moon, replace
 `Moon.app` with `Zeus.app` in Applications. User preferences and custom themes
 remain in `~/.moon`.
 
-With Xcode installed, the build includes the layered Liquid Glass icon.
-The static icon supports older macOS versions and builds with Command Line Tools.
+The app bundle uses the same blue icon in both macOS appearances.
 Pass `--app-only` to build the app without creating a DMG.
 
 Before distributing outside a small trusted group, sign and notarize the app

@@ -1953,7 +1953,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Zeus")
     app.setApplicationVersion("0.1.3")
-    # Let macOS render the packaged Liquid Glass icon in the Dock.
+    # Use the app bundle icon in the macOS Dock.
     if sys.platform != "darwin" or not getattr(sys, "frozen", False):
         app.setWindowIcon(QIcon(str(ASSETS / "zeus.png")))
     app.setStyle("Fusion")

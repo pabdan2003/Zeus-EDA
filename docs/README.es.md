@@ -104,8 +104,7 @@ un acceso a **Applications**. Arrastra **Zeus.app** sobre
 `Zeus.app` en Applications. Las preferencias y temas personalizados
 permanecen en `~/.moon`.
 
-Con Xcode instalado, la compilación incluye el icono Liquid Glass por capas.
-El icono estático permite usar versiones anteriores de macOS y compilar con Command Line Tools.
+La aplicación usa el mismo icono azul en las dos apariencias de macOS.
 Usa `--app-only` para compilar la aplicación sin generar un DMG.
 
 Antes de distribuir fuera de un grupo pequeño y confiable, firma y notariza la
