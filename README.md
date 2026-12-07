@@ -2,7 +2,7 @@
   <img src="moon/assets/zeus.png" alt="Zeus EDA" width="144">
   <br>
   <a href="https://github.com/pabdan2003/Zeus-EDA/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/pre--release-v0.1.0-8174bd?style=flat-square&labelColor=211c38" alt="Pre-release v0.1.0"></a>
-  <a href="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pabdan2003/Zeus-EDA/ci.yml?branch=main&style=flat-square&label=tests&labelColor=211c38&color=8174bd" alt="Test status"></a>
+  <a href="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml"><img src="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml/badge.svg?branch=main" alt="Test status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d6c8ff?style=flat-square&labelColor=211c38" alt="MIT License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10%2B-d6c8ff?style=flat-square&logo=python&logoColor=d6c8ff&labelColor=211c38" alt="Python 3.10+"></a>
 </p>
