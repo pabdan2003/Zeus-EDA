@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="#downloads"><img src="docs/img/badges/downloads.png" alt="Downloads" height="20"></a>
-  <a href="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml"><img src="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" height="20"></a>
+  <a href="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml"><img src="docs/img/badges/ci.png" alt="CI runs in GitHub Actions" height="20"></a>
   <a href="LICENSE"><img src="docs/img/badges/license.png" alt="MIT License" height="20"></a>
   <a href="native/"><img src="docs/img/badges/rust.png" alt="Rust simulation engine" height="20"></a>
 </p>
