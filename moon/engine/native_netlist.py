@@ -1,4 +1,4 @@
-"""Lower Moon's built-in components to ordered Rust matrix stamps."""
+"""Lower Zeus's built-in components to ordered Rust matrix stamps."""
 import ctypes as ct
 from functools import lru_cache
 import math

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/img/moon-eda-banner.png" alt="Moon EDA — Electronic Design Automation. Schematics, simulation, and PCB layout." width="100%">
+  <img src="moon/assets/zeus.png" alt="Zeus EDA" width="144">
   <br>
   <a href="https://github.com/pabdan2003/Moon-EDA/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/pre--release-v0.1.0-8174bd?style=flat-square&labelColor=211c38" alt="Pre-release v0.1.0"></a>
   <a href="https://github.com/pabdan2003/Moon-EDA/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pabdan2003/Moon-EDA/ci.yml?branch=main&style=flat-square&label=tests&labelColor=211c38&color=8174bd" alt="Test status"></a>
@@ -7,9 +7,9 @@
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10%2B-d6c8ff?style=flat-square&logo=python&logoColor=d6c8ff&labelColor=211c38" alt="Python 3.10+"></a>
 </p>
 
-# Moon EDA
+# Zeus EDA
 
-Moon is an open-source **EDA (electronic design automation)** application for drawing schematics, simulating analog, digital, and mixed-signal circuits, and laying out PCBs.
+Zeus is an open-source **EDA (electronic design automation)** application for drawing schematics, simulating analog, digital, and mixed-signal circuits, and laying out PCBs.
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
@@ -18,7 +18,7 @@ Moon is an open-source **EDA (electronic design automation)** application for dr
   <a href="docs/README.es.md">Documentación en español</a>
 </p>
 
-The schematic editor integrates a multimeter, two-channel oscilloscope, and function generator. Moon uses Python and PyQt6, with a custom modified nodal analysis (MNA) engine for DC, AC, and transient simulation.
+The schematic editor integrates a multimeter, two-channel oscilloscope, and function generator. Zeus uses Python and PyQt6 for the interface and Rust for analog, digital, and mixed-signal simulation.
 
 ![Main interface](docs/img/screenshot-main.png)
 
@@ -92,7 +92,7 @@ python main.py
 ### Touchscreen in Kubuntu
 
 Turn on **View → Touch Mode** for a bottom toolbar with larger controls and a
-collapsible inspector. Moon remembers the preference.
+collapsible inspector. Zeus remembers the preference.
 
 - Tap to select, place components, or mark wire and track points. In **Select**
   mode, drag to move an item and double-tap it for its usual action.
@@ -113,16 +113,14 @@ python -m pip install ".[build]"
 sh scripts/build_macos.sh
 ```
 
-This produces `dist/Moon.app` and `dist/Moon-<version>-macOS.dmg`. The DMG
+This produces `dist/Zeus.app` and `dist/Zeus-<version>-macOS.dmg`. The DMG
 includes an **Applications** shortcut. Drag
-**Moon.app** onto it to install. For each new release, build it with an
-increased `version` in `pyproject.toml`; replacing the existing app in
-Applications updates it in place, without duplicating the application. User
-preferences and custom themes remain in `~/.moon`.
+**Zeus.app** onto it to install. For each new release, build it with an
+higher `version` in `pyproject.toml`. To upgrade from Moon, replace
+`Moon.app` with `Zeus.app` in Applications. User preferences and custom themes
+remain in `~/.moon`.
 
-When the Xcode asset compiler is available, the build includes the layered
-macOS icon in `assets/MoonAppIcon.icon`. Builds with Command Line Tools alone
-use the static icon. Pass `--app-only` to build the app without creating a DMG.
+Pass `--app-only` to build the app without creating a DMG.
 
 Before distributing outside a small trusted group, sign and notarize the app
 with an Apple Developer certificate; otherwise macOS will show a security
@@ -138,13 +136,13 @@ py -m pip install ".[build]"
 .\scripts\build_windows.ps1
 ```
 
-This produces `dist\Moon-<version>-Windows-x64-Setup.exe` with Start menu and
+This produces `dist\Zeus-<version>-Windows-x64-Setup.exe` with Start menu and
 optional desktop shortcuts.
 
 ## Downloads
 
 [Pre-release v0.1.0](https://github.com/pabdan2003/Moon-EDA/releases/tag/v0.1.0) includes builds for the platforms below.
-The published binaries still use the former **Kirho** name.
+These legacy downloads use the former **Kirho** name. To build Zeus, follow the instructions above.
 
 | Platform | Architecture | Download |
 | --- | --- | --- |
@@ -159,11 +157,11 @@ On macOS, open the disk image and drag the included app to **Applications**.
 
 ## Quick start
 
-1. Start Moon with `python main.py`.
+1. Start Zeus with `python main.py`.
 2. Choose a category and component, then click the canvas to place it.
 3. Connect pins by clicking one pin and then another.
 4. Double-click a component to edit its value.
-5. Click **▶ SIMULATE**; Moon automatically detects DC, AC, digital, or mixed-signal mode.
+5. Click **▶ SIMULATE**; Zeus automatically detects DC, AC, digital, or mixed-signal mode.
 
 ## 🧪 Examples
 

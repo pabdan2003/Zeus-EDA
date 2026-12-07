@@ -1,4 +1,4 @@
-"""Construcción de la interfaz principal de Moon."""
+"""Construcción de la interfaz principal de Zeus."""
 
 import sys
 from typing import Dict, List
@@ -122,7 +122,7 @@ class MainWindowUI:
         self.prop_table.setMaximumHeight(200)
         layout.addWidget(self.prop_table)
 
-        # Los backends externos pueden publicar su propio panel. Moon solo
+        # Los backends externos pueden publicar su propio panel. Zeus solo
         # ofrece el contenedor y no necesita conocer el tipo del componente.
         self.external_component_panel = QWidget()
         self.external_component_panel_layout = QVBoxLayout(
@@ -222,8 +222,8 @@ class MainWindowUI:
             ('bode', 'Bode / Transfer Analysis…', self._open_bode_analyzer, None),
             ('resistor_calc', 'Resistor Color Code…', self._open_resistor_calculator, None),
             ('erc', 'Check Circuit (ERC)', self._run_erc, None),
-            ('about', 'About Moon', self._show_about, None),
-            ('quit', 'Quit Moon', self.close, None),
+            ('about', 'About Zeus', self._show_about, None),
+            ('quit', 'Quit Zeus', self.close, None),
         ]
         for key, text, slot, shortcut in specs:
             action = QAction(self.tr(text), self)
@@ -301,7 +301,7 @@ class MainWindowUI:
         menu_bar = self.menuBar()
         menu_bar.setNativeMenuBar(sys.platform == 'darwin')
 
-        app_menu = menu_bar.addMenu("Moon")
+        app_menu = menu_bar.addMenu("Zeus")
         app_menu.addAction(self._shared_actions['settings'])
         app_menu.addAction(self._shared_actions['about'])
         app_menu.addSeparator()
@@ -336,6 +336,7 @@ class MainWindowUI:
         for key in ('zoom_in', 'zoom_out', 'reset', 'snap'):
             view_menu.addAction(self._shared_actions[key])
 
+        # Keep the existing settings namespace so upgrades retain Touch Mode.
         self._touch_settings = QSettings('Moon', 'Moon')
         self._touch_mode_action = view_menu.addAction(self.tr("Touch Mode"))
         self._touch_mode_action.setCheckable(True)

@@ -1,16 +1,16 @@
-# Ruta para un editor PCB utilizable en Moon
+# Ruta para un editor PCB utilizable en Zeus
 
 ## Cómo usar la referencia
 
 La imagen sólo marca un nivel de acabado visual: colocación ordenada,
 footprints reales, pistas en dos capas, vías, contorno y serigrafía legible.
-No hay que recrear esa placa ni su circuito. El objetivo es que Moon pueda
+No hay que recrear esa placa ni su circuito. El objetivo es que Zeus pueda
 producir cualquier diseño PCB de calidad real y listo para validarse/fabricarse.
 No hace falta recrear KiCad completo.
 
 ## Punto de partida real
 
-Moon ya tiene una base útil:
+Zeus ya tiene una base útil:
 
 - `moon/pcb.py`: modelo en milímetros, capas `F.Cu`/`B.Cu`, pads THT/SMD,
   footprints, pistas, vías, reglas básicas y serialización `.kpcb`.
@@ -113,7 +113,7 @@ Con DRC en cero, exportar desde el mismo `PcbBoard`:
 - vista previa SVG/PNG para inspección humana;
 - informe DRC junto al paquete de salida.
 
-Conservar `.kpcb` como formato editable de Moon. El exportador debe ser
+Conservar `.kpcb` como formato editable de Zeus. El exportador debe ser
 determinista y no modificar la placa. Para el primer release se puede usar la
 biblioteca estándar de Python; no añadir una dependencia EDA hasta que un
 formato concreto demuestre que hace falta.
@@ -155,7 +155,7 @@ librería adicional y mejoras opcionales
 
 Cada fase debe cerrar con una prueba pequeña en las suites existentes. No
 conviene separar el paquete en muchos módulos ni introducir un motor geométrico
-antes de que los casos reales de Moon lo pidan.
+antes de que los casos reales de Zeus lo pidan.
 
 ## Fuera del primer objetivo
 
@@ -165,7 +165,7 @@ paneles avanzados de fabricación y soporte exhaustivo de footprints.
 
 ## Definición de terminado
 
-Moon estará en el objetivo cuando, partiendo de un esquemático, pueda:
+Zeus estará en el objetivo cuando, partiendo de un esquemático, pueda:
 
 1. asignar footprints;
 2. generar una placa de dos capas editable;

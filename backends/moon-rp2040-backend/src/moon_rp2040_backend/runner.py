@@ -30,17 +30,17 @@ class _FirmwareValidator(ast.NodeVisitor):
     def visit_Import(self, node):
         for alias in node.names:
             if alias.name not in _ALLOWED_MODULES:
-                raise ValueError(f"import not available in Moon: {alias.name}")
+                raise ValueError(f"import not available in Zeus: {alias.name}")
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node):
         if node.level or node.module not in _ALLOWED_MODULES:
-            raise ValueError(f"import not available in Moon: {node.module}")
+            raise ValueError(f"import not available in Zeus: {node.module}")
         self.generic_visit(node)
 
     def visit_Name(self, node):
         if node.id in _FORBIDDEN_NAMES:
-            raise ValueError(f"name not available in Moon: {node.id}")
+            raise ValueError(f"name not available in Zeus: {node.id}")
         self.generic_visit(node)
 
 
@@ -117,7 +117,7 @@ class MicroPythonRunner:
 
         def importer(name, globals=None, locals=None, fromlist=(), level=0):
             if level:
-                raise ImportError("relative imports are not available in Moon")
+                raise ImportError("relative imports are not available in Zeus")
             return api.import_module(name)
 
         safe = {name: getattr(builtins, name) for name in _BUILTIN_NAMES}

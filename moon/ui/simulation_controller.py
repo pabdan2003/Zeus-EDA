@@ -1,4 +1,4 @@
-"""Coordinador de simulación de Moon.
+"""Coordinador de simulación de Zeus.
 
 Mantiene fuera de MainWindow el despacho automático, los solvers, el estado
 transitorio en vivo y la actualización de indicadores.

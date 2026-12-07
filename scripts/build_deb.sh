@@ -55,28 +55,29 @@ Priority: optional
 Architecture: $ARCH
 Maintainer: Pablo Alfaro <pabdan2003@users.noreply.github.com>
 Depends: python3 (>= 3.10), python3-pyqt6, python3-numpy, python3-scipy, python3-matplotlib, python3-serial
-Description: Moon electronic circuit simulator
+Description: Zeus electronic circuit simulator
  Analog, digital, and mixed-signal circuit simulation.
 EOF
 
-cat > "$PACKAGE_ROOT/usr/bin/moon" <<'EOF'
+cat > "$PACKAGE_ROOT/usr/bin/zeus" <<'EOF'
 #!/bin/sh
 exec /usr/bin/python3 /opt/moon/main.py "$@"
 EOF
-chmod 0755 "$PACKAGE_ROOT/usr/bin/moon"
+chmod 0755 "$PACKAGE_ROOT/usr/bin/zeus"
+ln -s zeus "$PACKAGE_ROOT/usr/bin/moon"
 
 cat > "$PACKAGE_ROOT/usr/share/applications/moon.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=Moon
-Icon=/opt/moon/moon/assets/moon.png
+Name=Zeus
+Icon=/opt/moon/moon/assets/zeus.png
 Comment=Electronic circuit simulator
-Exec=moon
+Exec=zeus
 Terminal=false
 Categories=Education;Science;Engineering;
 EOF
 
 mkdir -p "$ROOT/dist"
-OUTPUT="$ROOT/dist/Moon-${VERSION}-Linux-${ARCH}.deb"
+OUTPUT="$ROOT/dist/Zeus-${VERSION}-Linux-${ARCH}.deb"
 dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$OUTPUT" >/dev/null
 echo "Built $OUTPUT"

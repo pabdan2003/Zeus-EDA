@@ -1,5 +1,5 @@
 """
-Moon — Simulador de circuitos open source
+Zeus — Simulador de circuitos open source
 GUI principal con canvas drag-and-drop, PyQt6
 """
 
@@ -121,7 +121,7 @@ class CircuitView(CanvasView):
 class MainWindow(MainWindowUI, QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(self.tr("Moon — Circuit Simulator"))
+        self.setWindowTitle(self.tr("Zeus — Circuit Simulator"))
         self.resize(1280, 800)
         self._active_theme_id = _INITIAL_THEME_ID
 
@@ -741,8 +741,8 @@ class MainWindow(MainWindowUI, QMainWindow):
     def _show_about(self):
         QMessageBox.about(
             self,
-            self.tr("About Moon"),
-            self.tr("Moon — Circuit Simulator\nVersion 0.1.0"),
+            self.tr("About Zeus"),
+            self.tr("Zeus — Circuit Simulator\nVersion 0.1.3"),
         )
 
     def _undo_active_sheet(self):
@@ -840,7 +840,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         if THEME_MANAGER.save_language(language):
             QMessageBox.information(
                 self, self.tr("Language"),
-                self.tr("Language saved. Restart Moon to apply it."))
+                self.tr("Language saved. Restart Zeus to apply it."))
 
     def _refresh_theme_in_ui(self):
         """Re-aplica stylesheet y fuerza redibujo del canvas tras cambiar tema."""
@@ -1862,7 +1862,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         if reply == QMessageBox.StandardButton.Yes:
             self._clear_all_sheets()
             self._current_file = None
-            self.setWindowTitle(self.tr("Moon — Circuit Simulator"))
+            self.setWindowTitle(self.tr("Zeus — Circuit Simulator"))
             self._load_demo_circuit()
 
     def _clear_circuit(self):
@@ -1893,7 +1893,7 @@ class MainWindow(MainWindowUI, QMainWindow):
             self._add_sheet(name=self.tr("Sheet 1"))
         self.results_text.clear()
         self._current_file = None
-        self.setWindowTitle(self.tr("Moon — Circuit Simulator"))
+        self.setWindowTitle(self.tr("Zeus — Circuit Simulator"))
 
     # ── Fachada de documentos e impresión ───────────────────────────────
     def _serialize_sheet(self, scene: CircuitScene) -> dict:
@@ -1951,11 +1951,9 @@ class MainWindow(MainWindowUI, QMainWindow):
 # ══════════════════════════════════════════════════════════════
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("Moon")
-    # Finder and the Dock use the packaged icon, including its native appearances.
-    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
-        icon_name = "apple-icon.png" if sys.platform == "darwin" else "moon.png"
-        app.setWindowIcon(QIcon(str(ASSETS / icon_name)))
+    app.setApplicationName("Zeus")
+    app.setApplicationVersion("0.1.3")
+    app.setWindowIcon(QIcon(str(ASSETS / "zeus.png")))
     app.setStyle("Fusion")
     load_translator(app, THEME_MANAGER.load_language())
     window = MainWindow()

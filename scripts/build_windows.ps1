@@ -22,10 +22,10 @@ if ($LASTEXITCODE -ne 0) {
     --clean `
     --windowed `
     --onedir `
-    --name Moon `
-    --icon assets\moon.ico `
+    --name Zeus `
+    --icon assets\zeus.ico `
     --add-binary "$NativeLibrary;moon/engine" `
-    --add-data "moon/assets/moon.png;moon/assets" `
+    --add-data "moon/assets/zeus.png;moon/assets" `
     --add-data "moon/translations;moon/translations" `
     --add-data "themes;themes" `
     main.py
@@ -40,7 +40,7 @@ if (-not $ISCC -or -not (Test-Path $ISCC)) {
     throw "Inno Setup 6+ is required. Install it, then ensure ISCC.exe is on PATH or pass -ISCC <path>."
 }
 
-& $ISCC "/DAppVersion=$Version" "packaging\windows\Moon.iss"
+& $ISCC "/DAppVersion=$Version" "packaging\windows\Zeus.iss"
 if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup failed."
 }

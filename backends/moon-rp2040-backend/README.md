@@ -1,6 +1,6 @@
-# Moon RP2040 backend
+# Zeus RP2040 backend
 
-Backend instalable para registrar una placa de desarrollo RP2040 en Moon.
+Backend instalable para registrar una placa de desarrollo RP2040 en Zeus.
 
 El paquete publica la definición verificable del pinout de 40 pines y el
 símbolo del componente para el esquemático. El símbolo solo aparece después

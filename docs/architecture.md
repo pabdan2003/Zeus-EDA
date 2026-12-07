@@ -1,4 +1,4 @@
-# Moon architecture
+# Zeus architecture
 
 This document explains how the project pieces fit together. It is intended for
 someone cloning the repository for the first time who wants to know which
@@ -10,7 +10,7 @@ For details about each class or method, go straight to the code docstrings.
 
 ## 1. Analog, digital and mixed-signal simulation
 
-Moon tiene tres subsistemas de simulación separados: MNA analógico,
+Zeus tiene tres subsistemas de simulación separados: MNA analógico,
 eventos digitales y coordinación mixta. No comparten matrices; el
 coordinador intercambia voltajes y niveles lógicos entre ambos dominios.
 
@@ -43,7 +43,7 @@ coordinador intercambia voltajes y niveles lógicos entre ambos dominios.
 
 - **El motor analógico (MNA)** resuelve ecuaciones algebraicas en
   variables continuas (voltajes nodales y corrientes de rama).
-- **El motor digital** procesa eventos discretos en Rust con la semántica binaria de Moon.
+- **El motor digital** procesa eventos discretos en Rust con la semántica binaria de Zeus.
 - **El coordinador mixto** avanza ambos dominios por ventanas de tiempo y
   traduce voltajes ↔ niveles lógicos en los puntos de cruce.
 
@@ -121,7 +121,7 @@ LogicLevel = { Z=-2, X=0, L=0, H=1 }
 ```
 
 `X` y `L` comparten el valor 0. El buffer de tres estados deshabilitado
-emite 0, según la semántica binaria de Moon.
+emite 0, según la semántica binaria de Zeus.
 
 ### Componentes
 

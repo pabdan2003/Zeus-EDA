@@ -570,7 +570,7 @@ class PcbBoard:
         board.warnings = [str(warning) for warning in data.get('warnings', [])]
         # Retain the diagnostic while normalizing its product prefix.
         board.warnings = [
-            'Moon nominal patterns:' + warning.split(' nominal patterns:', 1)[1]
+            'Zeus nominal patterns:' + warning.split(' nominal patterns:', 1)[1]
             if warning.partition(' nominal patterns:')[0].isalpha()
             and ' nominal patterns:' in warning else warning
             for warning in board.warnings
@@ -1072,7 +1072,7 @@ def build_pcb_board(scene, placement_scale: float = 0.10,
         return board
 
     if any(spec.name.startswith('Moon_') for item, spec in candidates):
-        board.warnings.append('Moon nominal patterns: verify dimensions and terminal mapping '
+        board.warnings.append('Zeus nominal patterns: verify dimensions and terminal mapping '
                               'against the actual parts before manufacture.')
 
     min_x = min(point.x() for point in positions)

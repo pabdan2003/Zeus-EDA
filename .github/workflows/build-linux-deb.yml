@@ -30,7 +30,7 @@ jobs:
       - name: Upload ${{ matrix.architecture }} package
         uses: actions/upload-artifact@v4
         with:
-          name: Moon-Linux-${{ matrix.architecture }}
-          path: dist/Moon-*-Linux-${{ matrix.architecture }}.deb
+          name: Zeus-Linux-${{ matrix.architecture }}
+          path: dist/Zeus-*-Linux-${{ matrix.architecture }}.deb
           if-no-files-found: error
           retention-days: 14

@@ -1,4 +1,4 @@
-"""Compile Moon's native engine for the current host."""
+"""Compile Zeus's native engine for the current host."""
 import argparse
 import json
 import os
@@ -41,7 +41,7 @@ def main():
     if build.returncode:
         raise SystemExit(build.returncode)
     if library is None:
-        parser.exit(1, 'Cargo produced no Moon shared library.\n')
+        parser.exit(1, 'Cargo produced no Zeus shared library.\n')
 
     destination = args.output_dir.resolve() / library.name
     destination.parent.mkdir(parents=True, exist_ok=True)

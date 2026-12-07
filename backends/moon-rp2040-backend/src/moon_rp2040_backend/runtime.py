@@ -1,6 +1,6 @@
 """Runtime ligero por eventos para la placa RP2040.
 
-Este módulo define el contrato que usará Moon para comunicarse con un
+Este módulo define el contrato que usará Zeus para comunicarse con un
 runtime de firmware. Todavía no ejecuta ELF ni C/C++; mantiene el estado GPIO
 y transporta eventos por JSON Lines para que el emulador futuro pueda
 reemplazarlo sin cambiar la integración con el esquemático.

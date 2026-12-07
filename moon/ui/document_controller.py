@@ -1,4 +1,4 @@
-"""Controlador de documentos e impresión de Moon.
+"""Controlador de documentos e impresión de Zeus.
 
 Mantiene fuera de MainWindow la persistencia .csin, el intercambio SPICE y la
 vista previa/impresión de hojas.
@@ -373,7 +373,7 @@ class DocumentController:
         if not path:
             path, _ = QFileDialog.getSaveFileName(
                 self._window, self.tr("Save Circuit"), "",
-                self.tr("Moon (*.csin);;All Files (*)")
+                self.tr("Zeus (*.csin);;All Files (*)")
             )
         if not path:
             return False
@@ -436,7 +436,7 @@ class DocumentController:
         self._current_file = path
         self._pcb_file = os.path.abspath(pcb_path) if pcb_path else None
         self._window._legacy_pcb_data = data.get('pcb')
-        self.setWindowTitle(f"Moon — {os.path.basename(path)}")
+        self.setWindowTitle(f"Zeus — {os.path.basename(path)}")
         self.statusBar().showMessage(self.tr("Saved: {path}").format(path=path))
         return True
 
@@ -481,7 +481,7 @@ class DocumentController:
         if not path:
             path, _ = QFileDialog.getSaveFileName(
                 self._window, self.tr("Save PCB"), "",
-                self.tr("Moon PCB (*.kpcb);;All Files (*)"))
+                self.tr("Zeus PCB (*.kpcb);;All Files (*)"))
         if not path:
             return
         if not path.lower().endswith('.kpcb'):
@@ -498,7 +498,7 @@ class DocumentController:
     def _save_pcb_as(self):
         path, _ = QFileDialog.getSaveFileName(
             self._window, self.tr("Save PCB As"), "",
-            self.tr("Moon PCB (*.kpcb);;All Files (*)"))
+            self.tr("Zeus PCB (*.kpcb);;All Files (*)"))
         if path:
             self._save_pcb(path)
 
@@ -506,7 +506,7 @@ class DocumentController:
     def _save_circuit_as(self):
         path, _ = QFileDialog.getSaveFileName(
             self._window, self.tr("Save Circuit As"), "",
-            self.tr("Moon (*.csin);;All Files (*)")
+            self.tr("Zeus (*.csin);;All Files (*)")
         )
         if not path:
             return
@@ -519,7 +519,7 @@ class DocumentController:
         if not isinstance(path, str) or not path:
             path, _ = QFileDialog.getOpenFileName(
                 self._window, self.tr("Open Circuit"), "",
-                self.tr("Moon files (*.csin *.kpcb);;Moon schematic (*.csin);;Moon PCB (*.kpcb);;All Files (*)")
+                self.tr("Zeus files (*.csin *.kpcb);;Zeus schematic (*.csin);;Zeus PCB (*.kpcb);;All Files (*)")
             )
         if not path:
             return
@@ -573,14 +573,14 @@ class DocumentController:
         self._window._legacy_pcb_data = data.get('pcb')
 
         self._current_file = path
-        self.setWindowTitle(f"Moon — {os.path.basename(path)}")
+        self.setWindowTitle(f"Zeus — {os.path.basename(path)}")
         self.statusBar().showMessage(self.tr("Opened: {path}").format(path=path))
 
     def _open_pcb_file(self, path=None):
         if not isinstance(path, str) or not path:
             path, _ = QFileDialog.getOpenFileName(
                 self._window, self.tr("Open PCB"), "",
-                self.tr("Moon PCB (*.kpcb);;All Files (*)"))
+                self.tr("Zeus PCB (*.kpcb);;All Files (*)"))
         if not path:
             return
         board = self._load_pcb_board(path)
@@ -591,7 +591,7 @@ class DocumentController:
         self._pcb_file = os.path.abspath(path)
         self._window._legacy_pcb_data = None
         self._open_pcb_editor(board, source_scene=None)
-        self.setWindowTitle(f"Moon — {os.path.basename(path)}")
+        self.setWindowTitle(f"Zeus — {os.path.basename(path)}")
         self.statusBar().showMessage(self.tr("Opened PCB: {path}").format(path=path))
 
     # ── Importar netlist SPICE ────────────────────────────────────────────
@@ -632,7 +632,7 @@ class DocumentController:
                 item.phase_deg = element.phase_deg
 
         self._current_file = None
-        self.setWindowTitle(f"Moon — {os.path.basename(path)}")
+        self.setWindowTitle(f"Zeus — {os.path.basename(path)}")
         detail = self.tr(
             "Imported {count} component(s). SPICE node names are preserved in properties; "
             "wire them visually if you want a conventional schematic.").format(count=len(result.elements))
@@ -654,7 +654,7 @@ class DocumentController:
             path += '.cir'
         text, warnings = export_netlist(
             self.scene.components, self.scene.extract_netlist(),
-            f"Moon — {os.path.basename(path)}")
+            f"Zeus — {os.path.basename(path)}")
 
         with open(path, 'w', encoding='utf-8') as f:
             f.write(text)

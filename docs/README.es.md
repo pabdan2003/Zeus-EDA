@@ -1,12 +1,12 @@
-<img src="img/moon-eda-banner.png" alt="Moon EDA. Diseño de esquemáticos, simulación y diseño de PCB." width="100%">
+<img src="../moon/assets/zeus.png" alt="Zeus EDA" width="144">
 
-# Moon EDA
+# Zeus EDA
 
-Moon es una aplicación **EDA (automatización del diseño electrónico)** de código abierto para dibujar esquemáticos, simular circuitos analógicos, digitales y de señal mixta, y diseñar placas PCB.
+Zeus es una aplicación **EDA (automatización del diseño electrónico)** de código abierto para dibujar esquemáticos, simular circuitos analógicos, digitales y de señal mixta, y diseñar placas PCB.
 
 [Read the English documentation in the project README](../README.md).
 
-El editor integra un multímetro, un osciloscopio de dos canales y un generador de funciones. Moon usa Python y PyQt6, con un motor propio de análisis nodal modificado (MNA) para simulación DC, AC y transitoria.
+El editor integra un multímetro, un osciloscopio de dos canales y un generador de funciones. Zeus usa Python y PyQt6 para la interfaz y Rust para la simulación analógica, digital y mixta.
 
 ![Captura principal](img/screenshot-main.png)
 
@@ -73,7 +73,7 @@ python main.py
 
 ### Pantalla táctil en Kubuntu
 
-En **Vista → Modo táctil**, Moon muestra una barra inferior con botones grandes
+En **Vista → Modo táctil**, Zeus muestra una barra inferior con botones grandes
 y pliega el inspector. La preferencia se guarda en el equipo.
 
 - Toca para seleccionar, colocar un componente o marcar el punto de un cable o
@@ -97,15 +97,14 @@ python -m pip install ".[build]"
 sh scripts/build_macos.sh
 ```
 
-Esto genera `dist/Moon.app` y `dist/Moon-<version>-macOS.dmg`. El DMG incluye
-un acceso a **Applications**. Arrastra **Moon.app** sobre
+Esto genera `dist/Zeus.app` y `dist/Zeus-<version>-macOS.dmg`. El DMG incluye
+un acceso a **Applications**. Arrastra **Zeus.app** sobre
 él para instalar. En cada versión nueva, incrementa `version` en
-`pyproject.toml`; reemplazar la app existente en Applications la actualiza sin
-duplicarla. Las preferencias y temas personalizados permanecen en `~/.moon`.
+`pyproject.toml`. Si actualizas desde Moon, sustituye `Moon.app` por
+`Zeus.app` en Applications. Las preferencias y temas personalizados
+permanecen en `~/.moon`.
 
-Si el compilador de recursos de Xcode está disponible, la compilación incluye
-el icono por capas de `assets/MoonAppIcon.icon`. Con solo Command Line Tools
-se usa el icono estático. Usa `--app-only` para compilar la app sin crear un DMG.
+Usa `--app-only` para compilar la aplicación sin generar un DMG.
 
 Antes de distribuir fuera de un grupo pequeño y confiable, firma y notariza la
 app con un certificado de Apple Developer; de lo contrario macOS mostrará una
@@ -121,13 +120,13 @@ py -m pip install ".[build]"
 .\scripts\build_windows.ps1
 ```
 
-Esto genera `dist\Moon-<version>-Windows-x64-Setup.exe` con accesos en el menú
+Esto genera `dist\Zeus-<version>-Windows-x64-Setup.exe` con accesos en el menú
 Inicio y, opcionalmente, en el escritorio.
 
 ## Descargas
 
 La [pre-release v0.1.0](https://github.com/pabdan2003/Moon-EDA/releases/tag/v0.1.0) incluye compilaciones para las plataformas de la tabla.
-Los binarios publicados todavía llevan el nombre anterior **Kirho**.
+Estas descargas históricas usan el nombre **Kirho**. Para compilar Zeus, sigue las instrucciones anteriores.
 
 | Plataforma | Arquitectura | Descarga |
 | --- | --- | --- |
@@ -142,11 +141,11 @@ En macOS, abrí la imagen de disco y arrastrá la aplicación incluida a **Aplic
 
 ## Uso rápido
 
-1. Abre Moon con `python main.py`.
+1. Abre Zeus con `python main.py`.
 2. Elige una categoría y un componente; después haz clic en el canvas para colocarlo.
 3. Conecta pines haciendo clic en un pin y luego en otro.
 4. Haz doble clic en un componente para editar su valor.
-5. Pulsa **▶ SIMULAR**; Moon detecta automáticamente el modo DC, AC, digital o mixto.
+5. Pulsa **▶ SIMULAR**; Zeus detecta automáticamente el modo DC, AC, digital o mixto.
 
 ## Ejemplos
 

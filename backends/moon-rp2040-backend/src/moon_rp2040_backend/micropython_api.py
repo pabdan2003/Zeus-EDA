@@ -38,7 +38,7 @@ class MicroPythonApi:
         try:
             return self._modules[name]
         except KeyError as exc:
-            raise ImportError(f"module {name!r} is not available in Moon") from exc
+            raise ImportError(f"module {name!r} is not available in Zeus") from exc
 
     def sleep(self, seconds: float) -> None:
         try:
@@ -111,7 +111,7 @@ class MicroPythonApi:
 
 
 class Pin:
-    """Pin MicroPython compatible con el GPIO virtual de Moon."""
+    """Pin MicroPython compatible con el GPIO virtual de Zeus."""
 
     IN = 0
     OUT = 1

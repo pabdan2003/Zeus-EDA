@@ -50,14 +50,14 @@ REQUIRED_KEYS = (
     'voltage', 'current',
 )
 
-USER_THEMES_README = """# Moon themes
+USER_THEMES_README = """# Zeus themes
 
-Place one `*.json` theme file in this folder, then return to Moon and choose
+Place one `*.json` theme file in this folder, then return to Zeus and choose
 **Reload themes** in Settings.
 
 To create one, copy `theme-template.json.example` to a name ending in `.json`,
 then edit its colors. You can also download community themes and place their
-JSON files here. This folder is preserved when Moon is updated.
+JSON files here. This folder is preserved when Zeus is updated.
 """
 
 
@@ -156,7 +156,7 @@ THEME_FOREST: Dict[str, str] = {
 
 BUILTIN_THEMES: Dict[str, Dict] = {
     'moon': {
-        'name':        'Moon',
+        'name':        'Zeus',
         'description': 'Lavender highlights on a deep indigo canvas.',
         'colors': {
             'bg': '#211c38', 'grid': '#18152a', 'grid_line': '#443b66',
@@ -399,7 +399,7 @@ class ThemeManager:
                 with open(template_path, 'w', encoding='utf-8') as f:
                     json.dump({
                         'name': 'My Theme',
-                        'description': 'My custom Moon theme.',
+                        'description': 'My custom Zeus theme.',
                         'colors': BUILTIN_THEMES[DEFAULT_THEME_ID]['colors'],
                     }, f, indent=2, ensure_ascii=False)
         except OSError:

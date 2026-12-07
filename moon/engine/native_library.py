@@ -1,4 +1,4 @@
-"""Locate and load the Rust library shipped with Moon."""
+"""Locate and load the Rust library shipped with Zeus."""
 import ctypes
 from functools import lru_cache
 from pathlib import Path
@@ -11,7 +11,7 @@ def load_engine_library():
              'linux': 'libmoon_engine.so'}
     name = names.get(sys.platform)
     if name is None:
-        raise RuntimeError(f'Moon has no Rust simulation library for {sys.platform}')
+        raise RuntimeError(f'Zeus has no Rust simulation library for {sys.platform}')
     path = Path(__file__).resolve().with_name(name)
     try:
         return ctypes.CDLL(str(path))

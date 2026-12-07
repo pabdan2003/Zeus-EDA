@@ -21,7 +21,7 @@ from moon.pcb import PcbText, footprint_names_for_type
 
 def verify(output, interactive=False):
     app = QApplication.instance() or QApplication([])
-    app.setApplicationName('Moon — PCB verification from source')
+    app.setApplicationName('Zeus — PCB verification from source')
     app.setStyle('Fusion')
     window = main.MainWindow()
     window.resize(1440, 900)

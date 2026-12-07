@@ -1,11 +1,11 @@
-"""Panel y propiedades del componente RP2040 para la UI de Moon."""
+"""Panel y propiedades del componente RP2040 para la UI de Zeus."""
 from __future__ import annotations
 
 from pathlib import Path
 
 
 class Rp2040ComponentController:
-    """Controlador opcional que Moon aloja sin conocer el RP2040."""
+    """Controlador opcional que Zeus aloja sin conocer el RP2040."""
 
     def __init__(self, component, context: dict):
         from PyQt6.QtWidgets import (

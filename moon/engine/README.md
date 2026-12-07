@@ -42,7 +42,7 @@ library. Rust owns the queue, component state and signal histories.
 `advance(until)` returns the number of transitions, leaving waveform data
 in Rust until it is requested. Both use the same simulator.
 
-The engine preserves Moon's current binary semantics, including the shared
+The engine preserves Zeus's current binary semantics, including the shared
 value for X and LOW and the existing tri-state behavior. Simultaneous events
 follow the previous queue order. Clocks honor the optional `until` limit.
 

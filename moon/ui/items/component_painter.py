@@ -1,4 +1,4 @@
-"""Pintado de componentes del canvas de Moon.
+"""Pintado de componentes del canvas de Zeus.
 
 La clase ComponentItem conserva estado, geometría e interacción; este módulo
 contiene únicamente la representación visual de sus símbolos.

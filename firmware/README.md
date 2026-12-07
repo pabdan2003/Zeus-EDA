@@ -1,6 +1,6 @@
 # Reference firmware — physical oscilloscope
 
-The Moon oscilloscope (`OSC`) can display samples from a microcontroller over
+The Zeus oscilloscope (`OSC`) can display samples from a microcontroller over
 USB-CDC serial. This directory defines the binary stream that firmware must
 send. No board-specific firmware project is bundled: adapt the protocol to
 your board, ADC, and toolchain.
@@ -50,7 +50,7 @@ Offset  Bytes  Field
 10      4·N    samples: int16 channel A, int16 channel B, in mV
 ```
 
-- `ts_us` must be monotonic between frames. Moon uses the first received
+- `ts_us` must be monotonic between frames. Zeus uses the first received
   timestamp as time zero.
 - `dt_us` is the per-channel sample interval. At 100 kS/s, send `10`.
 - `N` is normally 32–256. Smaller blocks add USB overhead; larger ones add
@@ -107,7 +107,7 @@ Save it as `main.py`, upload it to the board (for example,
 `mpremote cp main.py :main.py`), then restart the board. Its real sample rate
 depends on the MicroPython build and board; verify it with a known signal.
 
-## Connect it to Moon
+## Connect it to Zeus
 
 1. Place an `OSC` in the canvas and double-click it.
 2. Select **Hardware…** in the oscilloscope window.

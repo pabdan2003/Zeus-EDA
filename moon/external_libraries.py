@@ -1,8 +1,8 @@
-"""Instalación y descubrimiento de librerías opcionales de Moon.
+"""Instalación y descubrimiento de librerías opcionales de Zeus.
 
 Las librerías externas se instalan en ``~/.moon/libraries`` y no forman
 parte de las dependencias obligatorias de la aplicación. Los backends pueden
-publicar entry points en el grupo ``moon.backends`` para que Moon los
+publicar entry points en el grupo ``moon.backends`` para que Zeus los
 descubra cuando llegue la integración de simuladores de microcontroladores.
 """
 from __future__ import annotations
@@ -70,7 +70,7 @@ class ExternalLibraryManager:
         """Devuelve símbolos publicados por backends externos instalados.
 
         Un backend puede exponer ``schematic_components()``. Los errores de un
-        paquete opcional se aíslan para no impedir el arranque de Moon.
+        paquete opcional se aíslan para no impedir el arranque de Zeus.
         """
         components = []
         for backend_meta in self.list_backends():
@@ -99,7 +99,7 @@ class ExternalLibraryManager:
         return sorted(components, key=lambda component: component["label"].lower())
 
     def load_backend(self, name: str):
-        """Carga un backend descubierto por nombre cuando Moon lo necesite."""
+        """Carga un backend descubierto por nombre cuando Zeus lo necesite."""
         self.activate()
         for distribution in importlib.metadata.distributions(
                 path=[str(self.user_dir)]):

@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- **Zeus.** Nuevo nombre e icono de la aplicación. Se conservan los formatos .csin y .kpcb.
+
 - **Iconos de la interfaz.** Los controles conservan sus símbolos como trazos monocromos, con el mismo aspecto en Kubuntu independientemente de la fuente de emojis instalada.
 
 - **Moon.** Nuevo nombre para el simulador, con el logo de luna llena en Windows, Linux y la documentación. Los archivos de proyecto siguen usando las extensiones .csin y .kpcb.

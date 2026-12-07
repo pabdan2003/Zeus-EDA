@@ -1,7 +1,7 @@
-#define AppName "Moon"
+#define AppName "Zeus"
 #define AppPublisher "Pablo Alfaro"
 #define AppURL "https://github.com/pabdan2003/Moon-EDA"
-#define AppExeName "Moon.exe"
+#define AppExeName "Zeus.exe"
 
 #ifndef AppVersion
   #define AppVersion "0.1.0"
@@ -20,8 +20,8 @@ DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\..\dist
-OutputBaseFilename=Moon-{#AppVersion}-Windows-x64-Setup
-SetupIconFile=..\..\assets\moon.ico
+OutputBaseFilename=Zeus-{#AppVersion}-Windows-x64-Setup
+SetupIconFile=..\..\assets\zeus.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 Compression=lzma2
 SolidCompression=yes
@@ -39,18 +39,23 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
+[InstallDelete]
+Type: files; Name: "{app}\Moon.exe"
+Type: files; Name: "{autoprograms}\Moon.lnk"
+Type: files; Name: "{autodesktop}\Moon.lnk"
+
 [Files]
-Source: "..\..\dist\Moon\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "..\..\dist\Zeus\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [Icons]
-Name: "{autoprograms}\Moon"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"
-Name: "{autodesktop}\Moon"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\Zeus"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"
+Name: "{autodesktop}\Zeus"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\.csin"; ValueType: string; ValueName: ""; ValueData: "Moon.Circuit"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Moon.Circuit"; ValueType: string; ValueName: ""; ValueData: "Moon Circuit"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Moon.Circuit"; ValueType: string; ValueName: ""; ValueData: "Zeus Circuit"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Moon.Circuit\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"
 Root: HKCU; Subkey: "Software\Classes\Moon.Circuit\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
 
 [Run]
-Filename: "{app}\{#AppExeName}"; Description: "Launch Moon"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExeName}"; Description: "Launch Zeus"; Flags: nowait postinstall skipifsilent

@@ -39,15 +39,15 @@ jobs:
         shell: pwsh
         run: |
           $version = ([regex]::Match((Get-Content "pyproject.toml" -Raw), '(?m)^\s*version\s*=\s*"([^"]+)"\s*$')).Groups[1].Value
-          if (-not $version -or -not (Test-Path "dist\Moon\Moon.exe")) { throw "Windows build output is incomplete." }
-          Compress-Archive -Path "dist\Moon" -DestinationPath "dist\Moon-$version-Windows-x64-portable.zip" -Force
+          if (-not $version -or -not (Test-Path "dist\Zeus\Zeus.exe")) { throw "Windows build output is incomplete." }
+          Compress-Archive -Path "dist\Zeus" -DestinationPath "dist\Zeus-$version-Windows-x64-portable.zip" -Force
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Moon-Windows-x64
+          name: Zeus-Windows-x64
           path: |
-            dist/Moon-*-Windows-x64-Setup.exe
-            dist/Moon-*-Windows-x64-portable.zip
+            dist/Zeus-*-Windows-x64-Setup.exe
+            dist/Zeus-*-Windows-x64-portable.zip
           if-no-files-found: error
           retention-days: 14

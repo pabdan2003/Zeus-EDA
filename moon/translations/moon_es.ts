@@ -1384,8 +1384,8 @@ compuerta.</translation>
     <message>
         <location filename="../../main.py" line="149"/>
         <location filename="../../main.py" line="2900"/>
-        <source>Moon — Circuit Simulator</source>
-        <translation>Moon — Simulador de Circuitos</translation>
+        <source>Zeus — Circuit Simulator</source>
+        <translation>Zeus — Simulador de Circuitos</translation>
     </message>
     <message>
         <location filename="../../main.py" line="208"/>
@@ -1875,8 +1875,8 @@ Si la simulación está activa, el efecto se ve al instante.</translation>
     </message>
     <message>
         <location filename="../../main.py" line="662"/>
-        <source>Language saved. Restart Moon to apply it.</source>
-        <translation>Idioma guardado. Reinicia Moon para aplicarlo.</translation>
+        <source>Language saved. Restart Zeus to apply it.</source>
+        <translation>Idioma guardado. Reinicia Zeus para aplicarlo.</translation>
     </message>
     <message>
         <location filename="../../main.py" line="684"/>
@@ -2479,8 +2479,8 @@ para editar sus nodos y valores.</translation>
         <location filename="../../main.py" line="3127"/>
         <location filename="../../main.py" line="3153"/>
         <location filename="../../main.py" line="3166"/>
-        <source>Moon (*.csin);;All Files (*)</source>
-        <translation>Moon (*.csin);;Todos los archivos (*)</translation>
+        <source>Zeus (*.csin);;All Files (*)</source>
+        <translation>Zeus (*.csin);;Todos los archivos (*)</translation>
     </message>
     <message>
         <location filename="../../main.py" line="3147"/>

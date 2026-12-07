@@ -1,4 +1,4 @@
-"""Definición de placa RP2040 para Moon."""
+"""Definición de placa RP2040 para Zeus."""
 from __future__ import annotations
 
 import json
@@ -67,7 +67,7 @@ class Rp2040Backend:
         return MicroPythonRunner(runtime or self.create_runtime())
 
     def create_component_controller(self, component, context):
-        """Publica el panel del componente para que Moon solo lo aloje."""
+        """Publica el panel del componente para que Zeus solo lo aloje."""
         from .component_controller import Rp2040ComponentController
         return Rp2040ComponentController(component, context)
 
@@ -78,5 +78,5 @@ class Rp2040Backend:
 
 
 def create_backend() -> Rp2040Backend:
-    """Crea la instancia que Moon cargará bajo demanda."""
+    """Crea la instancia que Zeus cargará bajo demanda."""
     return Rp2040Backend()

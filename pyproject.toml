@@ -3,8 +3,8 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "moon"
-version = "0.1.0"
+name = "zeus-eda"
+version = "0.1.3"
 description = "Simulador de circuitos electrónicos — analógico, digital y señal mixta"
 readme = "README.md"
 license = "MIT"
@@ -43,6 +43,7 @@ build = [
 ]
 
 [project.scripts]
+zeus = "main:main"
 moon = "main:main"
 
 [tool.setuptools]

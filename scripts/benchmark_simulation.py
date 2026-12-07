@@ -1,4 +1,4 @@
-"""Measure Moon's batch simulation and live solver on repeatable workloads.
+"""Measure Zeus's batch simulation and live solver on repeatable workloads.
 
 Run from the checkout with: python scripts/benchmark_simulation.py
 The live measurements use the real controller tick without canvas or scope

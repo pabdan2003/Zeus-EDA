@@ -1,5 +1,5 @@
 """
-API de Moon para el motor digital de eventos discretos en Rust.
+API de Zeus para el motor digital de eventos discretos en Rust.
 
 Modelo: cada compuerta/flip-flop tiene un retardo de propagación (t_pd).
 La simulación avanza en orden cronológico de eventos, nunca construye
@@ -101,7 +101,7 @@ class _History(Mapping):
 
 
 class DigitalSimulator:
-    """API de lógica discreta de Moon.
+    """API de lógica discreta de Zeus.
 
     Rust posee los eventos y estados. `history` permite consultar las trazas
     y `nets` devuelve una copia de los niveles actuales.

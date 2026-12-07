@@ -1,6 +1,6 @@
 # Librerías externas
 
-Moon mantiene los simuladores opcionales fuera de sus dependencias base.
+Zeus mantiene los simuladores opcionales fuera de sus dependencias base.
 Se instalan en:
 
 ```text
@@ -13,7 +13,7 @@ modificar el entorno global de Python.
 
 ## Backends de simulación
 
-Una librería que quiera exponer un simulador a Moon debe publicar un entry
+Una librería que quiera exponer un simulador a Zeus debe publicar un entry
 point en el grupo `moon.backends`:
 
 ```toml
@@ -21,13 +21,13 @@ point en el grupo `moon.backends`:
 pic16f887 = "mi_backend.pic16f887:create_backend"
 ```
 
-Moon descubre ese backend y lo carga bajo demanda. El núcleo solo conoce
+Zeus descubre ese backend y lo carga bajo demanda. El núcleo solo conoce
 contratos genéricos: `schematic_components()`, `create_runtime()` y, de forma
 opcional, `create_component_controller(component, context)`. El backend puede
 publicar la definición visual, propiedades, controles y simulación sin añadir
 ramas específicas al programa principal.
 
-El primer backend de desarrollo de Moon se encuentra en
+El primer backend de desarrollo de Zeus se encuentra en
 `backends/moon-rp2040-backend`. Se puede instalar localmente con:
 
 ```bash
@@ -35,7 +35,7 @@ El primer backend de desarrollo de Moon se encuentra en
   ./backends/moon-rp2040-backend
 ```
 
-Al recargar Settings debe aparecer como `rp2040`. Al reiniciar Moon, el
+Al recargar Settings debe aparecer como `rp2040`. Al reiniciar Zeus, el
 backend publica el símbolo de la placa en una categoría separada del catálogo;
 solo entonces se puede colocar en el esquemático. Incluye una definición de 40
 pines, su runtime, el controlador de interfaz y la carga de firmware. El núcleo

@@ -781,7 +781,7 @@ class PcbEditorWidget(QWidget):
         self._drc_markers = []
         self.violations = []
 
-        self.setWindowTitle(self.tr('PCB Editor — Moon'))
+        self.setWindowTitle(self.tr('PCB Editor — Zeus'))
         self.resize(1000, 700)
         root = QVBoxLayout(self)
 
