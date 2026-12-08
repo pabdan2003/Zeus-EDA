@@ -8,16 +8,14 @@ from __future__ import annotations
 import json
 import math
 import os
-from pathlib import Path
-import sys
 from typing import Optional, List
 
 from PyQt6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFileDialog, QFileIconProvider, QMessageBox, QVBoxLayout,
+    QDialog, QDialogButtonBox, QFileDialog, QMessageBox, QVBoxLayout,
 )
-from PyQt6.QtGui import QIcon, QPainter, QPageLayout, QPageSize
+from PyQt6.QtGui import QPainter, QPageLayout, QPageSize
 from PyQt6.QtCore import (
-    Qt, QPointF, QRectF, QSizeF, pyqtSignal, QFileInfo, QSaveFile, QIODevice,
+    Qt, QPointF, QRectF, QSizeF, pyqtSignal, QSaveFile, QIODevice,
 )
 from PyQt6.QtPrintSupport import (
     QPrintDialog, QPrintPreviewWidget, QPrinter, QPrinterInfo,
@@ -31,17 +29,6 @@ from zeus.ui.scene import (
     CircuitScene, PAPER_FORMATS, PAPER_LINE_WIDTH,
 )
 
-
-
-class CircuitFileIconProvider(QFileIconProvider):
-    def __init__(self):
-        super().__init__()
-        self._circuit_icon = QIcon(str(Path(__file__).resolve().parents[2] / 'assets' / 'zeus-circuit.png'))
-
-    def icon(self, file):
-        if isinstance(file, QFileInfo) and file.isFile() and file.suffix().lower() == 'csin':
-            return self._circuit_icon
-        return super().icon(file)
 
 
 class ResponsivePrintPreview(QPrintPreviewWidget):
@@ -526,28 +513,14 @@ class DocumentController:
         self._save_circuit(path=path)
 
     # ── Abrir (.csin) ────────────────────────────
-    def _choose_circuit_file(self):
-        caption = self.tr("Open Circuit")
-        filters = self.tr("Zeus files (*.csin *.kpcb);;Zeus schematic (*.csin);;Zeus PCB (*.kpcb);;All Files (*)")
-        if sys.platform != 'darwin':
-            path, _ = QFileDialog.getOpenFileName(self._window, caption, "", filters)
-            return path
-
-        # The native macOS panel can retain outdated document icons.
-        dialog = QFileDialog(self._window, caption, "", filters)
-        dialog.setOption(QFileDialog.Option.DontUseNativeDialog)
-        dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
-        dialog.setIconProvider(CircuitFileIconProvider())
-        try:
-            return dialog.selectedFiles()[0] if dialog.exec() else ""
-        finally:
-            dialog.deleteLater()
-
     def _open_circuit(self, path=None):
         if isinstance(path, str) and path.lower().endswith('.kpcb'):
             return self._open_pcb_file(path)
         if not isinstance(path, str) or not path:
-            path = self._choose_circuit_file()
+            path, _ = QFileDialog.getOpenFileName(
+                self._window, self.tr("Open Circuit"), "",
+                self.tr("Zeus files (*.csin *.kpcb);;Zeus schematic (*.csin);;Zeus PCB (*.kpcb);;All Files (*)")
+            )
         if not path:
             return
         if path.lower().endswith('.kpcb'):

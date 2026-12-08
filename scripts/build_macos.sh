@@ -20,7 +20,6 @@ python3 -m PyInstaller \
   --icon assets/zeus.icns \
   --add-binary "${NATIVE_LIBRARY}:zeus/engine" \
   --add-data "zeus/assets/zeus.png:zeus/assets" \
-  --add-data "assets/zeus-circuit.png:assets" \
   --add-data "zeus/translations:zeus/translations" \
   main.py
 
