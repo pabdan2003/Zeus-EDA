@@ -39,7 +39,7 @@ where
         let mut cols = vec![0u32; n + 1];
         let mut entries = Vec::new();
         let max_nonzeros = if n >= 128 { dense.len() / 10 } else { dense.len() };
-        // Moon stamps into a row-major matrix. Scanning it in order avoids
+        // Zeus stamps into a row-major matrix. Scanning it in order avoids
         // strided reads, then the column offsets place entries into CSC.
         for (row, values) in dense.chunks_exact(n).enumerate() {
             for (col, &value) in values.iter().enumerate() {
@@ -117,7 +117,7 @@ fn valid_dimension(n: usize) -> bool {
 /// For `n` equations, matrix, rhs and output are valid distinct buffers of
 /// `n*n`, `n`, and `n` entries respectively.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn moon_solve_sparse_f64_v1(
+pub unsafe extern "C" fn zeus_solve_sparse_f64_v1(
     n: usize, matrix: *const f64, rhs: *const f64, output: *mut f64,
 ) -> bool {
     if !valid_dimension(n) || matrix.is_null() || rhs.is_null() || output.is_null() {
@@ -146,7 +146,7 @@ pub struct ComplexFactor {
 /// # Safety
 /// `matrix` is a valid row-major buffer of `n*n` complex128 entries.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn moon_factor_sparse_c64_v1(
+pub unsafe extern "C" fn zeus_factor_sparse_c64_v1(
     n: usize, matrix: *const c64,
 ) -> *mut ComplexFactor {
     if !valid_dimension(n) || matrix.is_null() {
@@ -169,7 +169,7 @@ pub unsafe extern "C" fn moon_factor_sparse_c64_v1(
 /// `factor` belongs to a live handle from this library. Each buffer has
 /// the same number of complex entries as there are equations.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn moon_solve_sparse_c64_v1(
+pub unsafe extern "C" fn zeus_solve_sparse_c64_v1(
     factor: *const ComplexFactor, rhs: *const c64, output: *mut c64,
 ) -> bool {
     if factor.is_null() || rhs.is_null() || output.is_null() {
@@ -190,10 +190,10 @@ pub unsafe extern "C" fn moon_solve_sparse_c64_v1(
 }
 
 /// # Safety
-/// `factor` is null or has been allocated by `moon_factor_sparse_c64_v1`
+/// `factor` is null or has been allocated by `zeus_factor_sparse_c64_v1`
 /// and is being freed for the first time.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn moon_free_sparse_c64_v1(factor: *mut ComplexFactor) {
+pub unsafe extern "C" fn zeus_free_sparse_c64_v1(factor: *mut ComplexFactor) {
     if !factor.is_null() {
         // SAFETY: the Python finalizer owns this allocation exactly once.
         drop(unsafe { Box::from_raw(factor) });

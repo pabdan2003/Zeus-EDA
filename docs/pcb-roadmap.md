@@ -12,12 +12,12 @@ No hace falta recrear KiCad completo.
 
 Zeus ya tiene una base útil:
 
-- `moon/pcb.py`: modelo en milímetros, capas `F.Cu`/`B.Cu`, pads THT/SMD,
+- `zeus/pcb.py`: modelo en milímetros, capas `F.Cu`/`B.Cu`, pads THT/SMD,
   footprints, pistas, vías, reglas básicas y serialización `.kpcb`.
-- `moon/ui/pcb_editor.py`: cuadrícula, zoom/pan, colocación y rotación de
+- `zeus/ui/pcb_editor.py`: cuadrícula, zoom/pan, colocación y rotación de
   footprints, contorno rectangular, ratsnest, ruteo manual, cambio de capa,
   vías, undo/redo y guardado visual.
-- `main.py` y `moon/ui/document_controller.py`: pestaña PCB, regeneración
+- `main.py` y `zeus/ui/document_controller.py`: pestaña PCB, regeneración
   desde el esquemático y persistencia del `.kpcb` junto al `.csin`.
 - `tests/test_pcb.py` y `tests/test_editor_scene.py`: pruebas de transferencia
   desde esquemático, geometría, persistencia y acciones básicas.
@@ -54,7 +54,7 @@ Cerrar primero los huecos de interacción sobre el modelo actual:
 6. conservar el contorno rectangular actual; los contornos arbitrarios pueden
    esperar.
 
-**Archivos principales:** `moon/pcb.py`, `moon/ui/pcb_editor.py`,
+**Archivos principales:** `zeus/pcb.py`, `zeus/ui/pcb_editor.py`,
 `main.py` y las dos suites de pruebas existentes.
 
 **Criterio de salida:** se puede construir manualmente un diseño PCB completo
@@ -97,7 +97,7 @@ Añadir una acción **Run DRC**, una lista de errores/advertencias y navegación
 al objeto infractor. El núcleo debe devolver datos estructurados; la UI sólo los
 presenta.
 
-**Archivos:** mantener la lógica pequeña en `moon/pcb.py` mientras quepa; crear
+**Archivos:** mantener la lógica pequeña en `zeus/pcb.py` mientras quepa; crear
 un módulo separado sólo si el DRC deja de ser legible allí.
 
 **Criterio de salida:** el tablero de aceptación termina con cero errores DRC,

@@ -8,8 +8,8 @@ from PyQt6.QtCore import QPointF
 from PyQt6.QtWidgets import QApplication
 
 from main import MainWindow
-from moon.engine.components import Resistor
-from moon.ui.scene import CircuitScene, build_engine_components_for_item
+from zeus.engine.components import Resistor
+from zeus.ui.scene import CircuitScene, build_engine_components_for_item
 
 
 _APP = QApplication.instance() or QApplication([])

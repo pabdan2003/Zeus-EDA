@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "format": "moon-pcb",
+  "format": "zeus-pcb",
   "source_circuit": "pcb-acceptance.csin",
   "board": {
     "units": "mm",

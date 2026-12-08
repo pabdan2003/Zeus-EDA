@@ -2,7 +2,7 @@ import time
 
 import numpy as np
 
-from moon.engine.native_transient import run_transient
+from zeus.engine.native_transient import run_transient
 
 
 def test_native_transient_suspends_inside_a_newton_step():

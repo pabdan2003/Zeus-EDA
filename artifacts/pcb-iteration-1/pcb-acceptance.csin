@@ -1,6 +1,6 @@
 {
   "version": "2.1",
-  "format": "moon-schematic",
+  "format": "zeus-schematic",
   "sheets": [
     {
       "components": [

@@ -4,7 +4,7 @@ Zeus mantiene los simuladores opcionales fuera de sus dependencias base.
 Se instalan en:
 
 ```text
-~/.moon/libraries/
+~/.zeus/libraries/
 ```
 
 Desde **Settings → External libraries** se puede abrir la carpeta, instalar
@@ -14,10 +14,10 @@ modificar el entorno global de Python.
 ## Backends de simulación
 
 Una librería que quiera exponer un simulador a Zeus debe publicar un entry
-point en el grupo `moon.backends`:
+point en el grupo `zeus.backends`:
 
 ```toml
-[project.entry-points."moon.backends"]
+[project.entry-points."zeus.backends"]
 pic16f887 = "mi_backend.pic16f887:create_backend"
 ```
 
@@ -28,11 +28,11 @@ publicar la definición visual, propiedades, controles y simulación sin añadir
 ramas específicas al programa principal.
 
 El primer backend de desarrollo de Zeus se encuentra en
-`backends/moon-rp2040-backend`. Se puede instalar localmente con:
+`backends/zeus-rp2040-backend`. Se puede instalar localmente con:
 
 ```bash
-./.venv/bin/python -m pip install --target ~/.moon/libraries \
-  ./backends/moon-rp2040-backend
+./.venv/bin/python -m pip install --target ~/.zeus/libraries \
+  ./backends/zeus-rp2040-backend
 ```
 
 Al recargar Settings debe aparecer como `rp2040`. Al reiniciar Zeus, el
@@ -45,7 +45,7 @@ reglas específicas de esta placa.
 Para una instalación reproducible también se puede usar la terminal:
 
 ```bash
-./.venv/bin/python -m pip install --target ~/.moon/libraries nombre-del-backend
+./.venv/bin/python -m pip install --target ~/.zeus/libraries nombre-del-backend
 ```
 
 Las librerías externas ejecutan código con los permisos del usuario. Instala

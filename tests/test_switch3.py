@@ -7,11 +7,11 @@ from PyQt6.QtCore import QEvent, QPointF, Qt
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
 
-from moon.engine.components import SPDT3
-from moon.engine.native_netlist import DC, prepare_netlist
-from moon.ui.dialogs.component_dialog import ComponentDialog
-from moon.ui.scene import CircuitScene, build_engine_components_for_item
-from moon.ui.style import COLORS
+from zeus.engine.components import SPDT3
+from zeus.engine.native_netlist import DC, prepare_netlist
+from zeus.ui.dialogs.component_dialog import ComponentDialog
+from zeus.ui.scene import CircuitScene, build_engine_components_for_item
+from zeus.ui.style import COLORS
 
 
 _APP = QApplication.instance() or QApplication([])

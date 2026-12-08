@@ -100,9 +100,8 @@ sh scripts/build_macos.sh
 Esto genera `dist/Zeus.app` y `dist/Zeus-<version>-macOS.dmg`. El DMG incluye
 un acceso a **Applications**. Arrastra **Zeus.app** sobre
 él para instalar. En cada versión nueva, incrementa `version` en
-`pyproject.toml`. Si actualizas desde Moon, sustituye `Moon.app` por
-`Zeus.app` en Applications. Las preferencias y temas personalizados
-permanecen en `~/.moon`.
+`pyproject.toml`. Sustituye la aplicación instalada en Applications para actualizarla.
+Las instalaciones nuevas guardan las preferencias y temas personalizados en `~/.zeus`.
 
 Con Xcode instalado, la compilación para macOS usa un icono de Icon Composer con un fondo azul degradado y una capa transparente para el personaje.
 Usa `--app-only` para compilar la aplicación sin generar un DMG.
@@ -174,10 +173,12 @@ comprobar una versión nueva.
   <img src="img/examples/power-factor.png" width="820" alt="Corrección del factor de potencia">
 </p>
 
-### Ejemplo mínimo (motor desde Python)
+### Ejemplo mínimo (motor Rust desde la API de Python)
+
+Este ejemplo llama al motor Rust de Zeus mediante la API `zeus.engine`.
 
 ```python
-from moon.engine import Resistor, VoltageSource, MNASolver
+from zeus.engine import Resistor, VoltageSource, MNASolver
 
 solver = MNASolver()
 circuit = [
@@ -196,7 +197,7 @@ print(result["voltages"]["out"])  # 5.0 V
 ```
 Zeus-EDA/
 ├── main.py                  # Entrypoint (lanza la ventana principal)
-├── moon/                  # Paquete principal
+├── zeus/                  # Paquete principal
 │   ├── circuit_analyzer.py  # Clasificación del modo y detección de fronteras mixtas
 │   ├── spice.py             # Importación/exportación SPICE básica
 │   ├── theme_manager.py     # Carga y persistencia de temas
@@ -265,8 +266,8 @@ Las contribuciones son bienvenidas. Antes de abrir un PR:
 
 Mapas rápidos por paquete:
 
-- [`moon/engine/README.md`](../moon/engine/README.md) — qué hace cada archivo del motor.
-- [`moon/ui/README.md`](../moon/ui/README.md) — qué hace cada archivo de la UI.
+- [`zeus/engine/README.md`](../zeus/engine/README.md) — qué hace cada archivo del motor.
+- [`zeus/ui/README.md`](../zeus/ui/README.md) — qué hace cada archivo de la UI.
 - [`themes/README.md`](../themes/README.md) — formato JSON de los temas y cómo crear el tuyo.
 - [`firmware/README.md`](../firmware/README.md) — protocolo binario para la sonda física del osciloscopio.
 

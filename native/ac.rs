@@ -6,7 +6,7 @@ type SweepHost = extern "C" fn(f64, *mut f64) -> bool;
 /// frequencies has count entries. output contains count * width * 2 doubles.
 /// The host writes one row of interleaved complex values per callback.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn moon_run_ac_sweep_v1(
+pub unsafe extern "C" fn zeus_run_ac_sweep_v1(
     count: usize, width: usize, frequencies: *const f64,
     output: *mut f64, host: SweepHost,
 ) -> bool {

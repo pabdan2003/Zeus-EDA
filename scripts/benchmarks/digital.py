@@ -13,7 +13,7 @@ except ImportError:
     resource = None
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from moon.engine.digital_engine import BUF, BinaryCounter, DigitalSimulator, RAM, ShiftRegister
+from zeus.engine.digital_engine import BUF, BinaryCounter, DigitalSimulator, RAM, ShiftRegister
 
 
 def rss_mib():

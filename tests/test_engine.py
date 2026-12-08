@@ -4,7 +4,7 @@ Tests del motor MNA — DC y AC contra soluciones analíticas conocidas.
 import numpy as np
 import pytest
 
-from moon.engine import (
+from zeus.engine import (
     Resistor, VoltageSource, VoltageSourceAC, CurrentSource,
     BJT, Capacitor, Diode, Impedance, MNASolver,
 )
@@ -175,7 +175,7 @@ def test_nonlinear_dc_preserves_bjt_operating_point(solver):
 
 
 def test_large_sparse_transient_matches_dense(solver, monkeypatch):
-    from moon.engine import mna
+    from zeus.engine import mna
 
     components = [
         VoltageSourceAC('Vin', 'in', '0', 0.05, 1000, mode='peak'),

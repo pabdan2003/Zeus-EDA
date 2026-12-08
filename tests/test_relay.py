@@ -1,5 +1,5 @@
-from moon.engine.components import Capacitor, Relay, Resistor, VoltageSource
-from moon.engine.mna import MNASolver
+from zeus.engine.components import Capacitor, Relay, Resistor, VoltageSource
+from zeus.engine.mna import MNASolver
 
 
 def test_rc_relay_oscillator_switches():
@@ -23,7 +23,7 @@ def test_relay_uses_its_configured_activation_voltage():
     relay = Relay("K1", "A", "0", "COM", "NO", threshold=12.0)
 
     import numpy as np
-    from moon.engine.native_netlist import TRAP, prepare_netlist
+    from zeus.engine.native_netlist import TRAP, prepare_netlist
 
     netlist = prepare_netlist([relay], {'A': 0}, {}, 1, TRAP)
     netlist.prepare(np.array([11.9]))

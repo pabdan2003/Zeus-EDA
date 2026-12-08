@@ -16,11 +16,11 @@ python3 -m PyInstaller \
   --clean \
   --windowed \
   --name Zeus \
-  --osx-bundle-identifier com.github.pabdan2003.moon \
+  --osx-bundle-identifier com.github.pabdan2003.zeus \
   --icon assets/zeus.icns \
-  --add-binary "${NATIVE_LIBRARY}:moon/engine" \
-  --add-data "moon/assets/zeus.png:moon/assets" \
-  --add-data "moon/translations:moon/translations" \
+  --add-binary "${NATIVE_LIBRARY}:zeus/engine" \
+  --add-data "zeus/assets/zeus.png:zeus/assets" \
+  --add-data "zeus/translations:zeus/translations" \
   main.py
 
 PLIST="dist/Zeus.app/Contents/Info.plist"
@@ -39,7 +39,7 @@ plist_add() {
 }
 plist_add "Add :UTExportedTypeDeclarations array"
 plist_add "Add :UTExportedTypeDeclarations:0 dict"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeIdentifier string com.github.pabdan2003.moon.csin"
+plist_add "Add :UTExportedTypeDeclarations:0:UTTypeIdentifier string com.github.pabdan2003.zeus.csin"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeDescription string Zeus Circuit"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeIconFile string zeus-circuit.icns"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo array"
@@ -47,7 +47,7 @@ plist_add "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo:0 string public.da
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification dict"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension array"
 plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension:0 string csin"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.mime-type string application/x-moon-circuit"
+plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.mime-type string application/x-zeus-circuit"
 plist_add "Add :CFBundleDocumentTypes array"
 plist_add "Add :CFBundleDocumentTypes:0 dict"
 plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeName string Zeus Circuit"
@@ -56,7 +56,7 @@ plist_add "Add :CFBundleDocumentTypes:0:LSHandlerRank string Owner"
 plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions array"
 plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:0 string csin"
 plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes array"
-plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string com.github.pabdan2003.moon.csin"
+plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string com.github.pabdan2003.zeus.csin"
 plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeIconFile string zeus-circuit.icns"
 
 # Prefer the system-rendered icon while retaining CFBundleIconFile for older macOS.

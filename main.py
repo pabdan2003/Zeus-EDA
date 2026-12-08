@@ -23,12 +23,12 @@ from PyQt6.QtPrintSupport import (
     QPrinter,
 )
 
-from moon.ui.canvas_view import CanvasView
-from moon.analog_parts import TEMPERATURE_RANGES
-from moon.circuit_analyzer import (
+from zeus.ui.canvas_view import CanvasView
+from zeus.analog_parts import TEMPERATURE_RANGES
+from zeus.circuit_analyzer import (
     DEFAULT_STANDARD,
 )
-from moon.ui.component_metadata import (
+from zeus.ui.component_metadata import (
     COMPONENT_NODE_LABELS,
     DEFAULT_NODE_LABELS,
     DIGITAL_BRIDGE_TYPES,
@@ -39,14 +39,14 @@ from moon.ui.component_metadata import (
     SIX_PIN_NODE_LABELS,
     KEYPAD_BUTTON_LABELS,
 )
-from moon.ui.dialogs.component_dialog import ComponentDialog
-from moon.ui.dialogs.component_picker_dialog import ComponentPickerDialog
-from moon.ui.dialogs.power_triangle_dialog import PowerTriangleDialog
-from moon.ui.dialogs.resistor_calc_dialog import ResistorCalcDialog
-from moon.ui.dialogs.settings_dialog import SettingsDialog
-from moon.ui.dialogs.title_block_dialog import TitleBlockDialog
-from moon.i18n import load_translator
-from moon.paths import ASSETS
+from zeus.ui.dialogs.component_dialog import ComponentDialog
+from zeus.ui.dialogs.component_picker_dialog import ComponentPickerDialog
+from zeus.ui.dialogs.power_triangle_dialog import PowerTriangleDialog
+from zeus.ui.dialogs.resistor_calc_dialog import ResistorCalcDialog
+from zeus.ui.dialogs.settings_dialog import SettingsDialog
+from zeus.ui.dialogs.title_block_dialog import TitleBlockDialog
+from zeus.i18n import load_translator
+from zeus.paths import ASSETS
 
 
 # ══════════════════════════════════════════════════════════════
@@ -55,8 +55,8 @@ from moon.paths import ASSETS
 # Reexportados desde ui.style para mantener compatibilidad con el resto
 # del código de main.py (y para que el import de este módulo dispare la
 # carga del tema inicial).
-from moon.ui import style as _style
-from moon.ui.style import (
+from zeus.ui import style as _style
+from zeus.ui.style import (
     GRID_SIZE, COMP_W, COMP_H, PIN_RADIUS,
     COLORS, THEME_MANAGER, apply_theme_to_colors,
     _qfont, theme_revision,
@@ -67,26 +67,26 @@ from moon.ui.style import (
 # ══════════════════════════════════════════════════════════════
 # ÍTEMS GRÁFICOS DEL CANVAS (extraídos)
 # ══════════════════════════════════════════════════════════════
-from moon.ui.items.component_item import ComponentItem
-from moon.ui.items.wire_item import WireItem
+from zeus.ui.items.component_item import ComponentItem
+from zeus.ui.items.wire_item import WireItem
 
         
 # ══════════════════════════════════════════════════════════════
 # ESCENA DEL CIRCUITO (extraída)
 # ══════════════════════════════════════════════════════════════
-from moon.ui.scene import (
+from zeus.ui.scene import (
     CircuitScene, PAPER_FORMATS,
     build_engine_components_for_item,
 )
-from moon.ui.simulation_controller import SimulationController
-from moon.ui.document_controller import DocumentController, ResponsivePrintPreview
-from moon.ui.main_window_ui import MainWindowUI
-from moon.pcb import (
+from zeus.ui.simulation_controller import SimulationController
+from zeus.ui.document_controller import DocumentController, ResponsivePrintPreview
+from zeus.ui.main_window_ui import MainWindowUI
+from zeus.pcb import (
     PcbBoard, PcbFootprint, PcbPad, PcbText, PcbTrack, PcbVia,
     footprint_names_for_type,
 )
-from moon.ui.pcb_editor import PcbEditorWidget
-from moon.external_libraries import ExternalLibraryManager
+from zeus.ui.pcb_editor import PcbEditorWidget
+from zeus.external_libraries import ExternalLibraryManager
 
 
 class CircuitView(CanvasView):
@@ -405,7 +405,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         # Import perezoso: el diálogo importa símbolos de main.py (ComponentItem,
         # WireItem, COLORS, etc.), por eso se carga en el momento de uso para
         # evitar una importación circular en tiempo de carga del módulo.
-        from moon.ui.dialogs.circuit_analyzer_dialog import CircuitAnalyzerDialog
+        from zeus.ui.dialogs.circuit_analyzer_dialog import CircuitAnalyzerDialog
         state = getattr(self, '_analyzer_state', None)
         dlg = CircuitAnalyzerDialog(parent=self, initial_state=state)
         dlg.exec()
@@ -421,7 +421,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         recalcular al gusto."""
         if self.scene is None:
             return
-        from moon.ui.dialogs.bode_dialog import BodeDialog
+        from zeus.ui.dialogs.bode_dialog import BodeDialog
         dlg = BodeDialog(self.scene, COLORS, parent=self)
         dlg.show()
 
@@ -861,7 +861,7 @@ class MainWindow(MainWindowUI, QMainWindow):
 
     def _show_subcircuit_picker(self):
         """Lista los subcircuitos de la biblioteca y activa colocación."""
-        from moon.subcircuit_manager import SUBCIRCUIT_MANAGER
+        from zeus.subcircuit_manager import SUBCIRCUIT_MANAGER
         SUBCIRCUIT_MANAGER.refresh()
         subs = SUBCIRCUIT_MANAGER.list_subcircuits()
         if not subs:
@@ -881,7 +881,7 @@ class MainWindow(MainWindowUI, QMainWindow):
 
     def _create_subcircuit(self):
         """Guarda la selección, o la hoja activa, como un bloque reutilizable."""
-        from moon.subcircuit_manager import SUBCIRCUIT_MANAGER
+        from zeus.subcircuit_manager import SUBCIRCUIT_MANAGER
         scene = self.scene
         if scene is None:
             return
@@ -1186,8 +1186,8 @@ class MainWindow(MainWindowUI, QMainWindow):
 
     def _evaluate_digital_gates(self, pin_node, dc_voltages, silent=False,
                                 out=None, sim_comps=None):
-        return SimulationController._evaluate_digital_gates(
-            self, pin_node, dc_voltages, silent, out, sim_comps)
+        return self.simulation._evaluate_digital_gates(
+            pin_node, dc_voltages, silent, out, sim_comps)
 
     def _show_power_triangle(self):
         if not self._last_ac_result:

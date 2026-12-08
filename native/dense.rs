@@ -31,7 +31,7 @@ pub struct RealFactor {
 /// # Safety
 /// Matrix is a valid row-major buffer of n*n f64 values.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn moon_factor_dense_f64_v1(n: usize, matrix: *const f64) -> *mut RealFactor {
+pub unsafe extern "C" fn zeus_factor_dense_f64_v1(n: usize, matrix: *const f64) -> *mut RealFactor {
     if n == 0 || matrix.is_null() || n.checked_mul(n).is_none() {
         return ptr::null_mut();
     }
@@ -46,7 +46,7 @@ pub unsafe extern "C" fn moon_factor_dense_f64_v1(n: usize, matrix: *const f64) 
 /// # Safety
 /// Each buffer has factor.n entries and the factor handle is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn moon_solve_dense_factor_f64_v1(
+pub unsafe extern "C" fn zeus_solve_dense_factor_f64_v1(
     factor: *const RealFactor, rhs: *const f64, output: *mut f64,
 ) -> bool {
     if factor.is_null() || rhs.is_null() || output.is_null() {
@@ -63,7 +63,7 @@ pub unsafe extern "C" fn moon_solve_dense_factor_f64_v1(
 /// # Safety
 /// Factor is null or a valid handle being freed once.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn moon_free_dense_f64_v1(factor: *mut RealFactor) {
+pub unsafe extern "C" fn zeus_free_dense_f64_v1(factor: *mut RealFactor) {
     if !factor.is_null() {
         drop(unsafe { Box::from_raw(factor) });
     }
@@ -72,7 +72,7 @@ pub unsafe extern "C" fn moon_free_dense_f64_v1(factor: *mut RealFactor) {
 /// # Safety
 /// Buffers are distinct. Matrix has n*n f64 entries, rhs and output have n.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn moon_solve_dense_f64_v1(
+pub unsafe extern "C" fn zeus_solve_dense_f64_v1(
     n: usize, matrix: *const f64, rhs: *const f64, output: *mut f64,
 ) -> bool {
     if n == 0 || matrix.is_null() || rhs.is_null() || output.is_null() || n.checked_mul(n).is_none() {

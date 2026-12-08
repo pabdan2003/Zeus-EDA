@@ -15,7 +15,7 @@ AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}
 AppUpdatesURL={#AppURL}
-DefaultDirName={localappdata}\Programs\Moon
+DefaultDirName={localappdata}\Programs\Zeus
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -54,10 +54,10 @@ Name: "{autoprograms}\Zeus"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}
 Name: "{autodesktop}\Zeus"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\.csin"; ValueType: string; ValueName: ""; ValueData: "Moon.Circuit"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Moon.Circuit"; ValueType: string; ValueName: ""; ValueData: "Zeus Circuit"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Moon.Circuit\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\zeus-circuit.ico,0"
-Root: HKCU; Subkey: "Software\Classes\Moon.Circuit\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.csin"; ValueType: string; ValueName: ""; ValueData: "Zeus.Circuit"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\Zeus.Circuit"; ValueType: string; ValueName: ""; ValueData: "Zeus Circuit"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Zeus.Circuit\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\zeus-circuit.ico,0"
+Root: HKCU; Subkey: "Software\Classes\Zeus.Circuit\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "Launch Zeus"; Flags: nowait postinstall skipifsilent

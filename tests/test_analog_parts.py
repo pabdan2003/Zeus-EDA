@@ -7,11 +7,11 @@ import pytest
 from PyQt6.QtCore import QPointF
 from PyQt6.QtWidgets import QApplication
 
-from moon.engine import MNASolver, Resistor, VoltageSource
-from moon.pcb import build_pcb_board
-from moon.ui.document_controller import DocumentController
-from moon.ui.pcb_editor import PcbEditorWidget
-from moon.ui.scene import CircuitScene, build_engine_components_for_item
+from zeus.engine import MNASolver, Resistor, VoltageSource
+from zeus.pcb import build_pcb_board
+from zeus.ui.document_controller import DocumentController
+from zeus.ui.pcb_editor import PcbEditorWidget
+from zeus.ui.scene import CircuitScene, build_engine_components_for_item
 
 _APP = QApplication.instance() or QApplication([])
 

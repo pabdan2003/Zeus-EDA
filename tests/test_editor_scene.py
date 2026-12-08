@@ -12,18 +12,18 @@ from PyQt6.QtPrintSupport import QPrinter
 from PyQt6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QToolBar
 
 from main import MainWindow
-from moon.pcb import (
+from zeus.pcb import (
     PcbBoard, PcbFootprint, PcbPad, PcbText, PcbTrack, PcbVia, pad_shape,
 )
-from moon.ui.items.wire_item import WireItem
-from moon.ui.items.component_item import ComponentItem
-from moon.ui.dialogs.component_picker_dialog import ComponentPickerDialog
-from moon.ui.dialogs.component_dialog import ComponentDialog
-from moon.ui.pcb_editor import (
+from zeus.ui.items.wire_item import WireItem
+from zeus.ui.items.component_item import ComponentItem
+from zeus.ui.dialogs.component_picker_dialog import ComponentPickerDialog
+from zeus.ui.dialogs.component_dialog import ComponentDialog
+from zeus.ui.pcb_editor import (
     PcbEditorWidget, PcbTextItem, PcbTrackItem, PcbViaItem,
 )
-from moon.ui.scene import CircuitScene
-from moon.ui.style import COLORS
+from zeus.ui.scene import CircuitScene
+from zeus.ui.style import COLORS
 
 _APP = QApplication.instance() or QApplication([])
 
@@ -34,9 +34,9 @@ def _scene():
 
 def test_encapsulate_selection_preserves_ports_and_simulates_after_reopening_library(
         tmp_path, monkeypatch):
-    from moon import subcircuit_manager
-    from moon.engine import MNASolver, Resistor, VoltageSource
-    from moon.ui.scene import build_engine_components_for_item, expand_subcircuits
+    from zeus import subcircuit_manager
+    from zeus.engine import MNASolver, Resistor, VoltageSource
+    from zeus.ui.scene import build_engine_components_for_item, expand_subcircuits
 
     manager = subcircuit_manager.SubcircuitManager(app_dir=str(tmp_path))
     manager.user_dir = str(tmp_path)
@@ -882,9 +882,9 @@ def test_pcb_tracks_and_vias_are_selectable_and_deletable():
 
 
 def test_pcb_silkscreen_text_round_trips_and_can_be_deleted():
-    board = PcbBoard(texts=[PcbText('MOON', 20.0, 10.0, size_mm=3.0)])
+    board = PcbBoard(texts=[PcbText('ZEUS', 20.0, 10.0, size_mm=3.0)])
     restored = PcbBoard.from_dict(board.to_dict())
-    assert restored.texts[0].text == 'MOON'
+    assert restored.texts[0].text == 'ZEUS'
     assert restored.texts[0].size_mm == 3.0
 
     editor = PcbEditorWidget(board=restored)

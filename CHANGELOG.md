@@ -6,7 +6,7 @@
 
 - **Iconos de la interfaz.** Los controles conservan sus símbolos como trazos monocromos, con el mismo aspecto en Kubuntu independientemente de la fuente de emojis instalada.
 
-- **Moon.** Nuevo nombre para el simulador, con el logo de luna llena en Windows, Linux y la documentación. Los archivos de proyecto siguen usando las extensiones .csin y .kpcb.
+- **Identidad visual.** Actualización anterior de los recursos de marca para Windows, Linux y la documentación.
 
 - **Icono de macOS.** Luna llena ilustrada, rótulo geométrico y acabado de vidrio violeta. El paquete de la app incluye el icono Liquid Glass nativo por capas al compilar con Xcode. El instalador conserva la versión estática.
 

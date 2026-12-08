@@ -1,4 +1,4 @@
-from moon.theme_manager import BUILTIN_THEMES, ThemeManager
+from zeus.theme_manager import BUILTIN_THEMES, ThemeManager
 
 
 def test_language_preference_is_saved_and_loaded(tmp_path):
@@ -27,8 +27,8 @@ def test_builtin_theme_names_and_dark_selection_color_are_english_and_readable()
     assert BUILTIN_THEMES['dark']['colors']['comp_sel'] == '#1976D2'
 
 
-def test_moon_theme_is_complete_and_available():
-    theme = BUILTIN_THEMES['moon']
+def test_zeus_theme_is_complete_and_available():
+    theme = BUILTIN_THEMES['zeus']
     assert theme['name'] == 'Zeus'
     assert not set(BUILTIN_THEMES['dark']['colors']) - set(theme['colors'])
     assert theme['colors']['component'] == '#d9cbff'

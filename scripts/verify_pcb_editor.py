@@ -1,6 +1,6 @@
 """Source-only PCB acceptance case: real mouse routing, save/reopen and capture.
 
-QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/verify_pcb_editor.py --output /tmp/moon-pcb
+QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/verify_pcb_editor.py --output /tmp/zeus-pcb
 Omit QT_QPA_PLATFORM and add --interactive to inspect the same editable project.
 """
 import argparse
@@ -16,7 +16,7 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 import main
-from moon.pcb import PcbText, footprint_names_for_type
+from zeus.pcb import PcbText, footprint_names_for_type
 
 
 def verify(output, interactive=False):
@@ -164,5 +164,5 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path)
     parser.add_argument('--interactive', action='store_true')
     args = parser.parse_args()
-    output = args.output or Path(tempfile.mkdtemp(prefix='moon-pcb-'))
+    output = args.output or Path(tempfile.mkdtemp(prefix='zeus-pcb-'))
     raise SystemExit(verify(output.resolve(), args.interactive))

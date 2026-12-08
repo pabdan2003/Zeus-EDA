@@ -82,7 +82,7 @@ enum Model {
     Gate { operation: u32, inverted: Vec<u8> },
     Timer,
     Tristate { active_high: bool },
-    Dff,
+    Dff { async_controls: bool },
     Srff,
     Jkff,
     Tff,
@@ -170,12 +170,13 @@ impl Device {
             Model::Tristate { active_high } => {
                 emit(0, if (input(1) == 1) == *active_high { input(0) } else { 0 });
             }
-            Model::Dff => {
+            Model::Dff { async_controls } => {
                 let clk = input(1);
-                if clk == 1 && self.last_clock == 0 {
+                let rising = clk == 1 && self.last_clock == 0;
+                if rising || (*async_controls && (input(2) == 1 || input(3) == 1)) {
                     self.q = if input(2) == 1 { 0 } else if input(3) == 1 { 1 } else { input(0) };
-                    emit_q(self.q);
                 }
+                if rising || *async_controls { emit_q(self.q); }
                 self.last_clock = clk;
             }
             Model::Srff => {
@@ -296,6 +297,7 @@ pub struct Digital {
     seen: Vec<u32>,
     events: Vec<Event>,
     transition_count: usize,
+    live_time: Option<f64>,
 }
 
 impl Digital {
@@ -325,20 +327,28 @@ impl Digital {
                 value ^= 1;
             }
         }
+        self.dispatch_events(until, capture, true, usize::MAX)
+    }
+
+    fn dispatch_events(&mut self, until: f64, capture: bool, record: bool, mut budget: usize) -> usize {
         let mut count = 0;
-        while self.queue.0.first().is_some_and(|event| event.time <= until) {
+        while budget > 0 && self.queue.0.first().is_some_and(|event| event.time <= until) {
             let event = self.queue.pop().unwrap();
+            budget -= 1;
+            if !record { self.live_time = Some(event.time); }
             let net = event.net as usize;
             if self.levels[net] == event.value {
                 continue;
             }
-            if self.levels[net] == UNSET {
-                self.seen.push(event.net);
-            }
             self.levels[net] = event.value;
-            let trace = &mut self.history[net];
-            trace.unsorted |= trace.samples.last().is_some_and(|last| last.time > event.time);
-            trace.samples.push(Sample { time: event.time, value: event.value });
+            if record {
+                let trace = &mut self.history[net];
+                if trace.samples.is_empty() {
+                    self.seen.push(event.net);
+                }
+                trace.unsorted |= trace.samples.last().is_some_and(|last| last.time > event.time);
+                trace.samples.push(Sample { time: event.time, value: event.value });
+            }
             if capture { self.events.push(event); }
             count += 1;
             for &listener in &self.listeners[net] {
@@ -351,20 +361,46 @@ impl Digital {
     }
 }
 
+// Apply external levels together so a rising clock samples the new data.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zeus_digital_settle_v1(
+    sim: &mut Digital, nets: *const u32, levels: *const u8, count: usize, budget: usize,
+) -> bool {
+    let nets = unsafe { slice::from_raw_parts(nets, count) };
+    let levels = unsafe { slice::from_raw_parts(levels, count) };
+    let time = sim.live_time.unwrap_or(0.0);
+    let mut dirty = vec![sim.live_time.is_none(); sim.devices.len()];
+    sim.live_time = Some(time);
+    for (&net, &value) in nets.iter().zip(levels) {
+        sim.ensure_net(net);
+        let index = net as usize;
+        if sim.levels[index] == value { continue; }
+        sim.levels[index] = value;
+        for &device in &sim.listeners[index] {
+            dirty[device as usize] = true;
+        }
+    }
+    for (id, device) in sim.devices.iter_mut().enumerate().filter(|(id, _)| dirty[*id]) {
+        device.propagate(&sim.levels, time, id as u32, &mut sim.queue);
+    }
+    sim.dispatch_events(f64::INFINITY, false, false, budget);
+    sim.queue.0.is_empty()
+}
+
 // Handles and borrowed pointers are private to the Python adapter. Only the
 // owning adapter may mutate the simulator, and it serializes all accesses.
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_new_v1() -> *mut Digital {
+pub extern "C" fn zeus_digital_new_v1() -> *mut Digital {
     Box::into_raw(Box::default())
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn moon_digital_free_v1(sim: *mut Digital) {
+pub unsafe extern "C" fn zeus_digital_free_v1(sim: *mut Digital) {
     drop(unsafe { Box::from_raw(sim) });
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn moon_digital_add_v1(
+pub unsafe extern "C" fn zeus_digital_add_v1(
     sim: &mut Digital, kind: u32, config: u32, delay: f64,
     pins: *const u32, pin_count: usize, outputs: *const u32, output_count: usize,
     listeners: *const u32, listener_count: usize, data: *const u8, data_count: usize,
@@ -394,7 +430,7 @@ pub unsafe extern "C" fn moon_digital_add_v1(
         0..=7 => Model::Gate { operation: kind, inverted: data.to_vec() },
         8 => Model::Timer,
         9 => Model::Tristate { active_high: config != 0 },
-        10 => Model::Dff,
+        10 => Model::Dff { async_controls: config != 0 },
         11 => Model::Srff,
         12 => Model::Jkff,
         13 => Model::Tff,
@@ -428,52 +464,52 @@ pub unsafe extern "C" fn moon_digital_add_v1(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_schedule_v1(sim: &mut Digital, net: u32, time: f64, value: u8) {
+pub extern "C" fn zeus_digital_schedule_v1(sim: &mut Digital, net: u32, time: f64, value: u8) {
     sim.ensure_net(net);
     sim.queue.push(Event { net, time, value, source: STIMULUS });
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_clock_v1(sim: &mut Digital, net: u32, period: f64, duty: f64, stop: f64) {
+pub extern "C" fn zeus_digital_clock_v1(sim: &mut Digital, net: u32, period: f64, duty: f64, stop: f64) {
     sim.ensure_net(net);
     sim.clocks.push(Clock { net, period, duty, stop });
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_run_v1(sim: &mut Digital, until: f64, capture: bool) -> usize {
+pub extern "C" fn zeus_digital_run_v1(sim: &mut Digital, until: f64, capture: bool) -> usize {
     sim.run(until, capture)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_events_v1(sim: &Digital) -> *const Event {
+pub extern "C" fn zeus_digital_events_v1(sim: &Digital) -> *const Event {
     sim.events.as_ptr()
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_release_events_v1(sim: &mut Digital) {
+pub extern "C" fn zeus_digital_release_events_v1(sim: &mut Digital) {
     sim.events = Vec::new();
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_trace_v1(sim: &Digital, net: u32, length: &mut usize) -> *const Sample {
+pub extern "C" fn zeus_digital_trace_v1(sim: &Digital, net: u32, length: &mut usize) -> *const Sample {
     let trace = sim.history.get(net as usize);
     *length = trace.map_or(0, |trace| trace.samples.len());
     trace.map_or(std::ptr::null(), |trace| trace.samples.as_ptr())
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_seen_v1(sim: &Digital, length: &mut usize) -> *const u32 {
+pub extern "C" fn zeus_digital_seen_v1(sim: &Digital, length: &mut usize) -> *const u32 {
     *length = sim.seen.len();
     sim.seen.as_ptr()
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_level_v1(sim: &Digital, net: u32) -> u8 {
+pub extern "C" fn zeus_digital_level_v1(sim: &Digital, net: u32) -> u8 {
     sim.levels.get(net as usize).copied().unwrap_or(UNSET)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_at_v1(sim: &Digital, net: u32, time: f64) -> u8 {
+pub extern "C" fn zeus_digital_at_v1(sim: &Digital, net: u32, time: f64) -> u8 {
     let Some(trace) = sim.history.get(net as usize) else { return 0; };
     if trace.unsorted {
         return trace.samples.iter().take_while(|sample| sample.time <= time).last()
@@ -484,17 +520,17 @@ pub extern "C" fn moon_digital_at_v1(sim: &Digital, net: u32, time: f64) -> u8 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_count_v1(sim: &Digital) -> usize {
+pub extern "C" fn zeus_digital_count_v1(sim: &Digital) -> usize {
     sim.transition_count
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_latch_v1(sim: &Digital, component: u32) -> u8 {
+pub extern "C" fn zeus_digital_latch_v1(sim: &Digital, component: u32) -> u8 {
     sim.devices.get(component as usize).map_or(0, |device| device.q)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_counter_v1(sim: &Digital, component: u32, length: &mut usize) -> *const u8 {
+pub extern "C" fn zeus_digital_counter_v1(sim: &Digital, component: u32, length: &mut usize) -> *const u8 {
     if let Some(Device { model: Model::Counter { bits }, .. }) = sim.devices.get(component as usize) {
         *length = bits.len();
         bits.as_ptr()
@@ -505,12 +541,13 @@ pub extern "C" fn moon_digital_counter_v1(sim: &Digital, component: u32, length:
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn moon_digital_reset_v1(sim: &mut Digital, preserve: bool) {
+pub extern "C" fn zeus_digital_reset_v1(sim: &mut Digital, preserve: bool) {
     if !preserve { sim.queue.0.clear(); }
     sim.levels.fill(UNSET);
     sim.history.iter_mut().for_each(|trace| *trace = Trace::default());
     sim.events = Vec::new();
     sim.seen.clear();
     sim.transition_count = 0;
+    sim.live_time = None;
     sim.devices.iter_mut().for_each(Device::reset);
 }

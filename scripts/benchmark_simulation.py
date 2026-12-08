@@ -24,10 +24,10 @@ from PyQt6.QtWidgets import QApplication
 
 from main import MainWindow
 
-from moon.engine import ADC, Capacitor, DigitalSimulator, MNASolver
-from moon.engine import MixedSignalInterface, Resistor, VoltageSource, VoltageSourceAC
-from moon.engine.components import Timer555Analog
-from moon.ui.simulation_controller import SimulationController
+from zeus.engine import ADC, Capacitor, DigitalSimulator, MNASolver
+from zeus.engine import MixedSignalInterface, Resistor, VoltageSource, VoltageSourceAC
+from zeus.engine.components import Timer555Analog
+from zeus.ui.simulation_controller import SimulationController
 
 
 def rc_ladder(stages):

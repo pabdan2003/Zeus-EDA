@@ -117,10 +117,9 @@ sh scripts/build_macos.sh
 
 This produces `dist/Zeus.app` and `dist/Zeus-<version>-macOS.dmg`. The DMG
 includes an **Applications** shortcut. Drag
-**Zeus.app** onto it to install. For each new release, build it with an
-higher `version` in `pyproject.toml`. To upgrade from Moon, replace
-`Moon.app` with `Zeus.app` in Applications. User preferences and custom themes
-remain in `~/.moon`.
+**Zeus.app** onto it to install. For each new release, build it with a
+higher `version` in `pyproject.toml`. Replace the existing application in Applications to upgrade.
+New installations store user preferences and custom themes in `~/.zeus`.
 
 With Xcode installed, the macOS build uses an Icon Composer icon with a blue gradient background and a transparent character layer.
 Pass `--app-only` to build the app without creating a DMG.
@@ -192,10 +191,12 @@ that a release still behaves correctly.
   <img src="docs/img/examples/power-factor.png" width="820" alt="Power factor correction">
 </p>
 
-### Minimal example (engine from Python)
+### Minimal example (Rust engine through the Python API)
+
+This example calls Zeus's Rust circuit solver through the `zeus.engine` Python API.
 
 ```python
-from moon.engine import Resistor, VoltageSource, MNASolver
+from zeus.engine import Resistor, VoltageSource, MNASolver
 
 solver = MNASolver()
 circuit = [
@@ -214,7 +215,7 @@ print(result["voltages"]["out"])  # 5.0 V
 ```
 Zeus-EDA/
 ├── main.py                  # Entrypoint (opens the main window)
-├── moon/                  # Main package
+├── zeus/                  # Main package
 │   ├── circuit_analyzer.py  # Simulation-mode classification and mixed-boundary detection
 │   ├── spice.py             # Basic SPICE import/export
 │   ├── theme_manager.py     # Theme loading and persistence
@@ -283,8 +284,8 @@ Contributions are welcome. Before opening a pull request:
 
 Quick package maps:
 
-- [`moon/engine/README.md`](moon/engine/README.md) — purpose of each engine file.
-- [`moon/ui/README.md`](moon/ui/README.md) — purpose of each UI file.
+- [`zeus/engine/README.md`](zeus/engine/README.md) — purpose of each engine file.
+- [`zeus/ui/README.md`](zeus/ui/README.md) — purpose of each UI file.
 - [`themes/README.md`](themes/README.md) — JSON theme format and how to create one.
 - [`firmware/README.md`](firmware/README.md) — binary protocol for the physical oscilloscope probe.
 

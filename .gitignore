@@ -37,7 +37,7 @@ Thumbs.db
 .claude/
 
 # Locally compiled Rust engine
-moon/engine/libmoon_engine.dylib
-moon/engine/libmoon_engine.so
-moon/engine/moon_engine.dll
+zeus/engine/libzeus_engine.dylib
+zeus/engine/libzeus_engine.so
+zeus/engine/zeus_engine.dll
 native/target/

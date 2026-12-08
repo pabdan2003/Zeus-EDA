@@ -24,9 +24,9 @@ if ($LASTEXITCODE -ne 0) {
     --onedir `
     --name Zeus `
     --icon assets\zeus.ico `
-    --add-binary "$NativeLibrary;moon/engine" `
-    --add-data "moon/assets/zeus.png;moon/assets" `
-    --add-data "moon/translations;moon/translations" `
+    --add-binary "$NativeLibrary;zeus/engine" `
+    --add-data "zeus/assets/zeus.png;zeus/assets" `
+    --add-data "zeus/translations;zeus/translations" `
     --add-data "themes;themes" `
     main.py
 if ($LASTEXITCODE -ne 0) {

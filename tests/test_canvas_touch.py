@@ -11,8 +11,8 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 from main import MainWindow
-from moon.pcb import PcbBoard
-from moon.ui.pcb_editor import PcbEditorWidget
+from zeus.pcb import PcbBoard
+from zeus.ui.pcb_editor import PcbEditorWidget
 
 _APP = QApplication.instance() or QApplication([])
 _SCREEN = QPointingDevice('Test touchscreen', 47, QInputDevice.DeviceType.TouchScreen,

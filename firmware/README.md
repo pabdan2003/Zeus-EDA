@@ -61,7 +61,7 @@ Offset  Bytes  Field
   incomplete data.
 
 The decoder is implemented in
-[`moon/engine/hw_stream.py`](../moon/engine/hw_stream.py). It converts each
+[`zeus/engine/hw_stream.py`](../zeus/engine/hw_stream.py). It converts each
 signed millivolt sample to volts with:
 
 ```

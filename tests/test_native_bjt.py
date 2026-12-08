@@ -1,6 +1,6 @@
 import numpy as np
 
-from moon.engine import BJT, Capacitor, MNASolver, OpAmp, Resistor, VoltageSource, VoltageSourceAC
+from zeus.engine import BJT, Capacitor, MNASolver, OpAmp, Resistor, VoltageSource, VoltageSourceAC
 
 
 def test_bjt_transient_resume_matches_uninterrupted_steps():

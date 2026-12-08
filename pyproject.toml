@@ -44,17 +44,16 @@ build = [
 
 [project.scripts]
 zeus = "main:main"
-moon = "main:main"
 
 [tool.setuptools]
 py-modules = ["main"]
 
 [tool.setuptools.packages.find]
-include = ["moon*"]
+include = ["zeus*"]
 exclude = ["tests*", "docs*", "themes*", "firmware*"]
 
 [tool.setuptools.package-data]
-moon = ["assets/*.png", "translations/*.qm"]
+zeus = ["assets/*.png", "translations/*.qm"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

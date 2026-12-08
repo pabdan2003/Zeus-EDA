@@ -1,7 +1,9 @@
 import json
+
+import pytest
 from pathlib import Path
 
-from moon.engine.digital_engine import (
+from zeus.engine.digital_engine import (
     BUF, BinaryCounter, DEMUX, DFF, DigitalSimulator, Gate, JKFF, LogicLevel,
     MUX, RAM, ROM, SRFF, ShiftRegister, TFF, Timer555, TristateBuffer,
 )
@@ -89,3 +91,11 @@ def test_digital_levels_keep_existing_binary_semantics():
     sim.advance(1)
     assert sim.final_value('A') == 1
     assert sim.final_value('Q') == LogicLevel.X == LogicLevel.L
+
+
+def test_editor_settle_enforces_a_limit_on_oscillating_feedback():
+    simulator = DigitalSimulator()
+    simulator.add(Gate('NOT1', 'NOT', ['loop'], 'loop'))
+    with pytest.raises(RuntimeError, match='did not settle'):
+        simulator.settle({})
+    assert not list(simulator.history)

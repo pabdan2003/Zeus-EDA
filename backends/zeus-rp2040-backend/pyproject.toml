@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zeus-rp2040-backend"
+version = "0.1.0"
+description = "RP2040 development board backend for Zeus"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+
+[project.entry-points."zeus.backends"]
+rp2040 = "zeus_rp2040_backend:create_backend"
+
+[project.scripts]
+zeus-rp2040-runtime = "zeus_rp2040_backend.runtime:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+zeus_rp2040_backend = ["data/*.json"]

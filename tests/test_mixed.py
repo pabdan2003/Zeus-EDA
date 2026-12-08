@@ -4,14 +4,14 @@ Tests del motor digital, puentes A/D y simulación mixta.
 import pytest
 import numpy as np
 
-from moon.engine import (
+from zeus.engine import (
     MNASolver, Resistor, VoltageSource, Capacitor,
     DigitalSimulator, AND, DFF, Timer555, BinaryCounter, ShiftRegister, Bus,
     ADC, DAC, ComparatorBridge, PWMBridge,
     MixedSignalInterface, TimingAnalyzer,
 )
-from moon.engine.components import Timer555Analog
-from moon.circuit_analyzer import CircuitAnalyzer
+from zeus.engine.components import Timer555Analog
+from zeus.circuit_analyzer import CircuitAnalyzer
 from types import SimpleNamespace
 
 
@@ -73,7 +73,7 @@ def test_555_holds_state_during_newton_iterations():
                            "CAP", "DISCH", "VCC")
     nodes = {"CAP": 0, "OUT": 1, "RESET": 2, "CTRL": 3,
              "DISCH": 4, "VCC": 5}
-    from moon.engine.native_netlist import TRAP, prepare_netlist
+    from zeus.engine.native_netlist import TRAP, prepare_netlist
 
     netlist = prepare_netlist([timer], nodes, {}, 6, TRAP)
     netlist.prepare(np.array([0, 0, 5, 0, 0, 5.0]))

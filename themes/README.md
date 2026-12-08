@@ -2,7 +2,7 @@
 
 This directory contains themes that can be distributed separately from Zeus.
 They are not included in the macOS DMG. To install one, copy its `*.json` file
-to `~/.moon/themes/`, then choose **Reload themes** in the app settings.
+to `~/.zeus/themes/`, then choose **Reload themes** in the app settings.
 
 ## Create your own theme
 

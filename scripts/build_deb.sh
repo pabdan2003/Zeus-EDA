@@ -31,26 +31,28 @@ fi
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
-PACKAGE_ROOT="$WORK_DIR/moon_${VERSION}_${ARCH}"
+PACKAGE_ROOT="$WORK_DIR/zeus_${VERSION}_${ARCH}"
 
 install -d \
     "$PACKAGE_ROOT/DEBIAN" \
-    "$PACKAGE_ROOT/opt/moon" \
+    "$PACKAGE_ROOT/opt/zeus" \
     "$PACKAGE_ROOT/usr/bin" \
     "$PACKAGE_ROOT/usr/share/applications" \
     "$PACKAGE_ROOT/usr/share/mime/packages" \
     "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/mimetypes" \
-    "$PACKAGE_ROOT/usr/share/doc/moon"
+    "$PACKAGE_ROOT/usr/share/doc/zeus"
 
-cp "$ROOT/main.py" "$PACKAGE_ROOT/opt/moon/"
-cp -R "$ROOT/moon" "$PACKAGE_ROOT/opt/moon/"
+cp "$ROOT/main.py" "$PACKAGE_ROOT/opt/zeus/"
+cp -R "$ROOT/zeus" "$PACKAGE_ROOT/opt/zeus/"
 python3 "$ROOT/scripts/build_native.py" \
-    --output-dir "$PACKAGE_ROOT/opt/moon/moon/engine" >/dev/null
-cp -R "$ROOT/themes" "$PACKAGE_ROOT/opt/moon/"
-install -m 0644 "$ROOT/LICENSE" "$PACKAGE_ROOT/usr/share/doc/moon/copyright"
+    --output-dir "$PACKAGE_ROOT/opt/zeus/zeus/engine" >/dev/null
+cp -R "$ROOT/themes" "$PACKAGE_ROOT/opt/zeus/"
+install -m 0644 "$ROOT/LICENSE" "$PACKAGE_ROOT/usr/share/doc/zeus/copyright"
 
 cat > "$PACKAGE_ROOT/DEBIAN/control" <<EOF
-Package: moon
+Package: zeus-eda
+Conflicts: moon
+Replaces: moon
 Version: $VERSION
 Section: science
 Priority: optional
@@ -63,30 +65,29 @@ EOF
 
 cat > "$PACKAGE_ROOT/usr/bin/zeus" <<'EOF'
 #!/bin/sh
-exec /usr/bin/python3 /opt/moon/main.py "$@"
+exec /usr/bin/python3 /opt/zeus/main.py "$@"
 EOF
 chmod 0755 "$PACKAGE_ROOT/usr/bin/zeus"
-ln -s zeus "$PACKAGE_ROOT/usr/bin/moon"
 
-cat > "$PACKAGE_ROOT/usr/share/applications/moon.desktop" <<'EOF'
+cat > "$PACKAGE_ROOT/usr/share/applications/zeus.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Zeus
-Icon=/opt/moon/moon/assets/zeus.png
+Icon=/opt/zeus/zeus/assets/zeus.png
 Comment=Electronic circuit simulator
 Exec=zeus %f
-MimeType=application/x-moon-circuit;
+MimeType=application/x-zeus-circuit;
 Terminal=false
 Categories=Education;Science;Engineering;
 EOF
 
 install -m 0644 "$ROOT/assets/zeus-circuit.png" \
-    "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/mimetypes/application-x-moon-circuit.png"
+    "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/mimetypes/application-x-zeus-circuit.png"
 
 cat > "$PACKAGE_ROOT/usr/share/mime/packages/zeus-circuit.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-    <mime-type type="application/x-moon-circuit">
+    <mime-type type="application/x-zeus-circuit">
         <comment>Zeus circuit project</comment>
         <glob pattern="*.csin"/>
     </mime-type>

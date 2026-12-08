@@ -1,7 +1,12 @@
+from pathlib import Path
 from types import SimpleNamespace
 
+from PyQt6.QtWidgets import QApplication
+
 from main import MainWindow
-from moon.circuit_analyzer import DEFAULT_STANDARD
+from zeus.ui.digital_circuit import DigitalTick
+from zeus.ui.simulation_controller import SimulationController
+from zeus.circuit_analyzer import DEFAULT_STANDARD
 
 
 def test_digital_gates_with_led_indicators_use_digital_tick():
@@ -44,11 +49,12 @@ def test_digital_tick_evaluates_jk_t_sr_counter_and_mux():
                 'I0': 0.0, 'I1': high, 'SEL': high, 'CLK': 0.0}
 
     pin_node = {'CNT1__p3': 'QC1', 'CNT1__p4': 'QC2'}
-    MainWindow._evaluate_digital_gates(object(), pin_node, voltages, silent=True,
-                                       sim_comps=items)
+    controller = SimulationController.__new__(SimulationController)
+    controller._digital_tick = DigitalTick()
+    controller._sim_running = False
+    controller._evaluate_digital_gates(pin_node, voltages, silent=True, sim_comps=items)
     voltages['CLK'] = high
-    MainWindow._evaluate_digital_gates(object(), pin_node, voltages, silent=True,
-                                       sim_comps=items)
+    controller._evaluate_digital_gates(pin_node, voltages, silent=True, sim_comps=items)
 
     assert voltages['QJK'] == high
     assert voltages['QT'] == high
@@ -58,3 +64,56 @@ def test_digital_tick_evaluates_jk_t_sr_counter_and_mux():
     assert voltages['QC2'] == DEFAULT_STANDARD.Vol
     assert voltages['YM'] == high
     assert items[-1].led_on
+
+
+def test_editor_tick_resolves_out_of_order_gates_and_preserves_flip_flop_state():
+    source = _digital_item('LOGIC_STATE', 'LS', node1='IN')
+    source.value = 1.0
+    clk = _digital_item('LOGIC_STATE', 'CLK', node1='CLK')
+    devices = [
+        _digital_item('NOT', 'N2', node1='D', node2='MID'),
+        _digital_item('NOT', 'N1', node1='MID', node2='IN'),
+        _digital_item('DFF', 'FF', node1='Q', node2='D', node3='CLK'),
+        source, clk,
+    ]
+    tick = DigitalTick()
+    output = {}
+    tick.apply(devices, {}, output)
+    assert output['D'] == DEFAULT_STANDARD.Voh
+    assert output['Q'] == DEFAULT_STANDARD.Vol
+    clk.value = 1.0
+    tick.apply(devices, {}, output)
+    assert output['Q'] == DEFAULT_STANDARD.Voh
+    source.value = 0.0
+    tick.apply(devices, {}, output)
+    assert output['D'] == DEFAULT_STANDARD.Vol
+    assert output['Q'] == DEFAULT_STANDARD.Voh
+    clk.value = 0.0
+    tick.apply(devices, {}, output)
+    clk.value = 1.0
+    tick.apply(devices, {}, output)
+    assert output['Q'] == DEFAULT_STANDARD.Vol
+
+
+def test_simulate_runs_digital_indicators_through_the_native_tick(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    window = MainWindow()
+    project = Path(__file__).resolve().parents[1] / 'examples' / 'logic-gates.csin'
+
+    def analog_solve(*args, **kwargs):
+        raise AssertionError('The digital project should not invoke the analog solver')
+
+    try:
+        window._open_circuit(str(project))
+        monkeypatch.setattr(window.simulation.solver, 'solve_dc', analog_solve)
+        switch = next(item for item in window.scene.components if item.name == 'LS1')
+        indicator = next(item for item in window.scene.components if item.name == 'LED1')
+        window._toggle_simulation(True)
+        assert not indicator.led_on
+        switch.value = 1
+        window._tick_simulation()
+        assert indicator.led_on
+        app.processEvents()
+    finally:
+        window._stop_simulation()
+        window.close()
