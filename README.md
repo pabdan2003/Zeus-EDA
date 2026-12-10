@@ -1,17 +1,17 @@
 <p align="center">
-  <img src="docs/img/zeus-eda-banner.png" alt="Zeus EDA · Schematics, circuit simulation and PCB layout" width="100%">
+  <img src="docs/img/nodalab-banner.png" alt="NODALAB · Schematics, circuit simulation and PCB layout" width="100%">
 </p>
 
 <p align="center">
   <a href="#downloads"><img src="docs/img/badges/downloads.png" alt="Downloads" height="20"></a>
-  <a href="https://github.com/pabdan2003/Zeus-EDA/actions/workflows/ci.yml"><img src="docs/img/badges/ci.png" alt="CI runs in GitHub Actions" height="20"></a>
+  <a href="https://github.com/pabdan2003/nodalab/actions/workflows/ci.yml"><img src="docs/img/badges/ci.png" alt="CI runs in GitHub Actions" height="20"></a>
   <a href="LICENSE"><img src="docs/img/badges/license.png" alt="MIT License" height="20"></a>
   <a href="native/"><img src="docs/img/badges/rust.png" alt="Rust simulation engine" height="20"></a>
 </p>
 
-# Zeus EDA
+# NODALAB
 
-Zeus is an open-source **EDA (electronic design automation)** application for drawing schematics, simulating analog, digital, and mixed-signal circuits, and laying out PCBs.
+NODALAB is an open-source **EDA (electronic design automation)** application for drawing schematics, simulating analog, digital, and mixed-signal circuits, and laying out PCBs.
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
@@ -20,7 +20,7 @@ Zeus is an open-source **EDA (electronic design automation)** application for dr
   <a href="docs/README.es.md">Documentación en español</a>
 </p>
 
-The schematic editor integrates a multimeter, two-channel oscilloscope, and function generator. Zeus uses Python and PyQt6 for the interface and Rust for analog, digital, and mixed-signal simulation.
+The schematic editor integrates a multimeter, two-channel oscilloscope, and function generator. NODALAB uses Python and PyQt6 for the interface and Rust for analog, digital, and mixed-signal simulation.
 
 ![Main interface](docs/img/screenshot-main.png)
 
@@ -79,8 +79,8 @@ and check clearances and unconnected nets with DRC.
 **Source build requirements.** Python 3.10 or later and Cargo with Rust 1.85 or later on Windows, Linux, or macOS.
 
 ```bash
-git clone https://github.com/pabdan2003/Zeus-EDA.git
-cd Zeus-EDA
+git clone https://github.com/pabdan2003/nodalab.git
+cd NODALAB
 python -m venv .venv
 # Windows
 .venv\Scripts\activate
@@ -94,7 +94,7 @@ python main.py
 ### Touchscreen in Kubuntu
 
 Turn on **View → Touch Mode** for a bottom toolbar with larger controls and a
-collapsible inspector. Zeus remembers the preference.
+collapsible inspector. NODALAB remembers the preference.
 
 - Tap to select, place components, or mark wire and track points. In **Select**
   mode, drag to move an item and double-tap it for its usual action.
@@ -115,11 +115,11 @@ python -m pip install ".[build]"
 sh scripts/build_macos.sh
 ```
 
-This produces `dist/Zeus.app` and `dist/Zeus-<version>-macOS.dmg`. The DMG
+This produces `dist/NODALAB.app` and `dist/NODALAB-<version>-macOS.dmg`. The DMG
 includes an **Applications** shortcut. Drag
-**Zeus.app** onto it to install. For each new release, build it with a
+**NODALAB.app** onto it to install. For each new release, build it with a
 higher `version` in `pyproject.toml`. Replace the existing application in Applications to upgrade.
-New installations store user preferences and custom themes in `~/.zeus`.
+New installations store user preferences and custom themes in `~/.nodalab`.
 
 With Xcode installed, the macOS build uses an Icon Composer icon with a blue gradient background and a transparent character layer.
 Pass `--app-only` to build the app without creating a DMG.
@@ -138,32 +138,22 @@ py -m pip install ".[build]"
 .\scripts\build_windows.ps1
 ```
 
-This produces `dist\Zeus-<version>-Windows-x64-Setup.exe` with Start menu and
+This produces `dist\NODALAB-<version>-Windows-x64-Setup.exe` with Start menu and
 optional desktop shortcuts.
 
 ## Downloads
 
-[Pre-release v0.1.0](https://github.com/pabdan2003/Zeus-EDA/releases/tag/v0.1.0) includes builds for the platforms below.
-These legacy downloads use the former **Kirho** name. To build Zeus, follow the instructions above.
-
-| Platform | Architecture | Download |
-| --- | --- | --- |
-| macOS | Apple Silicon | [Disk image (.dmg)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-macOS.dmg) |
-| Windows | x64 | [Installer (.exe)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-Setup.exe) · [Portable (.zip)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-portable.zip) |
-| Linux (Debian / Ubuntu / Kubuntu) | amd64 | [Debian package (.deb)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-amd64.deb) |
-| Linux (Debian / Ubuntu / Kubuntu) | arm64 | [Debian package (.deb)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-arm64.deb) |
-
-On macOS, open the disk image and drag the included app to **Applications**.
+Build NODALAB using the platform instructions above. Downloadable builds are available from [GitHub Releases](https://github.com/pabdan2003/nodalab/releases) when published.
 
 ---
 
 ## Quick start
 
-1. Start Zeus with `python main.py`.
+1. Start NODALAB with `python main.py`.
 2. Choose a category and component, then click the canvas to place it.
 3. Connect pins by clicking one pin and then another.
 4. Double-click a component to edit its value.
-5. Click **▶ SIMULATE**; Zeus automatically detects DC, AC, digital, or mixed-signal mode.
+5. Click **▶ SIMULATE**; NODALAB automatically detects DC, AC, digital, or mixed-signal mode.
 
 ## 🧪 Examples
 
@@ -193,10 +183,10 @@ that a release still behaves correctly.
 
 ### Minimal example (Rust engine through the Python API)
 
-This example calls Zeus's Rust circuit solver through the `zeus.engine` Python API.
+This example calls NODALAB's Rust circuit solver through the `nodalab.engine` Python API.
 
 ```python
-from zeus.engine import Resistor, VoltageSource, MNASolver
+from nodalab.engine import Resistor, VoltageSource, MNASolver
 
 solver = MNASolver()
 circuit = [
@@ -213,9 +203,9 @@ print(result["voltages"]["out"])  # 5.0 V
 ## 🗂️ Project structure
 
 ```
-Zeus-EDA/
+NODALAB/
 ├── main.py                  # Entrypoint (opens the main window)
-├── zeus/                  # Main package
+├── nodalab/                  # Main package
 │   ├── circuit_analyzer.py  # Simulation-mode classification and mixed-boundary detection
 │   ├── spice.py             # Basic SPICE import/export
 │   ├── theme_manager.py     # Theme loading and persistence
@@ -284,8 +274,8 @@ Contributions are welcome. Before opening a pull request:
 
 Quick package maps:
 
-- [`zeus/engine/README.md`](zeus/engine/README.md) — purpose of each engine file.
-- [`zeus/ui/README.md`](zeus/ui/README.md) — purpose of each UI file.
+- [`nodalab/engine/README.md`](nodalab/engine/README.md) — purpose of each engine file.
+- [`nodalab/ui/README.md`](nodalab/ui/README.md) — purpose of each UI file.
 - [`themes/README.md`](themes/README.md) — JSON theme format and how to create one.
 - [`firmware/README.md`](firmware/README.md) — binary protocol for the physical oscilloscope probe.
 

@@ -7,9 +7,9 @@ import sys
 from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from zeus.engine import BJT, Capacitor, MNASolver, MOSFET, OpAmp, Resistor
-from zeus.engine import VoltageSource, VoltageSourceAC
-from zeus.engine.native_library import load_engine_library
+from nodalab.engine import BJT, Capacitor, MNASolver, MOSFET, OpAmp, Resistor
+from nodalab.engine import VoltageSource, VoltageSourceAC
+from nodalab.engine.native_library import load_engine_library
 
 
 def circuit(stages, mixed=False):

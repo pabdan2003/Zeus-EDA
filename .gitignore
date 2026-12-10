@@ -37,7 +37,7 @@ Thumbs.db
 .claude/
 
 # Locally compiled Rust engine
-zeus/engine/libzeus_engine.dylib
-zeus/engine/libzeus_engine.so
-zeus/engine/zeus_engine.dll
+nodalab/engine/libnodalab_engine.dylib
+nodalab/engine/libnodalab_engine.so
+nodalab/engine/nodalab_engine.dll
 native/target/

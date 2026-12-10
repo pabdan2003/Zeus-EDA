@@ -4,10 +4,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from zeus.engine import MNASolver, components as c
-from zeus.engine.native_netlist import AC, BE, DC, NEWTON, RAMP, TRAP
-from zeus.engine.native_netlist import prepare_netlist
-from zeus.engine.native_sparse import factor_real_dense, solve_real_dense
+from nodalab.engine import MNASolver, components as c
+from nodalab.engine.native_netlist import AC, BE, DC, NEWTON, RAMP, TRAP
+from nodalab.engine.native_netlist import prepare_netlist
+from nodalab.engine.native_sparse import factor_real_dense, solve_real_dense
 
 
 def builtins():
@@ -120,7 +120,7 @@ def test_does_not_substitute_a_solver_for_an_unknown_analog_model():
 
 
 def test_missing_analog_library_has_actionable_error(monkeypatch):
-    from zeus.engine import native_library, native_netlist
+    from nodalab.engine import native_library, native_netlist
 
     def unavailable(*args):
         raise OSError('missing test library')

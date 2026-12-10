@@ -363,7 +363,7 @@ impl Digital {
 
 // Apply external levels together so a rising clock samples the new data.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_digital_settle_v1(
+pub unsafe extern "C" fn nodalab_digital_settle_v1(
     sim: &mut Digital, nets: *const u32, levels: *const u8, count: usize, budget: usize,
 ) -> bool {
     let nets = unsafe { slice::from_raw_parts(nets, count) };
@@ -390,17 +390,17 @@ pub unsafe extern "C" fn zeus_digital_settle_v1(
 // Handles and borrowed pointers are private to the Python adapter. Only the
 // owning adapter may mutate the simulator, and it serializes all accesses.
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_new_v1() -> *mut Digital {
+pub extern "C" fn nodalab_digital_new_v1() -> *mut Digital {
     Box::into_raw(Box::default())
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_digital_free_v1(sim: *mut Digital) {
+pub unsafe extern "C" fn nodalab_digital_free_v1(sim: *mut Digital) {
     drop(unsafe { Box::from_raw(sim) });
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_digital_add_v1(
+pub unsafe extern "C" fn nodalab_digital_add_v1(
     sim: &mut Digital, kind: u32, config: u32, delay: f64,
     pins: *const u32, pin_count: usize, outputs: *const u32, output_count: usize,
     listeners: *const u32, listener_count: usize, data: *const u8, data_count: usize,
@@ -464,52 +464,52 @@ pub unsafe extern "C" fn zeus_digital_add_v1(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_schedule_v1(sim: &mut Digital, net: u32, time: f64, value: u8) {
+pub extern "C" fn nodalab_digital_schedule_v1(sim: &mut Digital, net: u32, time: f64, value: u8) {
     sim.ensure_net(net);
     sim.queue.push(Event { net, time, value, source: STIMULUS });
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_clock_v1(sim: &mut Digital, net: u32, period: f64, duty: f64, stop: f64) {
+pub extern "C" fn nodalab_digital_clock_v1(sim: &mut Digital, net: u32, period: f64, duty: f64, stop: f64) {
     sim.ensure_net(net);
     sim.clocks.push(Clock { net, period, duty, stop });
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_run_v1(sim: &mut Digital, until: f64, capture: bool) -> usize {
+pub extern "C" fn nodalab_digital_run_v1(sim: &mut Digital, until: f64, capture: bool) -> usize {
     sim.run(until, capture)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_events_v1(sim: &Digital) -> *const Event {
+pub extern "C" fn nodalab_digital_events_v1(sim: &Digital) -> *const Event {
     sim.events.as_ptr()
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_release_events_v1(sim: &mut Digital) {
+pub extern "C" fn nodalab_digital_release_events_v1(sim: &mut Digital) {
     sim.events = Vec::new();
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_trace_v1(sim: &Digital, net: u32, length: &mut usize) -> *const Sample {
+pub extern "C" fn nodalab_digital_trace_v1(sim: &Digital, net: u32, length: &mut usize) -> *const Sample {
     let trace = sim.history.get(net as usize);
     *length = trace.map_or(0, |trace| trace.samples.len());
     trace.map_or(std::ptr::null(), |trace| trace.samples.as_ptr())
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_seen_v1(sim: &Digital, length: &mut usize) -> *const u32 {
+pub extern "C" fn nodalab_digital_seen_v1(sim: &Digital, length: &mut usize) -> *const u32 {
     *length = sim.seen.len();
     sim.seen.as_ptr()
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_level_v1(sim: &Digital, net: u32) -> u8 {
+pub extern "C" fn nodalab_digital_level_v1(sim: &Digital, net: u32) -> u8 {
     sim.levels.get(net as usize).copied().unwrap_or(UNSET)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_at_v1(sim: &Digital, net: u32, time: f64) -> u8 {
+pub extern "C" fn nodalab_digital_at_v1(sim: &Digital, net: u32, time: f64) -> u8 {
     let Some(trace) = sim.history.get(net as usize) else { return 0; };
     if trace.unsorted {
         return trace.samples.iter().take_while(|sample| sample.time <= time).last()
@@ -520,17 +520,17 @@ pub extern "C" fn zeus_digital_at_v1(sim: &Digital, net: u32, time: f64) -> u8 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_count_v1(sim: &Digital) -> usize {
+pub extern "C" fn nodalab_digital_count_v1(sim: &Digital) -> usize {
     sim.transition_count
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_latch_v1(sim: &Digital, component: u32) -> u8 {
+pub extern "C" fn nodalab_digital_latch_v1(sim: &Digital, component: u32) -> u8 {
     sim.devices.get(component as usize).map_or(0, |device| device.q)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_counter_v1(sim: &Digital, component: u32, length: &mut usize) -> *const u8 {
+pub extern "C" fn nodalab_digital_counter_v1(sim: &Digital, component: u32, length: &mut usize) -> *const u8 {
     if let Some(Device { model: Model::Counter { bits }, .. }) = sim.devices.get(component as usize) {
         *length = bits.len();
         bits.as_ptr()
@@ -541,7 +541,7 @@ pub extern "C" fn zeus_digital_counter_v1(sim: &Digital, component: u32, length:
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_digital_reset_v1(sim: &mut Digital, preserve: bool) {
+pub extern "C" fn nodalab_digital_reset_v1(sim: &mut Digital, preserve: bool) {
     if !preserve { sim.queue.0.clear(); }
     sim.levels.fill(UNSET);
     sim.history.iter_mut().for_each(|trace| *trace = Trace::default());

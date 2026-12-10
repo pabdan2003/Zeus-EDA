@@ -10,7 +10,7 @@ fn norm(values: impl Iterator<Item = f64>) -> f64 {
 /// The host owns `size` writable entries at `solution`, with `nodes <= size`.
 /// Callback pointers may be used for the duration of the call only.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_run_dc_v1(
+pub unsafe extern "C" fn nodalab_run_dc_v1(
     size: usize, nodes: usize, limit: usize, tol: f64,
     solution: *mut f64, iterations: *mut usize, host: Host,
 ) -> u8 {
@@ -52,7 +52,7 @@ type RampHost = extern "C" fn(f64, *const f64, *mut f64) -> u8;
 /// The host owns n writable entries in solution and uses callback buffers
 /// within the callback only.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_run_ramp_v1(
+pub unsafe extern "C" fn nodalab_run_ramp_v1(
     n: usize, steps: usize, solution: *mut f64, host: RampHost,
 ) -> u8 {
     let x = unsafe { slice::from_raw_parts_mut(solution, n) };

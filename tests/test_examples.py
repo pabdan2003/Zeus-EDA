@@ -1,4 +1,4 @@
-"""Every bundled example must remain a loadable Zeus project."""
+"""Every bundled example must remain a loadable NODALAB project."""
 import json
 import os
 from pathlib import Path
@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtWidgets import QApplication
 
 from main import MainWindow
-from zeus.ui.scene import CircuitScene
+from nodalab.ui.scene import CircuitScene
 
 _APP = QApplication.instance() or QApplication([])
 _EXAMPLES = Path(__file__).resolve().parents[1] / "examples"

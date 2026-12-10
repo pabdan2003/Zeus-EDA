@@ -3,7 +3,7 @@ import json
 import pytest
 from pathlib import Path
 
-from zeus.engine.digital_engine import (
+from nodalab.engine.digital_engine import (
     BUF, BinaryCounter, DEMUX, DFF, DigitalSimulator, Gate, JKFF, LogicLevel,
     MUX, RAM, ROM, SRFF, ShiftRegister, TFF, Timer555, TristateBuffer,
 )

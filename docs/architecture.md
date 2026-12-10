@@ -1,4 +1,4 @@
-# Zeus architecture
+# NODALAB architecture
 
 This document explains how the project pieces fit together. It is intended for
 someone cloning the repository for the first time who wants to know which
@@ -10,14 +10,14 @@ For details about each class or method, go straight to the code docstrings.
 
 ## 1. Analog, digital and mixed-signal simulation
 
-Zeus tiene tres subsistemas de simulación separados: MNA analógico,
+NODALAB tiene tres subsistemas de simulación separados: MNA analógico,
 eventos digitales y coordinación mixta. No comparten matrices; el
 coordinador intercambia voltajes y niveles lógicos entre ambos dominios.
 
 ```
        ┌────────────────────────────────────────────────────────────┐
        │                        UI (PyQt6)                          │
-       │   main.py + zeus/ui/                                     │
+       │   main.py + nodalab/ui/                                     │
        │   - Canvas, paleta, instrumentos, diálogos                 │
        └─────────┬─────────────────────────┬────────────────────────┘
                  │ build_engine_components │
@@ -25,7 +25,7 @@ coordinador intercambia voltajes y niveles lógicos entre ambos dominios.
        ┌──────────────────┐      ┌──────────────────┐
        │  MNA Solver      │      │ DigitalSimulator │
        │  (analógico)     │      │  (digital)       │
-       │  zeus/engine/  │      │  zeus/engine/  │
+       │  nodalab/engine/  │      │  nodalab/engine/  │
        │    mna.py        │      │  digital_engine  │
        │    components.py │      │      .py         │
        └────────┬─────────┘      └──────────┬───────┘
@@ -35,7 +35,7 @@ coordinador intercambia voltajes y niveles lógicos entre ambos dominios.
                 ┌────────────────────────┐
                 │ MixedSignalInterface   │
                 │ + bridges (ADC/DAC/…)  │
-                │ zeus/engine/         │
+                │ nodalab/engine/         │
                 │   mixed_signal.py      │
                 │   bridges.py           │
                 └────────────────────────┘
@@ -43,7 +43,7 @@ coordinador intercambia voltajes y niveles lógicos entre ambos dominios.
 
 - **El motor analógico (MNA)** resuelve ecuaciones algebraicas en
   variables continuas (voltajes nodales y corrientes de rama).
-- **El motor digital** procesa eventos discretos en Rust con la semántica binaria de Zeus.
+- **El motor digital** procesa eventos discretos en Rust con la semántica binaria de NODALAB.
 - **El coordinador mixto** avanza ambos dominios por ventanas de tiempo y
   traduce voltajes ↔ niveles lógicos en los puntos de cruce.
 
@@ -65,9 +65,9 @@ que requiere variable de rama (fuentes de voltaje, inductores en DC,
 op-amps, transformadores).
 
 La clase de cada componente describe sus terminales y parámetros.
-`zeus/engine/native_netlist.py` los convierte a índices del circuito.
+`nodalab/engine/native_netlist.py` los convierte a índices del circuito.
 Rust ensambla las contribuciones a `G` e `I` y resuelve los sistemas.
-`zeus/engine/mna.py` presenta los resultados a la interfaz y al simulador mixto.
+`nodalab/engine/mna.py` presenta los resultados a la interfaz y al simulador mixto.
 
 ### Modos de análisis
 
@@ -94,7 +94,7 @@ Rust ensambla las contribuciones a `G` e `I` y resuelve los sistemas.
 
 ### Convenciones
 
-Documentadas en el docstring de [zeus/engine/components.py](../zeus/engine/components.py).
+Documentadas en el docstring de [nodalab/engine/components.py](../nodalab/engine/components.py).
 Lo más importante:
 
 - Nodo "0" es siempre GND.
@@ -111,7 +111,7 @@ Lo más importante:
 
 Rust conserva la cola de eventos, los estados de los componentes y las trazas.
 Cada compuerta o flip-flop tiene un retardo de propagación `t_pd`.
-`zeus/engine/digital_engine.py` enlaza el motor con la interfaz y el
+`nodalab/engine/digital_engine.py` enlaza el motor con la interfaz y el
 simulador mixto. En el editor, ese mismo motor propaga los cambios de
 entrada y conserva el estado de los dispositivos entre pasos.
 
@@ -122,7 +122,7 @@ LogicLevel = { Z=-2, X=0, L=0, H=1 }
 ```
 
 `X` y `L` comparten el valor 0. El buffer de tres estados deshabilitado
-emite 0, según la semántica binaria de Zeus.
+emite 0, según la semántica binaria de NODALAB.
 
 ### Componentes
 
@@ -144,7 +144,7 @@ sim.waveform("Y")        # [(t, valor), ...]
 
 ---
 
-## 4. Coordinación mixta (`zeus/engine/mixed_signal.py` + `bridges.py`)
+## 4. Coordinación mixta (`nodalab/engine/mixed_signal.py` + `bridges.py`)
 
 ### Algoritmo
 
@@ -177,22 +177,22 @@ por lotes y cada puente consulta solo sus pines en las trazas digitales.
 
 ---
 
-## 5. UI (`main.py` + `zeus/ui/`)
+## 5. UI (`main.py` + `nodalab/ui/`)
 
 ### Capas
 
 | Capa | Archivo(s) | Responsabilidad |
 |---|---|---|
-| Ítems gráficos | `zeus/ui/items/` | `ComponentItem`, `WireItem` — dibujo y picking |
-| Escena | `zeus/ui/scene.py` | `CircuitScene` — grid, snap opcional, conexión de pines, cables manuales y construcción del netlist (`build_engine_components_for_item`) |
-| Diálogos | `zeus/ui/dialogs/` | Editor de valores, instrumentos (multímetro, osciloscopio, generador), análisis digital, calculadoras y ajustes |
-| Estilo | `zeus/ui/style.py` | Colores del tema activo, fuentes, constantes geométricas, parseo SI |
-| Metadata | `zeus/ui/component_metadata.py` | Etiquetas de pines, prefijos, listas de tipos digitales |
+| Ítems gráficos | `nodalab/ui/items/` | `ComponentItem`, `WireItem` — dibujo y picking |
+| Escena | `nodalab/ui/scene.py` | `CircuitScene` — grid, snap opcional, conexión de pines, cables manuales y construcción del netlist (`build_engine_components_for_item`) |
+| Diálogos | `nodalab/ui/dialogs/` | Editor de valores, instrumentos (multímetro, osciloscopio, generador), análisis digital, calculadoras y ajustes |
+| Estilo | `nodalab/ui/style.py` | Colores del tema activo, fuentes, constantes geométricas, parseo SI |
+| Metadata | `nodalab/ui/component_metadata.py` | Etiquetas de pines, prefijos, listas de tipos digitales |
 | Ventana | `main.py` | `MainWindow`, toolbar, loop de simulación live, persistencia de circuitos |
 
 ### El puente UI → motor
 
-`build_engine_components_for_item` en `zeus/ui/scene.py` traduce un
+`build_engine_components_for_item` en `nodalab/ui/scene.py` traduce un
 `ComponentItem` de la escena al objeto correspondiente del motor
 (`Resistor`, `VoltageSource`, etc.) usando los pines conectados como
 nombres de nodo.
@@ -206,15 +206,15 @@ por período, cota de pasos por tick).
 
 ---
 
-## 6. Temas (`zeus/theme_manager.py` + `themes/`)
+## 6. Temas (`nodalab/theme_manager.py` + `themes/`)
 
 `ThemeManager` carga colores desde JSON. Hay dos fuentes:
 
 - Built-ins definidos en el propio módulo.
-- Archivos `*.json` en `themes/` o `~/.zeus/themes/`.
+- Archivos `*.json` en `themes/` o `~/.nodalab/themes/`.
 
 Cualquier módulo de UI accede a la paleta vía
-`from zeus.ui.style import COLORS`. Los colores son **propiedades**
+`from nodalab.ui.style import COLORS`. Los colores son **propiedades**
 del módulo de estilo, no constantes capturadas — al cambiar de tema
 se actualizan transparentemente.
 
@@ -227,9 +227,9 @@ el osciloscopio con muestras reales desde un microcontrolador por USB-CDC.
 El directorio contiene la especificación y ejemplos de referencia;
 `firmware/README.md` explica cómo adaptarlos.
 
-El receptor vive en `zeus/engine/hw_stream.py` (decoder del frame
+El receptor vive en `nodalab/engine/hw_stream.py` (decoder del frame
 `0xAA 0x55 …`) y la integración con el dialogo del osciloscopio en
-`zeus/ui/dialogs/hardware_source_dialog.py`.
+`nodalab/ui/dialogs/hardware_source_dialog.py`.
 
 ---
 
@@ -259,24 +259,24 @@ esperado tiene el signo que tiene.
 
 ### Añadir un componente analógico
 
-1. Crear clase en `zeus/engine/components.py` heredando de `Component`.
-2. Codificar sus pines y parámetros en `zeus/engine/native_netlist.py`.
+1. Crear clase en `nodalab/engine/components.py` heredando de `Component`.
+2. Codificar sus pines y parámetros en `nodalab/engine/native_netlist.py`.
    Implementar su contribución MNA en `native/netlist.rs` para los modos que correspondan.
-3. Exportar en `zeus/engine/__init__.py`.
+3. Exportar en `nodalab/engine/__init__.py`.
 4. Añadir tests en `tests/test_engine.py` con un caso analítico cerrado.
 5. Para que aparezca en la UI: definir su entrada en
-   `zeus/ui/component_metadata.py` y registrar el dibujo en
+   `nodalab/ui/component_metadata.py` y registrar el dibujo en
    `ComponentItem`.
 
 ### Añadir una compuerta digital
 
-1. Describir sus terminales en `zeus/engine/digital_engine.py`.
+1. Describir sus terminales en `nodalab/engine/digital_engine.py`.
 2. Implementar el modelo y su propagación en `native/digital.rs`.
-3. Exportar el descriptor en `zeus/engine/__init__.py`.
+3. Exportar el descriptor en `nodalab/engine/__init__.py`.
 4. Añadir una prueba de transiciones y retardos.
 
 ### Añadir un instrumento
 
-Diálogo nuevo en `zeus/ui/dialogs/`. Si lee del circuito (multímetro,
+Diálogo nuevo en `nodalab/ui/dialogs/`. Si lee del circuito (multímetro,
 scope) consume el resultado del último `solve_*`. Si inyecta señal
 (función generator), registra una `VoltageSourceAC` en la lista activa.

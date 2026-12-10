@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from zeus.engine import Capacitor, MNASolver, Resistor, VoltageSourceAC, mna
-from zeus.engine.native_sparse import NativeComplexFactor, factor_complex_sparse, solve_real_sparse
+from nodalab.engine import Capacitor, MNASolver, Resistor, VoltageSourceAC, mna
+from nodalab.engine.native_sparse import NativeComplexFactor, factor_complex_sparse, solve_real_sparse
 
 
 def test_sparse_lu_updates_numeric_values_and_structure(monkeypatch):

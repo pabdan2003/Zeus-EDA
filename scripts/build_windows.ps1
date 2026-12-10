@@ -22,11 +22,11 @@ if ($LASTEXITCODE -ne 0) {
     --clean `
     --windowed `
     --onedir `
-    --name Zeus `
-    --icon assets\zeus.ico `
-    --add-binary "$NativeLibrary;zeus/engine" `
-    --add-data "zeus/assets/zeus.png;zeus/assets" `
-    --add-data "zeus/translations;zeus/translations" `
+    --name NODALAB `
+    --icon assets\nodalab.ico `
+    --add-binary "$NativeLibrary;nodalab/engine" `
+    --add-data "nodalab/assets/nodalab.png;nodalab/assets" `
+    --add-data "nodalab/translations;nodalab/translations" `
     --add-data "themes;themes" `
     main.py
 if ($LASTEXITCODE -ne 0) {
@@ -40,7 +40,7 @@ if (-not $ISCC -or -not (Test-Path $ISCC)) {
     throw "Inno Setup 6+ is required. Install it, then ensure ISCC.exe is on PATH or pass -ISCC <path>."
 }
 
-& $ISCC "/DAppVersion=$Version" "packaging\windows\Zeus.iss"
+& $ISCC "/DAppVersion=$Version" "packaging\windows\NODALAB.iss"
 if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup failed."
 }

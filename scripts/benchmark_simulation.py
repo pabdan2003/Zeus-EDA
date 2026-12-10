@@ -1,4 +1,4 @@
-"""Measure Zeus's batch simulation and live solver on repeatable workloads.
+"""Measure NODALAB's batch simulation and live solver on repeatable workloads.
 
 Run from the checkout with: python scripts/benchmark_simulation.py
 The live measurements use the real controller tick without canvas or scope
@@ -24,10 +24,10 @@ from PyQt6.QtWidgets import QApplication
 
 from main import MainWindow
 
-from zeus.engine import ADC, Capacitor, DigitalSimulator, MNASolver
-from zeus.engine import MixedSignalInterface, Resistor, VoltageSource, VoltageSourceAC
-from zeus.engine.components import Timer555Analog
-from zeus.ui.simulation_controller import SimulationController
+from nodalab.engine import ADC, Capacitor, DigitalSimulator, MNASolver
+from nodalab.engine import MixedSignalInterface, Resistor, VoltageSource, VoltageSourceAC
+from nodalab.engine.components import Timer555Analog
+from nodalab.ui.simulation_controller import SimulationController
 
 
 def rc_ladder(stages):

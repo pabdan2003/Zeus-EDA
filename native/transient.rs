@@ -62,7 +62,7 @@ fn max_delta(a: &[f64], b: &[f64]) -> f64 {
 /// mutable buffers of config.size entries. The callback may access the
 /// supplied array pointers only during its call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_run_transient_v1(
+pub unsafe extern "C" fn nodalab_run_transient_v1(
     config: *const Config,
     cursor: *mut Cursor,
     solution: *mut f64,

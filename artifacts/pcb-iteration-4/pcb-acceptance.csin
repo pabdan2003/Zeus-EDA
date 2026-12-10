@@ -1,6 +1,6 @@
 {
   "version": "2.1",
-  "format": "zeus-schematic",
+  "format": "nodalab-schematic",
   "sheets": [
     {
       "components": [

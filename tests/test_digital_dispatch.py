@@ -4,9 +4,9 @@ from types import SimpleNamespace
 from PyQt6.QtWidgets import QApplication
 
 from main import MainWindow
-from zeus.ui.digital_circuit import DigitalTick
-from zeus.ui.simulation_controller import SimulationController
-from zeus.circuit_analyzer import DEFAULT_STANDARD
+from nodalab.ui.digital_circuit import DigitalTick
+from nodalab.ui.simulation_controller import SimulationController
+from nodalab.circuit_analyzer import DEFAULT_STANDARD
 
 
 def test_digital_gates_with_led_indicators_use_digital_tick():

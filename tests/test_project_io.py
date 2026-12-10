@@ -8,8 +8,8 @@ import pytest
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from main import MainWindow
-from zeus.ui.scene import CircuitScene
-from zeus.pcb import PcbBoard, PcbSilk, PcbText, PcbTrack, PcbVia
+from nodalab.ui.scene import CircuitScene
+from nodalab.pcb import PcbBoard, PcbSilk, PcbText, PcbTrack, PcbVia
 
 _APP = QApplication.instance() or QApplication([])
 
@@ -164,13 +164,13 @@ def test_open_invalid_project_keeps_all_current_tabs(tmp_path, monkeypatch):
         window.close()
 
 
-def test_legacy_footprint_name_round_trips_to_zeus_without_moving_pads():
+def test_legacy_footprint_name_round_trips_to_nodalab_without_moving_pads():
     from PyQt6.QtCore import QPointF
-    from zeus.pcb import build_pcb_board
-    from zeus.ui.document_controller import DocumentController
+    from nodalab.pcb import build_pcb_board
+    from nodalab.ui.document_controller import DocumentController
 
     previous = 'Previous_3pin_Dbody_P2.54'
-    current = 'Zeus_3pin_Dbody_P2.54'
+    current = 'NODALAB_3pin_Dbody_P2.54'
     scene = CircuitScene()
     transistor = scene.place_component('BJT_NPN', QPointF(), node1='collector')
     transistor.footprint_name = previous

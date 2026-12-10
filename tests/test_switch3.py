@@ -7,11 +7,11 @@ from PyQt6.QtCore import QEvent, QPointF, Qt
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
 
-from zeus.engine.components import SPDT3
-from zeus.engine.native_netlist import DC, prepare_netlist
-from zeus.ui.dialogs.component_dialog import ComponentDialog
-from zeus.ui.scene import CircuitScene, build_engine_components_for_item
-from zeus.ui.style import COLORS
+from nodalab.engine.components import SPDT3
+from nodalab.engine.native_netlist import DC, prepare_netlist
+from nodalab.ui.dialogs.component_dialog import ComponentDialog
+from nodalab.ui.scene import CircuitScene, build_engine_components_for_item
+from nodalab.ui.style import COLORS
 
 
 _APP = QApplication.instance() or QApplication([])

@@ -1,10 +1,10 @@
 # Librerías externas
 
-Zeus mantiene los simuladores opcionales fuera de sus dependencias base.
+NODALAB mantiene los simuladores opcionales fuera de sus dependencias base.
 Se instalan en:
 
 ```text
-~/.zeus/libraries/
+~/.nodalab/libraries/
 ```
 
 Desde **Settings → External libraries** se puede abrir la carpeta, instalar
@@ -13,29 +13,29 @@ modificar el entorno global de Python.
 
 ## Backends de simulación
 
-Una librería que quiera exponer un simulador a Zeus debe publicar un entry
-point en el grupo `zeus.backends`:
+Una librería que quiera exponer un simulador a NODALAB debe publicar un entry
+point en el grupo `nodalab.backends`:
 
 ```toml
-[project.entry-points."zeus.backends"]
+[project.entry-points."nodalab.backends"]
 pic16f887 = "mi_backend.pic16f887:create_backend"
 ```
 
-Zeus descubre ese backend y lo carga bajo demanda. El núcleo solo conoce
+NODALAB descubre ese backend y lo carga bajo demanda. El núcleo solo conoce
 contratos genéricos: `schematic_components()`, `create_runtime()` y, de forma
 opcional, `create_component_controller(component, context)`. El backend puede
 publicar la definición visual, propiedades, controles y simulación sin añadir
 ramas específicas al programa principal.
 
-El primer backend de desarrollo de Zeus se encuentra en
-`backends/zeus-rp2040-backend`. Se puede instalar localmente con:
+El primer backend de desarrollo de NODALAB se encuentra en
+`backends/nodalab-rp2040-backend`. Se puede instalar localmente con:
 
 ```bash
-./.venv/bin/python -m pip install --target ~/.zeus/libraries \
-  ./backends/zeus-rp2040-backend
+./.venv/bin/python -m pip install --target ~/.nodalab/libraries \
+  ./backends/nodalab-rp2040-backend
 ```
 
-Al recargar Settings debe aparecer como `rp2040`. Al reiniciar Zeus, el
+Al recargar Settings debe aparecer como `rp2040`. Al reiniciar NODALAB, el
 backend publica el símbolo de la placa en una categoría separada del catálogo;
 solo entonces se puede colocar en el esquemático. Incluye una definición de 40
 pines, su runtime, el controlador de interfaz y la carga de firmware. El núcleo
@@ -45,7 +45,7 @@ reglas específicas de esta placa.
 Para una instalación reproducible también se puede usar la terminal:
 
 ```bash
-./.venv/bin/python -m pip install --target ~/.zeus/libraries nombre-del-backend
+./.venv/bin/python -m pip install --target ~/.nodalab/libraries nombre-del-backend
 ```
 
 Las librerías externas ejecutan código con los permisos del usuario. Instala

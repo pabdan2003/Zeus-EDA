@@ -1,4 +1,4 @@
-from zeus.theme_manager import BUILTIN_THEMES, ThemeManager
+from nodalab.theme_manager import BUILTIN_THEMES, ThemeManager
 
 
 def test_language_preference_is_saved_and_loaded(tmp_path):
@@ -27,9 +27,9 @@ def test_builtin_theme_names_and_dark_selection_color_are_english_and_readable()
     assert BUILTIN_THEMES['dark']['colors']['comp_sel'] == '#1976D2'
 
 
-def test_zeus_theme_is_complete_and_available():
-    theme = BUILTIN_THEMES['zeus']
-    assert theme['name'] == 'Zeus'
+def test_nodalab_theme_is_complete_and_available():
+    theme = BUILTIN_THEMES['nodalab']
+    assert theme['name'] == 'NODALAB'
     assert not set(BUILTIN_THEMES['dark']['colors']) - set(theme['colors'])
     assert theme['colors']['component'] == '#d9cbff'
 

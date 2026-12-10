@@ -1,12 +1,12 @@
-# External Zeus themes
+# External NODALAB themes
 
-This directory contains themes that can be distributed separately from Zeus.
+This directory contains themes that can be distributed separately from NODALAB.
 They are not included in the macOS DMG. To install one, copy its `*.json` file
-to `~/.zeus/themes/`, then choose **Reload themes** in the app settings.
+to `~/.nodalab/themes/`, then choose **Reload themes** in the app settings.
 
 ## Create your own theme
 
-1. Open the themes folder from Zeus Settings; it includes a README and
+1. Open the themes folder from NODALAB Settings; it includes a README and
    `theme-template.json.example`.
 2. Copy the template to, for example, `my_theme.json` and edit the colors
    (hex format: `#rrggbb`).
@@ -46,5 +46,5 @@ ignored.
 
 ## Development directory
 
-When running Zeus from its source repository, it also reads this directory,
+When running NODALAB from its source repository, it also reads this directory,
 which makes it convenient to develop and share downloadable themes.

@@ -56,7 +56,7 @@ fn diode_response(p: &[f64], v: f64) -> (f64, f64) {
 /// The bridge supplies nonoverlapping contiguous buffers. Each command has
 /// ten integer fields, eight parameters and two mutable state values.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_assemble_netlist_v1(
+pub unsafe extern "C" fn nodalab_assemble_netlist_v1(
     count: usize, size: usize, mode: u8, value: f64, dt: f64,
     commands: *const isize, params: *const f64, states: *mut f64,
     solution: *const f64, matrix: *mut f64, rhs: *mut f64,

@@ -39,15 +39,15 @@ jobs:
         shell: pwsh
         run: |
           $version = ([regex]::Match((Get-Content "pyproject.toml" -Raw), '(?m)^\s*version\s*=\s*"([^"]+)"\s*$')).Groups[1].Value
-          if (-not $version -or -not (Test-Path "dist\Zeus\Zeus.exe")) { throw "Windows build output is incomplete." }
-          Compress-Archive -Path "dist\Zeus" -DestinationPath "dist\Zeus-$version-Windows-x64-portable.zip" -Force
+          if (-not $version -or -not (Test-Path "dist\NODALAB\NODALAB.exe")) { throw "Windows build output is incomplete." }
+          Compress-Archive -Path "dist\NODALAB" -DestinationPath "dist\NODALAB-$version-Windows-x64-portable.zip" -Force
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Zeus-Windows-x64
+          name: NODALAB-Windows-x64
           path: |
-            dist/Zeus-*-Windows-x64-Setup.exe
-            dist/Zeus-*-Windows-x64-portable.zip
+            dist/NODALAB-*-Windows-x64-Setup.exe
+            dist/NODALAB-*-Windows-x64-portable.zip
           if-no-files-found: error
           retention-days: 14

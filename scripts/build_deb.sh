@@ -31,70 +31,68 @@ fi
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
-PACKAGE_ROOT="$WORK_DIR/zeus_${VERSION}_${ARCH}"
+PACKAGE_ROOT="$WORK_DIR/nodalab_${VERSION}_${ARCH}"
 
 install -d \
     "$PACKAGE_ROOT/DEBIAN" \
-    "$PACKAGE_ROOT/opt/zeus" \
+    "$PACKAGE_ROOT/opt/nodalab" \
     "$PACKAGE_ROOT/usr/bin" \
     "$PACKAGE_ROOT/usr/share/applications" \
     "$PACKAGE_ROOT/usr/share/mime/packages" \
     "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/mimetypes" \
-    "$PACKAGE_ROOT/usr/share/doc/zeus"
+    "$PACKAGE_ROOT/usr/share/doc/nodalab"
 
-cp "$ROOT/main.py" "$PACKAGE_ROOT/opt/zeus/"
-cp -R "$ROOT/zeus" "$PACKAGE_ROOT/opt/zeus/"
+cp "$ROOT/main.py" "$PACKAGE_ROOT/opt/nodalab/"
+cp -R "$ROOT/nodalab" "$PACKAGE_ROOT/opt/nodalab/"
 python3 "$ROOT/scripts/build_native.py" \
-    --output-dir "$PACKAGE_ROOT/opt/zeus/zeus/engine" >/dev/null
-cp -R "$ROOT/themes" "$PACKAGE_ROOT/opt/zeus/"
-install -m 0644 "$ROOT/LICENSE" "$PACKAGE_ROOT/usr/share/doc/zeus/copyright"
+    --output-dir "$PACKAGE_ROOT/opt/nodalab/nodalab/engine" >/dev/null
+cp -R "$ROOT/themes" "$PACKAGE_ROOT/opt/nodalab/"
+install -m 0644 "$ROOT/LICENSE" "$PACKAGE_ROOT/usr/share/doc/nodalab/copyright"
 
 cat > "$PACKAGE_ROOT/DEBIAN/control" <<EOF
-Package: zeus-eda
-Conflicts: moon
-Replaces: moon
+Package: nodalab
 Version: $VERSION
 Section: science
 Priority: optional
 Architecture: $ARCH
 Maintainer: Pablo Alfaro <pabdan2003@users.noreply.github.com>
 Depends: python3 (>= 3.10), python3-pyqt6, python3-numpy, python3-scipy, python3-matplotlib, python3-serial, shared-mime-info
-Description: Zeus electronic circuit simulator
+Description: NODALAB electronic circuit simulator
  Analog, digital, and mixed-signal circuit simulation.
 EOF
 
-cat > "$PACKAGE_ROOT/usr/bin/zeus" <<'EOF'
+cat > "$PACKAGE_ROOT/usr/bin/nodalab" <<'EOF'
 #!/bin/sh
-exec /usr/bin/python3 /opt/zeus/main.py "$@"
+exec /usr/bin/python3 /opt/nodalab/main.py "$@"
 EOF
-chmod 0755 "$PACKAGE_ROOT/usr/bin/zeus"
+chmod 0755 "$PACKAGE_ROOT/usr/bin/nodalab"
 
-cat > "$PACKAGE_ROOT/usr/share/applications/zeus.desktop" <<'EOF'
+cat > "$PACKAGE_ROOT/usr/share/applications/nodalab.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=Zeus
-Icon=/opt/zeus/zeus/assets/zeus.png
+Name=NODALAB
+Icon=/opt/nodalab/nodalab/assets/nodalab.png
 Comment=Electronic circuit simulator
-Exec=zeus %f
-MimeType=application/x-zeus-circuit;
+Exec=nodalab %f
+MimeType=application/x-nodalab-circuit;
 Terminal=false
 Categories=Education;Science;Engineering;
 EOF
 
-install -m 0644 "$ROOT/assets/zeus-circuit.png" \
-    "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/mimetypes/application-x-zeus-circuit.png"
+install -m 0644 "$ROOT/assets/nodalab-circuit.png" \
+    "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/mimetypes/application-x-nodalab-circuit.png"
 
-cat > "$PACKAGE_ROOT/usr/share/mime/packages/zeus-circuit.xml" <<'EOF'
+cat > "$PACKAGE_ROOT/usr/share/mime/packages/nodalab-circuit.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-    <mime-type type="application/x-zeus-circuit">
-        <comment>Zeus circuit project</comment>
+    <mime-type type="application/x-nodalab-circuit">
+        <comment>NODALAB circuit project</comment>
         <glob pattern="*.csin"/>
     </mime-type>
 </mime-info>
 EOF
 
 mkdir -p "$ROOT/dist"
-OUTPUT="$ROOT/dist/Zeus-${VERSION}-Linux-${ARCH}.deb"
+OUTPUT="$ROOT/dist/NODALAB-${VERSION}-Linux-${ARCH}.deb"
 dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$OUTPUT" >/dev/null
 echo "Built $OUTPUT"

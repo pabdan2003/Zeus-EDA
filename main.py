@@ -1,5 +1,5 @@
 """
-Zeus — Simulador de circuitos open source
+NODALAB — Simulador de circuitos open source
 GUI principal con canvas drag-and-drop, PyQt6
 """
 
@@ -23,12 +23,12 @@ from PyQt6.QtPrintSupport import (
     QPrinter,
 )
 
-from zeus.ui.canvas_view import CanvasView
-from zeus.analog_parts import TEMPERATURE_RANGES
-from zeus.circuit_analyzer import (
+from nodalab.ui.canvas_view import CanvasView
+from nodalab.analog_parts import TEMPERATURE_RANGES
+from nodalab.circuit_analyzer import (
     DEFAULT_STANDARD,
 )
-from zeus.ui.component_metadata import (
+from nodalab.ui.component_metadata import (
     COMPONENT_NODE_LABELS,
     DEFAULT_NODE_LABELS,
     DIGITAL_BRIDGE_TYPES,
@@ -39,14 +39,14 @@ from zeus.ui.component_metadata import (
     SIX_PIN_NODE_LABELS,
     KEYPAD_BUTTON_LABELS,
 )
-from zeus.ui.dialogs.component_dialog import ComponentDialog
-from zeus.ui.dialogs.component_picker_dialog import ComponentPickerDialog
-from zeus.ui.dialogs.power_triangle_dialog import PowerTriangleDialog
-from zeus.ui.dialogs.resistor_calc_dialog import ResistorCalcDialog
-from zeus.ui.dialogs.settings_dialog import SettingsDialog
-from zeus.ui.dialogs.title_block_dialog import TitleBlockDialog
-from zeus.i18n import load_translator
-from zeus.paths import ASSETS
+from nodalab.ui.dialogs.component_dialog import ComponentDialog
+from nodalab.ui.dialogs.component_picker_dialog import ComponentPickerDialog
+from nodalab.ui.dialogs.power_triangle_dialog import PowerTriangleDialog
+from nodalab.ui.dialogs.resistor_calc_dialog import ResistorCalcDialog
+from nodalab.ui.dialogs.settings_dialog import SettingsDialog
+from nodalab.ui.dialogs.title_block_dialog import TitleBlockDialog
+from nodalab.i18n import load_translator
+from nodalab.paths import ASSETS
 
 
 # ══════════════════════════════════════════════════════════════
@@ -55,8 +55,8 @@ from zeus.paths import ASSETS
 # Reexportados desde ui.style para mantener compatibilidad con el resto
 # del código de main.py (y para que el import de este módulo dispare la
 # carga del tema inicial).
-from zeus.ui import style as _style
-from zeus.ui.style import (
+from nodalab.ui import style as _style
+from nodalab.ui.style import (
     GRID_SIZE, COMP_W, COMP_H, PIN_RADIUS,
     COLORS, THEME_MANAGER, apply_theme_to_colors,
     _qfont, theme_revision,
@@ -67,26 +67,26 @@ from zeus.ui.style import (
 # ══════════════════════════════════════════════════════════════
 # ÍTEMS GRÁFICOS DEL CANVAS (extraídos)
 # ══════════════════════════════════════════════════════════════
-from zeus.ui.items.component_item import ComponentItem
-from zeus.ui.items.wire_item import WireItem
+from nodalab.ui.items.component_item import ComponentItem
+from nodalab.ui.items.wire_item import WireItem
 
         
 # ══════════════════════════════════════════════════════════════
 # ESCENA DEL CIRCUITO (extraída)
 # ══════════════════════════════════════════════════════════════
-from zeus.ui.scene import (
+from nodalab.ui.scene import (
     CircuitScene, PAPER_FORMATS,
     build_engine_components_for_item,
 )
-from zeus.ui.simulation_controller import SimulationController
-from zeus.ui.document_controller import DocumentController, ResponsivePrintPreview
-from zeus.ui.main_window_ui import MainWindowUI
-from zeus.pcb import (
+from nodalab.ui.simulation_controller import SimulationController
+from nodalab.ui.document_controller import DocumentController, ResponsivePrintPreview
+from nodalab.ui.main_window_ui import MainWindowUI
+from nodalab.pcb import (
     PcbBoard, PcbFootprint, PcbPad, PcbText, PcbTrack, PcbVia,
     footprint_names_for_type,
 )
-from zeus.ui.pcb_editor import PcbEditorWidget
-from zeus.external_libraries import ExternalLibraryManager
+from nodalab.ui.pcb_editor import PcbEditorWidget
+from nodalab.external_libraries import ExternalLibraryManager
 
 
 class CircuitView(CanvasView):
@@ -121,7 +121,7 @@ class CircuitView(CanvasView):
 class MainWindow(MainWindowUI, QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(self.tr("Zeus — Circuit Simulator"))
+        self.setWindowTitle(self.tr("NODALAB — Circuit Simulator"))
         self.resize(1280, 800)
         self._active_theme_id = _INITIAL_THEME_ID
 
@@ -405,7 +405,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         # Import perezoso: el diálogo importa símbolos de main.py (ComponentItem,
         # WireItem, COLORS, etc.), por eso se carga en el momento de uso para
         # evitar una importación circular en tiempo de carga del módulo.
-        from zeus.ui.dialogs.circuit_analyzer_dialog import CircuitAnalyzerDialog
+        from nodalab.ui.dialogs.circuit_analyzer_dialog import CircuitAnalyzerDialog
         state = getattr(self, '_analyzer_state', None)
         dlg = CircuitAnalyzerDialog(parent=self, initial_state=state)
         dlg.exec()
@@ -421,7 +421,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         recalcular al gusto."""
         if self.scene is None:
             return
-        from zeus.ui.dialogs.bode_dialog import BodeDialog
+        from nodalab.ui.dialogs.bode_dialog import BodeDialog
         dlg = BodeDialog(self.scene, COLORS, parent=self)
         dlg.show()
 
@@ -741,8 +741,8 @@ class MainWindow(MainWindowUI, QMainWindow):
     def _show_about(self):
         QMessageBox.about(
             self,
-            self.tr("About Zeus"),
-            self.tr("Zeus — Circuit Simulator\nVersion 0.1.3"),
+            self.tr("About NODALAB"),
+            self.tr("NODALAB — Circuit Simulator\nVersion 0.1.3"),
         )
 
     def _undo_active_sheet(self):
@@ -840,7 +840,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         if THEME_MANAGER.save_language(language):
             QMessageBox.information(
                 self, self.tr("Language"),
-                self.tr("Language saved. Restart Zeus to apply it."))
+                self.tr("Language saved. Restart NODALAB to apply it."))
 
     def _refresh_theme_in_ui(self):
         """Re-aplica stylesheet y fuerza redibujo del canvas tras cambiar tema."""
@@ -861,7 +861,7 @@ class MainWindow(MainWindowUI, QMainWindow):
 
     def _show_subcircuit_picker(self):
         """Lista los subcircuitos de la biblioteca y activa colocación."""
-        from zeus.subcircuit_manager import SUBCIRCUIT_MANAGER
+        from nodalab.subcircuit_manager import SUBCIRCUIT_MANAGER
         SUBCIRCUIT_MANAGER.refresh()
         subs = SUBCIRCUIT_MANAGER.list_subcircuits()
         if not subs:
@@ -881,7 +881,7 @@ class MainWindow(MainWindowUI, QMainWindow):
 
     def _create_subcircuit(self):
         """Guarda la selección, o la hoja activa, como un bloque reutilizable."""
-        from zeus.subcircuit_manager import SUBCIRCUIT_MANAGER
+        from nodalab.subcircuit_manager import SUBCIRCUIT_MANAGER
         scene = self.scene
         if scene is None:
             return
@@ -1862,7 +1862,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         if reply == QMessageBox.StandardButton.Yes:
             self._clear_all_sheets()
             self._current_file = None
-            self.setWindowTitle(self.tr("Zeus — Circuit Simulator"))
+            self.setWindowTitle(self.tr("NODALAB — Circuit Simulator"))
             self._load_demo_circuit()
 
     def _clear_circuit(self):
@@ -1893,7 +1893,7 @@ class MainWindow(MainWindowUI, QMainWindow):
             self._add_sheet(name=self.tr("Sheet 1"))
         self.results_text.clear()
         self._current_file = None
-        self.setWindowTitle(self.tr("Zeus — Circuit Simulator"))
+        self.setWindowTitle(self.tr("NODALAB — Circuit Simulator"))
 
     # ── Fachada de documentos e impresión ───────────────────────────────
     def _serialize_sheet(self, scene: CircuitScene) -> dict:
@@ -1951,11 +1951,11 @@ class MainWindow(MainWindowUI, QMainWindow):
 # ══════════════════════════════════════════════════════════════
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("Zeus")
+    app.setApplicationName("NODALAB")
     app.setApplicationVersion("0.1.3")
     # Use the app bundle icon in the macOS Dock.
     if sys.platform != "darwin" or not getattr(sys, "frozen", False):
-        app.setWindowIcon(QIcon(str(ASSETS / "zeus.png")))
+        app.setWindowIcon(QIcon(str(ASSETS / "nodalab.png")))
     app.setStyle("Fusion")
     load_translator(app, THEME_MANAGER.load_language())
     window = MainWindow()

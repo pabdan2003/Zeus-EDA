@@ -2,7 +2,7 @@
 
 ## Sin publicar
 
-- **Zeus.** Nuevo nombre e icono de la aplicación. Se conservan los formatos .csin y .kpcb.
+- **NODALAB.** Nuevo nombre e icono de la aplicación. Se conservan los formatos .csin y .kpcb.
 
 - **Iconos de la interfaz.** Los controles conservan sus símbolos como trazos monocromos, con el mismo aspecto en Kubuntu independientemente de la fuente de emojis instalada.
 

@@ -1,12 +1,12 @@
-<img src="img/zeus-eda-banner-es.png" alt="Zeus EDA · Esquemáticos, simulación de circuitos y diseño PCB" width="100%">
+<img src="img/nodalab-banner-es.png" alt="NODALAB · Esquemáticos, simulación de circuitos y diseño PCB" width="100%">
 
-# Zeus EDA
+# NODALAB
 
-Zeus es una aplicación **EDA (automatización del diseño electrónico)** de código abierto para dibujar esquemáticos, simular circuitos analógicos, digitales y de señal mixta, y diseñar placas PCB.
+NODALAB es una aplicación **EDA (automatización del diseño electrónico)** de código abierto para dibujar esquemáticos, simular circuitos analógicos, digitales y de señal mixta, y diseñar placas PCB.
 
 [Read the English documentation in the project README](../README.md).
 
-El editor integra un multímetro, un osciloscopio de dos canales y un generador de funciones. Zeus usa Python y PyQt6 para la interfaz y Rust para la simulación analógica, digital y mixta.
+El editor integra un multímetro, un osciloscopio de dos canales y un generador de funciones. NODALAB usa Python y PyQt6 para la interfaz y Rust para la simulación analógica, digital y mixta.
 
 ![Captura principal](img/screenshot-main.png)
 
@@ -59,8 +59,8 @@ puentes A/D. No todos están conectados al editor de esquemáticos.
 **Requisitos para ejecutar desde el código fuente.** Python 3.10 o superior y Cargo con Rust 1.85 o superior en Windows, Linux o macOS.
 
 ```bash
-git clone https://github.com/pabdan2003/Zeus-EDA.git
-cd Zeus-EDA
+git clone https://github.com/pabdan2003/nodalab.git
+cd NODALAB
 python -m venv .venv
 # Windows
 .venv\Scripts\activate
@@ -73,7 +73,7 @@ python main.py
 
 ### Pantalla táctil en Kubuntu
 
-En **Vista → Modo táctil**, Zeus muestra una barra inferior con botones grandes
+En **Vista → Modo táctil**, NODALAB muestra una barra inferior con botones grandes
 y pliega el inspector. La preferencia se guarda en el equipo.
 
 - Toca para seleccionar, colocar un componente o marcar el punto de un cable o
@@ -97,11 +97,11 @@ python -m pip install ".[build]"
 sh scripts/build_macos.sh
 ```
 
-Esto genera `dist/Zeus.app` y `dist/Zeus-<version>-macOS.dmg`. El DMG incluye
-un acceso a **Applications**. Arrastra **Zeus.app** sobre
+Esto genera `dist/NODALAB.app` y `dist/NODALAB-<version>-macOS.dmg`. El DMG incluye
+un acceso a **Applications**. Arrastra **NODALAB.app** sobre
 él para instalar. En cada versión nueva, incrementa `version` en
 `pyproject.toml`. Sustituye la aplicación instalada en Applications para actualizarla.
-Las instalaciones nuevas guardan las preferencias y temas personalizados en `~/.zeus`.
+Las instalaciones nuevas guardan las preferencias y temas personalizados en `~/.nodalab`.
 
 Con Xcode instalado, la compilación para macOS usa un icono de Icon Composer con un fondo azul degradado y una capa transparente para el personaje.
 Usa `--app-only` para compilar la aplicación sin generar un DMG.
@@ -120,32 +120,22 @@ py -m pip install ".[build]"
 .\scripts\build_windows.ps1
 ```
 
-Esto genera `dist\Zeus-<version>-Windows-x64-Setup.exe` con accesos en el menú
+Esto genera `dist\NODALAB-<version>-Windows-x64-Setup.exe` con accesos en el menú
 Inicio y, opcionalmente, en el escritorio.
 
 ## Descargas
 
-La [pre-release v0.1.0](https://github.com/pabdan2003/Zeus-EDA/releases/tag/v0.1.0) incluye compilaciones para las plataformas de la tabla.
-Estas descargas históricas usan el nombre **Kirho**. Para compilar Zeus, sigue las instrucciones anteriores.
-
-| Plataforma | Arquitectura | Descarga |
-| --- | --- | --- |
-| macOS | Apple Silicon | [Imagen de disco (.dmg)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-macOS.dmg) |
-| Windows | x64 | [Instalador (.exe)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-Setup.exe) · [Portable (.zip)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Windows-x64-portable.zip) |
-| Linux (Debian / Ubuntu / Kubuntu) | amd64 | [Paquete Debian (.deb)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-amd64.deb) |
-| Linux (Debian / Ubuntu / Kubuntu) | arm64 | [Paquete Debian (.deb)](https://github.com/pabdan2003/Zeus-EDA/releases/download/v0.1.0/Kirho-0.1.0-Linux-arm64.deb) |
-
-En macOS, abrí la imagen de disco y arrastrá la aplicación incluida a **Aplicaciones**.
+Compila NODALAB con las instrucciones de tu plataforma. Las compilaciones publicadas estarán disponibles en [GitHub Releases](https://github.com/pabdan2003/nodalab/releases).
 
 ---
 
 ## Uso rápido
 
-1. Abre Zeus con `python main.py`.
+1. Abre NODALAB con `python main.py`.
 2. Elige una categoría y un componente; después haz clic en el canvas para colocarlo.
 3. Conecta pines haciendo clic en un pin y luego en otro.
 4. Haz doble clic en un componente para editar su valor.
-5. Pulsa **▶ SIMULAR**; Zeus detecta automáticamente el modo DC, AC, digital o mixto.
+5. Pulsa **▶ SIMULAR**; NODALAB detecta automáticamente el modo DC, AC, digital o mixto.
 
 ## Ejemplos
 
@@ -175,10 +165,10 @@ comprobar una versión nueva.
 
 ### Ejemplo mínimo (motor Rust desde la API de Python)
 
-Este ejemplo llama al motor Rust de Zeus mediante la API `zeus.engine`.
+Este ejemplo llama al motor Rust de NODALAB mediante la API `nodalab.engine`.
 
 ```python
-from zeus.engine import Resistor, VoltageSource, MNASolver
+from nodalab.engine import Resistor, VoltageSource, MNASolver
 
 solver = MNASolver()
 circuit = [
@@ -195,9 +185,9 @@ print(result["voltages"]["out"])  # 5.0 V
 ## Estructura del proyecto
 
 ```
-Zeus-EDA/
+NODALAB/
 ├── main.py                  # Entrypoint (lanza la ventana principal)
-├── zeus/                  # Paquete principal
+├── nodalab/                  # Paquete principal
 │   ├── circuit_analyzer.py  # Clasificación del modo y detección de fronteras mixtas
 │   ├── spice.py             # Importación/exportación SPICE básica
 │   ├── theme_manager.py     # Carga y persistencia de temas
@@ -266,8 +256,8 @@ Las contribuciones son bienvenidas. Antes de abrir un PR:
 
 Mapas rápidos por paquete:
 
-- [`zeus/engine/README.md`](../zeus/engine/README.md) — qué hace cada archivo del motor.
-- [`zeus/ui/README.md`](../zeus/ui/README.md) — qué hace cada archivo de la UI.
+- [`nodalab/engine/README.md`](../nodalab/engine/README.md) — qué hace cada archivo del motor.
+- [`nodalab/ui/README.md`](../nodalab/ui/README.md) — qué hace cada archivo de la UI.
 - [`themes/README.md`](../themes/README.md) — formato JSON de los temas y cómo crear el tuyo.
 - [`firmware/README.md`](../firmware/README.md) — protocolo binario para la sonda física del osciloscopio.
 

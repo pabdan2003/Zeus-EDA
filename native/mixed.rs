@@ -1,4 +1,4 @@
-use crate::digital::{zeus_digital_at_v1, Digital};
+use crate::digital::{nodalab_digital_at_v1, Digital};
 use std::slice;
 
 #[repr(C)]
@@ -35,7 +35,7 @@ unsafe fn optional_slice<'a, T>(pointer: *const T, count: usize) -> Option<&'a [
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_mixed_digital_inputs_v1(
+pub unsafe extern "C" fn nodalab_mixed_digital_inputs_v1(
     digital: &Digital,
     nets: *const u32,
     width: usize,
@@ -48,13 +48,13 @@ pub unsafe extern "C" fn zeus_mixed_digital_inputs_v1(
     let output = unsafe { slice::from_raw_parts_mut(output, count) };
     for (&time, word) in times.iter().zip(output) {
         *word = nets.iter().enumerate().fold(0, |code, (bit, &net)| {
-            code | (i64::from(zeus_digital_at_v1(digital, net, time)) << bit)
+            code | (i64::from(nodalab_digital_at_v1(digital, net, time)) << bit)
         });
     }
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_mixed_quantize_v1(cfg: &AdcConfig, voltage: f64) -> i64 {
+pub extern "C" fn nodalab_mixed_quantize_v1(cfg: &AdcConfig, voltage: f64) -> i64 {
     let max_code = ((1_u64 << cfg.bits) - 1) as i64;
     if voltage >= cfg.reference {
         max_code
@@ -64,7 +64,7 @@ pub extern "C" fn zeus_mixed_quantize_v1(cfg: &AdcConfig, voltage: f64) -> i64 {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_mixed_adc_v1(
+pub unsafe extern "C" fn nodalab_mixed_adc_v1(
     cfg: &AdcConfig,
     pos: *const f64,
     neg: *const f64,
@@ -86,7 +86,7 @@ pub unsafe extern "C" fn zeus_mixed_adc_v1(
         if let Some(values) = neg {
             voltage -= values[index];
         }
-        let code = zeus_mixed_quantize_v1(cfg, voltage - cfg.offset) as u64;
+        let code = nodalab_mixed_quantize_v1(cfg, voltage - cfg.offset) as u64;
         let encoded = match cfg.encoding {
             1 => code ^ (code >> 1),
             2 => code.wrapping_sub(1 << (cfg.bits - 1)) & ((1 << cfg.bits) - 1),
@@ -103,7 +103,7 @@ pub struct DacSample {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_mixed_dac_v1(
+pub unsafe extern "C" fn nodalab_mixed_dac_v1(
     bits: u32,
     encoding: u8,
     lsb: f64,
@@ -139,7 +139,7 @@ pub unsafe extern "C" fn zeus_mixed_dac_v1(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_mixed_compare_v1(
+pub unsafe extern "C" fn nodalab_mixed_compare_v1(
     reference: f64,
     hysteresis: f64,
     pos: *const f64,
@@ -171,17 +171,17 @@ pub struct Pwm {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_mixed_pwm_new_v1() -> *mut Pwm {
+pub extern "C" fn nodalab_mixed_pwm_new_v1() -> *mut Pwm {
     Box::into_raw(Box::new(Pwm::default()))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_mixed_pwm_free_v1(pwm: *mut Pwm) {
+pub unsafe extern "C" fn nodalab_mixed_pwm_free_v1(pwm: *mut Pwm) {
     drop(unsafe { Box::from_raw(pwm) });
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn zeus_mixed_pwm_v1(
+pub unsafe extern "C" fn nodalab_mixed_pwm_v1(
     pwm: &mut Pwm,
     window: f64,
     vmax: f64,
@@ -212,7 +212,7 @@ pub unsafe extern "C" fn zeus_mixed_pwm_v1(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_mixed_hold_v1(
+pub extern "C" fn nodalab_mixed_hold_v1(
     input: f64,
     clock: i64,
     time: f64,
@@ -228,7 +228,7 @@ pub extern "C" fn zeus_mixed_hold_v1(
 
 // The callback exchanges circuit data and can stop the timeline after a failed solve.
 #[unsafe(no_mangle)]
-pub extern "C" fn zeus_mixed_run_v1(
+pub extern "C" fn nodalab_mixed_run_v1(
     stop: f64,
     width: f64,
     step: extern "C" fn(usize, f64, f64) -> bool,

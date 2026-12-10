@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "format": "zeus-pcb",
+  "format": "nodalab-pcb",
   "source_circuit": "pcb-acceptance.csin",
   "board": {
     "units": "mm",

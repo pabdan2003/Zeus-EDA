@@ -5,11 +5,11 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import QPointF
 
-from zeus.ui.dialogs.component_dialog import ComponentDialog
-from zeus.ui.items.component_item import ComponentItem
-from zeus.ui.items.wire_item import WireItem
-from zeus.ui.scene import CircuitScene
-from zeus.ui.style import COLORS, GRID_SIZE
+from nodalab.ui.dialogs.component_dialog import ComponentDialog
+from nodalab.ui.items.component_item import ComponentItem
+from nodalab.ui.items.wire_item import WireItem
+from nodalab.ui.scene import CircuitScene
+from nodalab.ui.style import COLORS, GRID_SIZE
 
 
 def test_555_pins_align_to_grid_and_properties_show_all_pins():

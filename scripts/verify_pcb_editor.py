@@ -1,6 +1,6 @@
 """Source-only PCB acceptance case: real mouse routing, save/reopen and capture.
 
-QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/verify_pcb_editor.py --output /tmp/zeus-pcb
+QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/verify_pcb_editor.py --output /tmp/nodalab-pcb
 Omit QT_QPA_PLATFORM and add --interactive to inspect the same editable project.
 """
 import argparse
@@ -16,12 +16,12 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 import main
-from zeus.pcb import PcbText, footprint_names_for_type
+from nodalab.pcb import PcbText, footprint_names_for_type
 
 
 def verify(output, interactive=False):
     app = QApplication.instance() or QApplication([])
-    app.setApplicationName('Zeus — PCB verification from source')
+    app.setApplicationName('NODALAB — PCB verification from source')
     app.setStyle('Fusion')
     window = main.MainWindow()
     window.resize(1440, 900)
@@ -164,5 +164,5 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path)
     parser.add_argument('--interactive', action='store_true')
     args = parser.parse_args()
-    output = args.output or Path(tempfile.mkdtemp(prefix='zeus-pcb-'))
+    output = args.output or Path(tempfile.mkdtemp(prefix='nodalab-pcb-'))
     raise SystemExit(verify(output.resolve(), args.interactive))
