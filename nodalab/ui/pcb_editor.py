@@ -3,11 +3,15 @@ from __future__ import annotations
 
 import math
 from copy import deepcopy
+from dataclasses import replace
+from subprocess import TimeoutExpired
 from heapq import heappop, heappush
 
-from PyQt6.QtCore import QEvent, QPointF, QRectF, QLineF, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import (
+    QEvent, QIODevice, QLineF, QPointF, QRectF, QSaveFile, Qt, QTimer, pyqtSignal,
+)
 from PyQt6.QtGui import (
-    QBrush, QColor, QFont, QPainter, QPainterPath,
+    QAction, QBrush, QColor, QFont, QPainter, QPainterPath,
     QPainterPathStroker, QPen, QTransform,
 )
 from PyQt6.QtWidgets import (
@@ -15,7 +19,8 @@ from PyQt6.QtWidgets import (
     QGraphicsRectItem, QGraphicsPathItem, QGraphicsScene, QGraphicsView,
     QHBoxLayout, QLabel, QPushButton, QInputDialog, QCheckBox, QComboBox,
     QColorDialog, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
-    QLineEdit, QListWidget, QPlainTextEdit,
+    QApplication, QFileDialog, QFrame, QLineEdit, QListWidget, QMessageBox, QPlainTextEdit,
+    QGridLayout,
     QStyle, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
@@ -24,7 +29,11 @@ from nodalab.pcb import (
     build_pcb_board, expanded_path, pad_shape, stroke_path, subtract_path, via_shape,
     footprint_names_for_type, footprint_pin_map, resolve_footprint, _silk_box,
 )
+from nodalab.pcb_model import import_step
+from nodalab.pcb_pair import differential_tracks
 from nodalab.ui.canvas_view import CanvasView
+from nodalab.ui.monochrome_icons import line_icon
+from nodalab.ui.pcb_preview import PcbPreviewDialog
 from nodalab.ui.style import COLORS, format_si_value
 
 
@@ -73,22 +82,32 @@ class PcbScene(QGraphicsScene):
             self.update()
 
     def drawBackground(self, painter: QPainter, rect: QRectF):
-        painter.fillRect(rect, QColor('#101318'))
+        painter.fillRect(rect, _color('bg', '#101010'))
         if self.editor.board.outline is not None:
-            painter.fillRect(QRectF(*self.editor.board.outline), QColor('#1b2927'))
+            painter.fillRect(QRectF(*self.editor.board.outline), QColor('#23332e'))
+        scale = abs(painter.worldTransform().m11())
+        if not scale:
+            return
         step = self.grid_step_mm
-        while step * abs(painter.worldTransform().m11()) < 12:
+        while step * scale < 9:
             step *= 2
-        first_x = math.floor(rect.left() / step)
-        last_x = math.ceil(rect.right() / step)
-        first_y = math.floor(rect.top() / step)
-        last_y = math.ceil(rect.bottom() / step)
-        painter.setPen(QPen(QColor('#39424b'), 0))
-        painter.drawPoints([QPointF(x * step, y * step)
-                            for x in range(first_x, last_x + 1)
-                            for y in range(first_y, last_y + 1)])
+        grid = QColor('#879e92')
+        grid.setAlpha(57)
+        painter.setPen(QPen(grid, 0))
+        painter.drawPoints([
+            QPointF(x * step, y * step)
+            for x in range(math.ceil(rect.left() / step), math.floor(rect.right() / step) + 1)
+            for y in range(math.ceil(rect.top() / step), math.floor(rect.bottom() / step) + 1)
+        ])
 
     def mousePressEvent(self, event):
+        if self.editor.pair_gap is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.editor._pair_click(event.scenePos())
+            elif event.button() == Qt.MouseButton.RightButton:
+                self.editor.cancel_pair()
+            event.accept()
+            return
         if self.editor.area_mode:
             self.editor._start_area(event.scenePos())
             event.accept()
@@ -103,6 +122,10 @@ class PcbScene(QGraphicsScene):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
+        if self.editor.pair_gap is not None:
+            self.editor._show_pair_guide(event.scenePos())
+            event.accept()
+            return
         if self.editor.area_mode:
             self.editor._update_area_preview(event.scenePos())
             event.accept()
@@ -114,6 +137,9 @@ class PcbScene(QGraphicsScene):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
+        if self.editor.pair_gap is not None:
+            event.accept()
+            return
         if self.editor.area_mode:
             self.editor._finish_area(event.scenePos())
             event.accept()
@@ -146,7 +172,7 @@ class PcbView(CanvasView):
         self._pan_last = None
 
     def _touch_can_drag(self):
-        return not self.scene().editor.route_mode
+        return not self.scene().editor.route_mode and self.scene().editor.pair_gap is None
 
     def _touch_can_double_tap(self):
         return self._touch_can_drag() and not self.scene().editor.area_mode
@@ -225,8 +251,20 @@ class PcbView(CanvasView):
             if editor.delete_selected():
                 event.accept()
                 return
+        if editor.pair_gap is not None and event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            editor.backtrack_pair()
+            event.accept()
+            return
+        if event.key() == Qt.Key.Key_Escape and editor.pair_gap is not None:
+            editor.cancel_pair()
+            event.accept()
+            return
         if event.key() == Qt.Key.Key_Escape and editor.route_mode:
             editor.cancel_route()
+            event.accept()
+            return
+        if event.key() == Qt.Key.Key_Escape and editor.area_mode:
+            editor.set_area_mode(False)
             event.accept()
             return
         direction = {
@@ -513,11 +551,11 @@ class PcbPadItem(QGraphicsPathItem):
             mask = layer.replace('.Cu', '.Mask')
             if self.editor.is_layer_visible(mask):
                 painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.setPen(QPen(_layer_color(mask, self.editor), 0.08))
+                painter.setPen(QPen(_layer_color(mask, self.editor), 0.052))
                 painter.drawPath(self.path())
         if visible and self.pad.drill_mm > 0:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor('#0d141d'))
+            painter.setBrush(QColor('#151917'))
             painter.drawEllipse(QPointF(self.pad.x_mm, self.pad.y_mm),
                                 self.pad.drill_mm / 2, self.pad.drill_mm / 2)
         if visible and self.editor.show_pad_numbers:
@@ -741,6 +779,8 @@ class PcbEditorWidget(QWidget):
     footprint_selected = pyqtSignal(object)
     object_selected = pyqtSignal(object)
     route_mode_changed = pyqtSignal(bool)
+    pair_mode_changed = pyqtSignal(bool)
+    area_mode_changed = pyqtSignal(bool)
     layer_changed = pyqtSignal(str)
     route_status = pyqtSignal(str)
     _clipboard: list[dict] | None = None
@@ -762,6 +802,10 @@ class PcbEditorWidget(QWidget):
         self._redo_stack: list[dict] = []
         self.snap_enabled = True
         self.route_mode = False
+        self.pair_gap = None
+        self._pair_pads = []
+        self._pair_waypoints = []
+        self._pair_guides = []
         self.active_layer = 'F.Cu'
         self.layer_visibility = {
             layer.name: layer.enabled for layer in self.board.layers
@@ -784,37 +828,47 @@ class PcbEditorWidget(QWidget):
         self.setWindowTitle(self.tr('PCB Editor — NODALAB'))
         self.resize(1000, 700)
         root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
         status = QHBoxLayout()
+        status.setContentsMargins(12, 3, 8, 3)
         self.layer_status = QLabel()
+        self.layer_status.setObjectName('pcb_status')
         status.addWidget(self.layer_status)
         status.addStretch()
         self.connections_button = QPushButton()
         self.connections_button.clicked.connect(self._show_connections)
         status.addWidget(self.connections_button)
-        root.addLayout(status)
 
         self.scene = PcbScene(self)
         self.scene.selectionChanged.connect(self._emit_selection)
         self.view = PcbView(self.scene)
         self.view.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.view.setFrameShape(QFrame.Shape.NoFrame)
         self.view.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
         self.view.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         canvas = self.canvas_layout = QHBoxLayout()
+        canvas.setSpacing(0)
         canvas.addWidget(self.view, 1)
         panel = self.sidebar = QTabWidget()
         panel.setObjectName('pcb_inspector')
-        panel.setMinimumWidth(230)
+        panel.setDocumentMode(True)
+        panel.setElideMode(Qt.TextElideMode.ElideRight)
+        panel.setMinimumWidth(245)
         panel.setMaximumWidth(340)
         layers_page, view_page, drc_page = QWidget(), QWidget(), QWidget()
+        self.board_page = QWidget()
         self.connections_page = QWidget()
-        panel.addTab(self.connections_page, self.tr('Connections'))
+        panel.addTab(self.connections_page, self.tr('Nets'))
         panel.addTab(layers_page, self.tr('Layers'))
         panel.addTab(view_page, self.tr('View'))
         panel.addTab(drc_page, self.tr('DRC'))
+        panel.addTab(self.board_page, self.tr('Board'))
         controls = QVBoxLayout(self.connections_page)
         controls.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.info = QLabel()
+        self.info.setObjectName('pcb_status')
         self.info.setTextFormat(Qt.TextFormat.PlainText)
         self.info.setWordWrap(True)
         controls.addWidget(self.info)
@@ -888,9 +942,6 @@ class PcbEditorWidget(QWidget):
             check.toggled.connect(lambda enabled, name=attr: self.set_display_option(name, enabled))
             self.display_checks[attr] = check
             controls.addWidget(check)
-        fit = QPushButton(self.tr('Fit board'))
-        fit.clicked.connect(self.fit_board)
-        controls.addWidget(fit)
         properties = QPushButton(self.tr('Properties…'))
         properties.clicked.connect(lambda: self.edit_properties())
         controls.addWidget(properties)
@@ -910,26 +961,141 @@ class PcbEditorWidget(QWidget):
         self.board_warnings.setReadOnly(True)
         self.board_warnings.setMaximumHeight(130)
         controls.addWidget(self.board_warnings)
+        board_controls = QVBoxLayout(self.board_page)
+        self.outline_button = QPushButton(self.tr('Define PCB Area'))
+        self.outline_button.setCheckable(True)
+        self.outline_button.clicked.connect(self.set_area_mode)
+        board_controls.addWidget(self.outline_button)
+        regenerate = QPushButton(self.tr('Regenerate PCB'))
+        regenerate.setEnabled(self.source_scene is not None)
+        regenerate.clicked.connect(lambda: self._regenerate())
+        board_controls.addWidget(regenerate)
+        add_text = QPushButton(self.tr('Add silkscreen text'))
+        add_text.clicked.connect(self.add_silkscreen_text)
+        board_controls.addWidget(add_text)
+        board_controls.addSpacing(10)
+        export_bom = QPushButton(self.tr('Export BOM…'))
+        export_bom.clicked.connect(self.export_bom)
+        board_controls.addWidget(export_bom)
+        board_controls.addStretch()
         canvas.addWidget(panel)
         root.addLayout(canvas, 1)
+        root.addLayout(status)
 
-        self.edit_toolbar = QToolBar(self.tr('PCB editing'))
-        self.edit_toolbar.setMovable(False)
-        if parent is None and source_scene is not None:
-            self.edit_toolbar.addAction(self.tr('Regenerate'), self._regenerate)
-        self.select_action = self.edit_toolbar.addAction(self.tr('Select'))
+        self.select_action = QAction(line_icon('select'), self.tr('Select'), self)
+        self.select_action.setCheckable(True)
+        self.select_action.setChecked(True)
         self.select_action.triggered.connect(
-            lambda: (self.set_route_mode(False), self.set_area_mode(False)))
-        for title, callback in (
-                ('Rotate', self.rotate_selected), ('Flip', self.flip_selected),
-                ('Duplicate', self.duplicate_selected), ('Delete', self.delete_selected),
-                ('Text', self.add_silkscreen_text), ('Autoroute', self.autoroute),
-                ('Fit board', self.fit_board)):
-            action = self.edit_toolbar.addAction(self.tr(title))
-            action.triggered.connect(lambda checked=False, fn=callback: fn())
-        root.insertWidget(0, self.edit_toolbar)
+            lambda: (self.cancel_pair(), self.set_route_mode(False), self.set_area_mode(False)))
+        if parent is None:
+            toolbar = QToolBar(self.tr('PCB editing'), self)
+            toolbar.setMovable(False)
+            toolbar.addAction(self.select_action)
+            for title, callback in (
+                    ('Rotate', self.rotate_selected), ('Flip', self.flip_selected),
+                    ('Duplicate', self.duplicate_selected), ('Delete', self.delete_selected),
+                    ('Differential pair', self.start_pair), ('Autoroute', self.autoroute), ('Fit board', self.fit_board),
+                    ('3D View', self.show_3d)):
+                action = toolbar.addAction(self.tr(title))
+                action.triggered.connect(lambda checked=False, fn=callback: fn())
+            root.insertWidget(0, toolbar)
         self.board_changed.connect(self._invalidate_drc)
         self._draw_board()
+
+    def edit_model_3d(self):
+        footprints = self._selected_footprints()
+        if len(footprints) != 1:
+            self.route_status.emit(self.tr('Select one footprint to assign a 3D model.'))
+            return
+        footprint = footprints[0]
+        old = footprint.model_3d
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr('3D model · {reference}').format(reference=footprint.reference))
+        layout = QVBoxLayout(dialog)
+        file_row = QHBoxLayout()
+        filename = QLineEdit(old.name if old else '')
+        filename.setReadOnly(True)
+        filename.setAccessibleName(self.tr('STEP model'))
+        file_row.addWidget(filename)
+        browse = QPushButton(self.tr('Choose STEP…'))
+        file_row.addWidget(browse)
+        layout.addLayout(file_row)
+        source = None
+        removed = False
+
+        def choose():
+            nonlocal source, removed
+            path, _ = QFileDialog.getOpenFileName(
+                dialog, self.tr('Choose STEP model'), '', self.tr('STEP files (*.step *.stp *.STEP *.STP)'))
+            if path:
+                source = path
+                removed = False
+                filename.setText(path)
+
+        def remove():
+            nonlocal source, removed
+            source, removed = None, True
+            filename.clear()
+
+        browse.clicked.connect(choose)
+        grid = QGridLayout()
+        fields = []
+        for index, (title, values, limit) in enumerate((
+                (self.tr('Offset (mm)'), old.offset if old else (0, 0, 0), 1000),
+                (self.tr('Rotation (°)'), old.rotation if old else (0, 0, 0), 360))):
+            grid.addWidget(QLabel(title), index + 1, 0)
+            row = []
+            for axis, value in enumerate(values, 1):
+                field = QDoubleSpinBox()
+                field.setAccessibleName(f'{title} {"XYZ"[axis - 1]}')
+                field.setRange(-limit, limit)
+                field.setDecimals(3)
+                field.setValue(value)
+                grid.addWidget(field, index + 1, axis)
+                row.append(field)
+            fields.append(row)
+        for index, axis in enumerate('XYZ', 1):
+            grid.addWidget(QLabel(axis), 0, index)
+        layout.addLayout(grid)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
+                                   QDialogButtonBox.StandardButton.Cancel)
+        remove_button = buttons.addButton(self.tr('Remove model'), QDialogButtonBox.ButtonRole.ResetRole)
+        remove_button.setEnabled(old is not None)
+        remove_button.clicked.connect(remove)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if not dialog.exec():
+            return
+        model = None if removed else old
+        if source:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                model = import_step(source)
+            except (ValueError, OSError, RuntimeError, TimeoutExpired) as error:
+                QMessageBox.warning(self, self.tr('Could not import 3D model'), str(error))
+                return
+            finally:
+                QApplication.restoreOverrideCursor()
+        if model:
+            model = replace(model, offset=tuple(f.value() for f in fields[0]),
+                            rotation=tuple(f.value() for f in fields[1]))
+        if model != old:
+            self._push_undo()
+            footprint.model_3d = model
+            self.board_changed.emit(self.board)
+
+    def export_bom(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, self.tr('Export BOM…'), 'bom.csv', self.tr('CSV files (*.csv)'))
+        if not path:
+            return
+
+        data = self.board.bom_csv().encode('utf-8-sig')
+        output = QSaveFile(path)
+        if (not output.open(QIODevice.OpenModeFlag.WriteOnly)
+                or output.write(data) != len(data) or not output.commit()):
+            QMessageBox.warning(self, self.tr('Could not export BOM'), output.errorString())
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -948,8 +1114,16 @@ class PcbEditorWidget(QWidget):
         self.scene.update()
 
     def fit_board(self):
-        self.view.fitInView(self.scene.itemsBoundingRect().adjusted(-3, -3, 3, 3),
+        bounds = (QRectF(*self.board.outline) if self.board.outline
+                  else self.scene.itemsBoundingRect())
+        if bounds.isEmpty():
+            bounds = self.scene.sceneRect()
+        margin = max(2.0, max(bounds.width(), bounds.height()) * 0.07)
+        self.view.fitInView(bounds.adjusted(-margin, -margin, margin, margin),
                             Qt.AspectRatioMode.KeepAspectRatio)
+
+    def show_3d(self):
+        PcbPreviewDialog(self.board, self).exec()
 
     def _push_undo(self, snapshot=None):
         self._undo_stack.append(self.board.to_dict() if snapshot is None else snapshot)
@@ -1374,6 +1548,8 @@ class PcbEditorWidget(QWidget):
         return True
 
     def set_active_layer(self, layer: str):
+        if self.pair_gap is not None and layer != self.active_layer:
+            self.cancel_pair()
         if self._route_net is not None and layer != self.active_layer:
             self.route_status.emit(self.tr('Use V to change copper layer through a via'))
             self.layer_changed.emit(self.active_layer)
@@ -1528,6 +1704,7 @@ class PcbEditorWidget(QWidget):
     def set_route_mode(self, enabled: bool):
         enabled = bool(enabled)
         if enabled:
+            self.cancel_pair()
             self.set_area_mode(False)
             if self.active_layer not in ('F.Cu', 'B.Cu'):
                 self.set_active_layer('F.Cu')
@@ -1548,6 +1725,130 @@ class PcbEditorWidget(QWidget):
             message = self.tr('Track routing cancelled')
         self.route_status.emit(message)
         self._update_info()
+
+    def start_pair(self):
+        if self.pair_gap is not None:
+            self.cancel_pair()
+            return
+        minimum = self.board.rules.clearance_mm
+        gap, accepted = QInputDialog.getDouble(
+            self, self.tr('Differential pair'), self.tr('Copper gap (mm)'),
+            max(0.25, minimum), minimum, max(20.0, minimum), 3)
+        if accepted:
+            self.set_pair_gap(gap)
+
+    def set_pair_gap(self, gap):
+        self.cancel_pair()
+        self.set_route_mode(False)
+        self.set_area_mode(False)
+        if self.active_layer not in ('F.Cu', 'B.Cu'):
+            self.set_active_layer('F.Cu')
+        self.set_layer_visible(self.active_layer, True)
+        self.view.set_touch_pan(False)
+        self.view.setFocus()
+        self.pair_gap = gap
+        self.view.setMouseTracking(True)
+        self.view.setDragMode(QGraphicsView.DragMode.NoDrag)
+        self.pair_mode_changed.emit(True)
+        self._update_info()
+        self.route_status.emit(self.tr('Pair: choose the first source pad.'))
+
+    def _clear_pair_guides(self):
+        for guide in self._pair_guides:
+            self.scene.removeItem(guide)
+        self._pair_guides.clear()
+
+    def backtrack_pair(self):
+        if len(self._pair_pads) == 2 and self._pair_waypoints:
+            self._pair_waypoints.pop()
+        elif self._pair_pads:
+            self._pair_pads.pop()
+        self._clear_pair_guides()
+        self.route_status.emit(self.tr('Pair: repeat the last point or press Esc to cancel.'))
+
+    def cancel_pair(self):
+        if self.pair_gap is None:
+            return
+        self._clear_pair_guides()
+        self.pair_gap = None
+        self._pair_pads.clear()
+        self._pair_waypoints.clear()
+        self.view.setMouseTracking(False)
+        self.view.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
+        self.pair_mode_changed.emit(False)
+        self._update_info()
+
+    def _show_pair_guide(self, position):
+        self._clear_pair_guides()
+        if len(self._pair_pads) < 2:
+            return
+        hit = self._pad_at(position)
+        # Once the first target is chosen, preview actual validated copper.
+        if len(self._pair_pads) == 3 and hit and hit[1].net == self._pair_pads[1][0]:
+            try:
+                tracks = differential_tracks(
+                    self.board, self.active_layer, self.track_width_mm, self.pair_gap,
+                    self._pair_pads[:2], [self._pair_pads[2], (hit[1].net, hit[2])],
+                    self._pair_waypoints)
+            except ValueError:
+                tracks = []
+            paths = [[QPointF(*p) for p in track.points] for track in tracks]
+        else:
+            center = (self._pair_pads[0][1] + self._pair_pads[1][1]) / 2
+            paths = [[center, *self._pair_waypoints, self.snap_position(position)]]
+        for points in paths:
+            path = QPainterPath(points[0])
+            for point in points[1:]:
+                path.lineTo(point)
+            guide = QGraphicsPathItem(path)
+            guide.setPen(QPen(_layer_color(self.active_layer, self), self.track_width_mm,
+                              Qt.PenStyle.DashLine))
+            guide.setZValue(5)
+            guide.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+            self.scene.addItem(guide)
+            self._pair_guides.append(guide)
+
+    def _pair_click(self, position):
+        hit = self._pad_at(position)
+        count = len(self._pair_pads)
+        if hit is None:
+            if count == 2:
+                self._pair_waypoints.append(self.snap_position(position))
+                self._show_pair_guide(position)
+            return
+        _, pad, point = hit
+        if pad.net in ('', '?') or not self._pad_supports_active_layer(pad):
+            self.route_status.emit(self.tr('Choose a connected pad on the active copper layer.'))
+            return
+        if count == 1 and pad.net == self._pair_pads[0][0]:
+            self.route_status.emit(self.tr('Choose a source pad on a different net.'))
+            return
+        if count >= 2 and (pad.net != self._pair_pads[count - 2][0]
+                           or point == self._pair_pads[count - 2][1]):
+            self.route_status.emit(self.tr('Choose a matching destination pad.'))
+            return
+        if count < 3:
+            self._pair_pads.append((pad.net, point))
+            self.route_status.emit((
+                self.tr('Pair: choose the second source pad.'),
+                self.tr('Pair: click waypoints or choose the first destination pad.'),
+                self.tr('Pair: choose the second destination pad.'),)[count])
+            return
+        try:
+            tracks = differential_tracks(
+                self.board, self.active_layer, self.track_width_mm, self.pair_gap,
+                self._pair_pads[:2], [self._pair_pads[2], (pad.net, point)], self._pair_waypoints)
+        except ValueError as error:
+            self.route_status.emit(str(error))
+            return
+        lengths = [sum(math.dist(a, b) for a, b in zip(track.points, track.points[1:]))
+                   for track in tracks]
+        self._push_undo()
+        self.board.tracks.extend(tracks)
+        self._draw_board(fit=False)
+        self.board_changed.emit(self.board)
+        self.route_status.emit(self.tr('Pair routed · length difference {skew:.3f} mm').format(
+            skew=abs(lengths[0] - lengths[1])))
 
     def _pad_supports_active_layer(self, pad):
         return any(self.active_layer in footprint.pad_layers(pad)
@@ -1931,6 +2232,7 @@ class PcbEditorWidget(QWidget):
             self.route_status.emit(self.tr('Track routing cancelled'))
 
     def _draw_board(self, fit=True):
+        self.cancel_pair()
         self._clear_route_preview()
         self._invalidate_drc()
         self._ratsnest.clear()
@@ -2078,6 +2380,7 @@ class PcbEditorWidget(QWidget):
         text += self.tr('\nGrid step: {step}').format(
             step=self._format_length(self.scene.grid_step_mm))
         layer = self.tr('Active layer: {layer}').format(layer=self.active_layer)
+        self.select_action.setChecked(not (self.route_mode or self.area_mode or self.pair_gap is not None))
         self.layer_status.setText(f'{self.tr("Routing")} · {layer}' if self.route_mode else layer)
         if self.board.warnings:
             text += self.tr(' · Warnings: {count}').format(count=len(self.board.warnings))
@@ -2103,9 +2406,16 @@ class PcbEditorWidget(QWidget):
         self._update_info()
 
     def set_area_mode(self, enabled: bool):
+        if enabled:
+            self.cancel_pair()
         if enabled and self.route_mode:
             self.set_route_mode(False)
         self.area_mode = bool(enabled)
+        self.outline_button.setChecked(self.area_mode)
+        if self.area_mode:
+            self.view.set_touch_pan(False)
+            self.view.setFocus()
+        self.area_mode_changed.emit(self.area_mode)
         self.view.setDragMode(
             QGraphicsView.DragMode.NoDrag if self.area_mode
             else QGraphicsView.DragMode.RubberBandDrag)
@@ -2114,6 +2424,7 @@ class PcbEditorWidget(QWidget):
             if self._area_preview is not None:
                 self.scene.removeItem(self._area_preview)
                 self._area_preview = None
+        self.select_action.setChecked(not (self.route_mode or self.area_mode or self.pair_gap is not None))
 
     def _start_area(self, point: QPointF):
         point = self.snap_position(point)

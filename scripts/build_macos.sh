@@ -10,6 +10,10 @@ DMG="dist/NODALAB-${VERSION}-macOS.dmg"
 DMG_RW="dist/.NODALAB-${VERSION}-macOS-rw.dmg"
 
 NATIVE_LIBRARY=$(python3 scripts/build_native.py)
+python3 -c 'import cascadio, trimesh' || {
+  echo 'Install the build and models3d extras before building NODALAB.' >&2
+  exit 1
+}
 
 python3 -m PyInstaller \
   --noconfirm \
@@ -17,6 +21,8 @@ python3 -m PyInstaller \
   --windowed \
   --name NODALAB \
   --osx-bundle-identifier com.github.pabdan2003.nodalab \
+  --collect-all cascadio \
+  --collect-submodules trimesh.exchange \
   --icon assets/nodalab.icns \
   --add-binary "${NATIVE_LIBRARY}:nodalab/engine" \
   --add-data "nodalab/assets/nodalab.png:nodalab/assets" \
@@ -32,32 +38,43 @@ PLIST="dist/NODALAB.app/Contents/Info.plist"
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" \
     "$PLIST"
 
-# Register .csin with a dedicated document icon for Finder.
-cp assets/nodalab-circuit.icns "dist/NODALAB.app/Contents/Resources/"
+# Register schematic and PCB projects with their own Finder icons.
 plist_add() {
   /usr/libexec/PlistBuddy -c "$1" "$PLIST"
 }
+register_document() {
+  declaration=":UTExportedTypeDeclarations:$1"
+  handler=":CFBundleDocumentTypes:$1"
+  extension="$2"
+  kind="$3"
+  icon="nodalab-$4.icns"
+  identifier="com.github.pabdan2003.nodalab.$extension"
+
+  cp "assets/$icon" "dist/NODALAB.app/Contents/Resources/"
+  plist_add "Add $declaration dict"
+  plist_add "Add $declaration:UTTypeIdentifier string $identifier"
+  plist_add "Add $declaration:UTTypeDescription string $kind"
+  plist_add "Add $declaration:UTTypeIconFile string $icon"
+  plist_add "Add $declaration:UTTypeConformsTo array"
+  plist_add "Add $declaration:UTTypeConformsTo:0 string public.data"
+  plist_add "Add $declaration:UTTypeTagSpecification dict"
+  plist_add "Add $declaration:UTTypeTagSpecification:public.filename-extension array"
+  plist_add "Add $declaration:UTTypeTagSpecification:public.filename-extension:0 string $extension"
+  plist_add "Add $declaration:UTTypeTagSpecification:public.mime-type string application/x-nodalab-$4"
+  plist_add "Add $handler dict"
+  plist_add "Add $handler:CFBundleTypeName string $kind"
+  plist_add "Add $handler:CFBundleTypeRole string Editor"
+  plist_add "Add $handler:LSHandlerRank string Owner"
+  plist_add "Add $handler:CFBundleTypeExtensions array"
+  plist_add "Add $handler:CFBundleTypeExtensions:0 string $extension"
+  plist_add "Add $handler:LSItemContentTypes array"
+  plist_add "Add $handler:LSItemContentTypes:0 string $identifier"
+  plist_add "Add $handler:CFBundleTypeIconFile string $icon"
+}
 plist_add "Add :UTExportedTypeDeclarations array"
-plist_add "Add :UTExportedTypeDeclarations:0 dict"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeIdentifier string com.github.pabdan2003.nodalab.csin"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeDescription string NODALAB Circuit"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeIconFile string nodalab-circuit.icns"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo array"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeConformsTo:0 string public.data"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification dict"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension array"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension:0 string csin"
-plist_add "Add :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.mime-type string application/x-nodalab-circuit"
 plist_add "Add :CFBundleDocumentTypes array"
-plist_add "Add :CFBundleDocumentTypes:0 dict"
-plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeName string NODALAB Circuit"
-plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeRole string Editor"
-plist_add "Add :CFBundleDocumentTypes:0:LSHandlerRank string Owner"
-plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions array"
-plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:0 string csin"
-plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes array"
-plist_add "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string com.github.pabdan2003.nodalab.csin"
-plist_add "Add :CFBundleDocumentTypes:0:CFBundleTypeIconFile string nodalab-circuit.icns"
+register_document 0 csin "NODALAB Circuit" circuit
+register_document 1 kpcb "NODALAB PCB" pcb
 
 # Prefer the system-rendered icon while retaining CFBundleIconFile for older macOS.
 if ! xcrun --find actool >/dev/null 2>&1 \
@@ -81,15 +98,21 @@ if xcrun --find actool >/dev/null 2>&1; then
     test -s "$CATALOG_TMP/Assets.car"
     cp "$CATALOG_TMP/Assets.car" "dist/NODALAB.app/Contents/Resources/"
     plist_add "Add :CFBundleIconName string NODALABAppIcon"
+    if test -s "$CATALOG_TMP/NODALABAppIcon.icns"; then
+      cp "$CATALOG_TMP/NODALABAppIcon.icns" "dist/NODALAB.app/Contents/Resources/"
+      plist_add "Set :CFBundleIconFile NODALABAppIcon"
+    fi
   )
 else
   echo "Xcode asset compiler unavailable. Using the static macOS icon." >&2
 fi
 plutil -lint "$PLIST" >/dev/null
-/usr/libexec/PlistBuddy -c \
-  "Print :CFBundleDocumentTypes:0:LSItemContentTypes:0" "$PLIST" >/dev/null
-/usr/libexec/PlistBuddy -c \
-  "Print :UTExportedTypeDeclarations:0:UTTypeIconFile" "$PLIST" >/dev/null
+for index in 0 1; do
+  /usr/libexec/PlistBuddy -c \
+    "Print :CFBundleDocumentTypes:$index:LSItemContentTypes:0" "$PLIST" >/dev/null
+  /usr/libexec/PlistBuddy -c \
+    "Print :UTExportedTypeDeclarations:$index:UTTypeIconFile" "$PLIST" >/dev/null
+done
 codesign --force --deep --sign - "dist/NODALAB.app"
 
 if [ "${1:-}" = "--app-only" ]; then

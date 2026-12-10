@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtCore import QEvent, QPointF, Qt
+from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtPrintSupport import QPrinter
 from PyQt6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QToolBar
@@ -668,8 +668,12 @@ def test_pcb_direct_inspector_edits_validate_and_undo():
     assert pad.pad.drill_mm == 0
     assert 'Invalid pad drill' in window.statusBar().currentMessage()
     assert window._pcb_select_button.defaultAction() is editor.select_action
-    assert all(action in window._pcb_board_menu.actions()
-               for action in editor.edit_toolbar.actions())
+    assert editor.sidebar.indexOf(editor.board_page) >= 0
+    assert editor.outline_button.parent() is editor.board_page
+    tools = window._pcb_toolbar.actions()
+    manual = tools.index(window._shared_actions['pcb_route'])
+    assert tools[manual + 1] is window._pcb_autoroute_action
+    assert all(action.menu() is None for action in window._pcb_toolbar.actions())
     window.close()
 
 
@@ -680,6 +684,9 @@ def test_pcb_pending_connection_focus_and_inspector():
     try:
         window.resize(1024, 700)
         window.show()
+        _APP.processEvents()
+        schematic_height = window._component_toolbar.height()
+        tabs_top = window.tab_widget.mapTo(window, QPoint()).y()
         board = PcbBoard(outline=(0, 0, 100, 80), footprints=[
             PcbFootprint('R1', 'R', '', '', 10, 10, 0, 2, 2,
                          pads=[PcbPad(1, 0, 0, 'SIGNAL')]),
@@ -690,8 +697,11 @@ def test_pcb_pending_connection_focus_and_inspector():
         editor = window._active_pcb_editor()
         _APP.processEvents()
         assert not window.prop_table.isVisible()
-        assert window._pcb_toolbar.widgetForAction(
-            window._shared_actions['pcb_route']).isVisible()
+        assert window._pcb_toolbar.height() == schematic_height
+        assert window.tab_widget.mapTo(window, QPoint()).y() == tabs_top
+        for action in (window._shared_actions['pcb_route'], window._pcb_autoroute_action,
+                       window._pcb_preview_action):
+            assert window._pcb_toolbar.widgetForAction(action).isVisible()
         editor.sidebar.setCurrentIndex(1)
         QTest.mouseClick(editor.connections_button, Qt.MouseButton.LeftButton)
         assert editor.sidebar.currentWidget() is editor.connections_page

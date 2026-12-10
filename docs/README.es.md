@@ -93,7 +93,7 @@ Para crear la aplicación distribuible de macOS, instala la herramienta de
 empaquetado opcional y ejecuta:
 
 ```bash
-python -m pip install ".[build]"
+python -m pip install ".[build,models3d]"
 sh scripts/build_macos.sh
 ```
 
@@ -116,12 +116,17 @@ En Windows x64, instala [Inno Setup](https://jrsoftware.org/isinfo.php) y la
 herramienta de empaquetado opcional; después ejecuta PowerShell:
 
 ```powershell
-py -m pip install ".[build]"
+py -m pip install ".[build,models3d]"
 .\scripts\build_windows.ps1
 ```
 
 Esto genera `dist\NODALAB-<version>-Windows-x64-Setup.exe` con accesos en el menú
 Inicio y, opcionalmente, en el escritorio.
+
+### Pares diferenciales y modelos de componentes
+
+- En PCB, elige **Par dif.** y fija la separación entre cobres. Marca dos pads de origen de redes distintas, añade puntos de paso y selecciona los pads de destino en el mismo orden de redes. El par queda en la capa activa. Retroceso deshace el último punto y Esc cancela.
+- Selecciona una huella y usa **Editar → Modelo 3D…** para añadir un archivo STEP o STP. Ajusta el desplazamiento y la rotación XYZ y abre **Vista 3D** para revisarlo. La malla se guarda con el proyecto. Para activar la importación desde código fuente, usa `pip install ".[models3d]"`.
 
 ## Descargas
 

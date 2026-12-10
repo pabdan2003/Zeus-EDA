@@ -6,6 +6,8 @@ en lugar de reducir cada componente a un rectángulo visual.
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 import math
 from dataclasses import dataclass, field
@@ -13,6 +15,8 @@ from typing import Dict, List, Tuple
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QPainterPath, QPainterPathStroker, QTransform
+
+from nodalab.pcb_model import PcbModel
 
 
 MM_PER_MIL = 0.0254
@@ -189,6 +193,7 @@ class PcbFootprint:
     side: str = 'F.Cu'
     courtyard_margin_mm: float = 0.25
     silkscreen: List[PcbSilk] | None = None
+    model_3d: PcbModel | None = None
 
     def __post_init__(self):
         self.footprint_name = normalize_footprint_name(self.footprint_name)
@@ -311,6 +316,22 @@ class PcbBoard:
     rules: PcbRule = field(default_factory=PcbRule)
     warnings: List[str] = field(default_factory=list)
     outline: Tuple[float, float, float, float] | None = None
+
+    def bom_csv(self) -> str:
+        groups: dict[tuple[str, str, str], list[str]] = {}
+        for footprint in self.footprints:
+            key = footprint.component_type, footprint.value, footprint.footprint_name
+            groups.setdefault(key, []).append(footprint.reference)
+
+        output = io.StringIO(newline='')
+        writer = csv.writer(output)
+        writer.writerow(('Quantity', 'References', 'Component', 'Value', 'Footprint'))
+        for (kind, value, footprint), references in sorted(groups.items()):
+            fields = (' '.join(sorted(references)), kind, value, footprint)
+            safe_fields = [("'" + field if field.lstrip().startswith(('=', '+', '-', '@'))
+                            else field) for field in fields]
+            writer.writerow((len(references), *safe_fields))
+        return output.getvalue()
 
     def copper_items(self):
         items = [(pad, footprint.transform().map(pad_shape(pad)),
@@ -496,6 +517,7 @@ class PcbBoard:
                     "height_mm": footprint.height_mm,
                     "side": footprint.side,
                     "courtyard_margin_mm": footprint.courtyard_margin_mm,
+                    **({"model_3d": footprint.model_3d.to_dict()} if footprint.model_3d else {}),
                     "silkscreen": [
                         {"kind": graphic.kind, "width_mm": graphic.width_mm,
                          "points": [list(point) for point in graphic.points]}
@@ -636,6 +658,7 @@ class PcbBoard:
                 width_mm=float(raw.get("width_mm", 5.0)),
                 height_mm=float(raw.get("height_mm", 5.0)),
                 pads=pads,
+                model_3d=PcbModel.from_dict(raw.get("model_3d")),
                 side=str(raw.get("side", "F.Cu")),
                 courtyard_margin_mm=float(
                     raw.get("courtyard_margin_mm", 0.25)),
@@ -944,6 +967,7 @@ FOOTPRINT_LIBRARY.update({
     'SOT-23-3': _sot23('SOT-23-3', 3),
     'SOT-23-5': _sot23('SOT-23-5', 5),
     'RTD Wire Pads P2.54mm': _inline('RTD Wire Pads P2.54mm', 2),
+
 })
 
 # For each physical pad, give the schematic pin index (0 means unused).

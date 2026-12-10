@@ -43,6 +43,7 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Source: "..\..\dist\NODALAB\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 Source: "..\..\assets\nodalab-circuit.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\assets\nodalab-pcb.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\NODALAB"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"
@@ -53,6 +54,10 @@ Root: HKCU; Subkey: "Software\Classes\.csin"; ValueType: string; ValueName: ""; 
 Root: HKCU; Subkey: "Software\Classes\NODALAB.Circuit"; ValueType: string; ValueName: ""; ValueData: "NODALAB Circuit"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\NODALAB.Circuit\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\nodalab-circuit.ico,0"
 Root: HKCU; Subkey: "Software\Classes\NODALAB.Circuit\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.kpcb"; ValueType: string; ValueName: ""; ValueData: "NODALAB.PCB"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\NODALAB.PCB"; ValueType: string; ValueName: ""; ValueData: "NODALAB PCB"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\NODALAB.PCB\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\nodalab-pcb.ico,0"
+Root: HKCU; Subkey: "Software\Classes\NODALAB.PCB\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "Launch NODALAB"; Flags: nowait postinstall skipifsilent

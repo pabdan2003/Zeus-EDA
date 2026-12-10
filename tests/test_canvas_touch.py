@@ -5,14 +5,17 @@ from dataclasses import dataclass
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 import pytest
-from PyQt6.QtCore import QEvent, QPointF, Qt
-from PyQt6.QtGui import QEventPoint, QInputDevice, QPointingDevice, QTouchEvent
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt
+from PyQt6.QtGui import (
+    QEventPoint, QInputDevice, QNativeGestureEvent, QPointingDevice, QTouchEvent, QWheelEvent,
+)
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 from main import MainWindow
 from nodalab.pcb import PcbBoard
 from nodalab.ui.pcb_editor import PcbEditorWidget
+from nodalab.ui.pcb_preview import PcbPreview
 
 _APP = QApplication.instance() or QApplication([])
 _SCREEN = QPointingDevice('Test touchscreen', 47, QInputDevice.DeviceType.TouchScreen,
@@ -201,3 +204,47 @@ def test_cancel_wire_from_touch_select_button(window):
     window._touch_select.trigger()
     assert window.scene._wire_start is None
     assert not window._touch_wire.isChecked()
+
+
+def test_pcb_3d_uses_trackpad_motion_for_orbit_and_pinch_for_zoom():
+    preview = PcbPreview(PcbBoard(outline=(0, 0, 40, 25)))
+    point = QPointF(140, 100)
+    trackpad = QPointingDevice('Test trackpad', 48, QInputDevice.DeviceType.TouchPad,
+                               QPointingDevice.PointerType.Finger,
+                               QInputDevice.Capability.Position, 2, 0)
+    movement = QWheelEvent(point, point, QPoint(18, 12), QPoint(0, 120),
+                           Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                           Qt.ScrollPhase.ScrollUpdate, False, device=trackpad)
+    _APP.sendEvent(preview, movement)
+    assert (preview.yaw, preview.pitch) == pytest.approx((344.9, 45.6))
+    assert preview.zoom == 1.0
+
+    center = QRectF(preview.rect()).center()
+
+    def unscaled_position(anchor):
+        position = (anchor - center - preview._zoom_offset) / preview.zoom
+        return position.x(), position.y()
+
+    pinch_anchor = unscaled_position(point)
+    pinch = QNativeGestureEvent(Qt.NativeGestureType.ZoomNativeGesture, trackpad,
+                                2, point, point, point, 0.25, QPointF())
+    _APP.sendEvent(preview, pinch)
+    assert preview.zoom == pytest.approx(1.25)
+    assert unscaled_position(point) == pytest.approx(pinch_anchor)
+
+    twist = QNativeGestureEvent(Qt.NativeGestureType.RotateNativeGesture, trackpad,
+                                2, point, point, point, 12, QPointF())
+    _APP.sendEvent(preview, twist)
+    assert preview.yaw == pytest.approx(356.9)
+
+    wheel_position = point + QPointF(90, -23)
+    wheel_anchor = unscaled_position(wheel_position)
+    mouse = QWheelEvent(wheel_position, wheel_position, QPoint(), QPoint(0, 120),
+                        Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                        Qt.ScrollPhase.NoScrollPhase, False)
+    _APP.sendEvent(preview, mouse)
+    assert preview.zoom == pytest.approx(1.25 * 1.15)
+    assert unscaled_position(wheel_position) == pytest.approx(wheel_anchor)
+    assert preview.yaw == pytest.approx(356.9)
+    preview.view_side(True)
+    assert preview.zoom == 1.0 and preview._zoom_offset.isNull()

@@ -47,6 +47,15 @@ cp -R "$ROOT/nodalab" "$PACKAGE_ROOT/opt/nodalab/"
 python3 "$ROOT/scripts/build_native.py" \
     --output-dir "$PACKAGE_ROOT/opt/nodalab/nodalab/engine" >/dev/null
 cp -R "$ROOT/themes" "$PACKAGE_ROOT/opt/nodalab/"
+# Keep the native STEP converter independent of the target distro's Python ABI.
+python3 -m venv "$WORK_DIR/cad"
+"$WORK_DIR/cad/bin/python" -m pip install "pyinstaller>=6.0" "cascadio==0.1.1" "trimesh>=4.7,<5" >/dev/null
+"$WORK_DIR/cad/bin/python" -m PyInstaller --noconfirm --onefile \
+    --name nodalab-step --paths "$ROOT" --collect-all cascadio \
+    --collect-submodules trimesh.exchange --distpath "$PACKAGE_ROOT/opt/nodalab" \
+    --workpath "$WORK_DIR/pyinstaller" --specpath "$WORK_DIR" "$ROOT/scripts/step_model.py" >/dev/null
+"$PACKAGE_ROOT/opt/nodalab/nodalab-step" --self-test
+
 install -m 0644 "$ROOT/LICENSE" "$PACKAGE_ROOT/usr/share/doc/nodalab/copyright"
 
 cat > "$PACKAGE_ROOT/DEBIAN/control" <<EOF
@@ -74,13 +83,15 @@ Name=NODALAB
 Icon=/opt/nodalab/nodalab/assets/nodalab.png
 Comment=Electronic circuit simulator
 Exec=nodalab %f
-MimeType=application/x-nodalab-circuit;
+MimeType=application/x-nodalab-circuit;application/x-nodalab-pcb;
 Terminal=false
 Categories=Education;Science;Engineering;
 EOF
 
 install -m 0644 "$ROOT/assets/nodalab-circuit.png" \
     "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/mimetypes/application-x-nodalab-circuit.png"
+install -m 0644 "$ROOT/assets/nodalab-pcb.png" \
+    "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/mimetypes/application-x-nodalab-pcb.png"
 
 cat > "$PACKAGE_ROOT/usr/share/mime/packages/nodalab-circuit.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -88,6 +99,10 @@ cat > "$PACKAGE_ROOT/usr/share/mime/packages/nodalab-circuit.xml" <<'EOF'
     <mime-type type="application/x-nodalab-circuit">
         <comment>NODALAB circuit project</comment>
         <glob pattern="*.csin"/>
+    </mime-type>
+    <mime-type type="application/x-nodalab-pcb">
+        <comment>NODALAB PCB project</comment>
+        <glob pattern="*.kpcb"/>
     </mime-type>
 </mime-info>
 EOF

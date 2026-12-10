@@ -1,4 +1,6 @@
 """Prueba mínima del traspaso de una hoja a la placa."""
+import csv
+import io
 import unittest
 
 from nodalab.pcb import (
@@ -47,6 +49,23 @@ class _Scene:
 
 
 class PcbTransferTest(unittest.TestCase):
+    def test_bom_groups_by_component_value_and_footprint(self):
+        board = build_pcb_board(_Scene())
+        resistor = board.footprints[0]
+        for reference, value, footprint in (
+                ('R2', resistor.value, resistor.footprint_name),
+                ('R3', '2.2kΩ', resistor.footprint_name),
+                ('R4', resistor.value, 'R_0603_1608Metric')):
+            board.footprints.append(
+                PcbFootprint(reference, resistor.component_type, value,
+                             footprint, 0, 0, 0, 1, 1))
+
+        rows = list(csv.DictReader(io.StringIO(board.bom_csv())))
+        self.assertEqual(
+            {row['References']: int(row['Quantity']) for row in rows},
+            {'C1': 1, 'R1 R2': 2, 'R3': 1, 'R4': 1},
+        )
+
     def test_own_packages_preserve_numbered_nets_and_roundtrip(self):
         for kind, pins in (('BJT_NPN', 3), ('POT', 2), ('SPST', 2),
                             ('SPDT', 3), ('DPDT', 6), ('RELAY', 4),

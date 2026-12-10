@@ -111,7 +111,7 @@ To create the distributable macOS application, install the optional build
 tool and run:
 
 ```bash
-python -m pip install ".[build]"
+python -m pip install ".[build,models3d]"
 sh scripts/build_macos.sh
 ```
 
@@ -134,12 +134,17 @@ On Windows x64, install [Inno Setup](https://jrsoftware.org/isinfo.php) and the
 optional build tool, then run PowerShell:
 
 ```powershell
-py -m pip install ".[build]"
+py -m pip install ".[build,models3d]"
 .\scripts\build_windows.ps1
 ```
 
 This produces `dist\NODALAB-<version>-Windows-x64-Setup.exe` with Start menu and
 optional desktop shortcuts.
+
+### Differential pairs and component models
+
+- In the PCB toolbar, choose **Pair** and set the copper gap. Pick two source pads on different nets, add waypoints in free space, then pick the two destination pads in the same net order. The pair stays on the active copper layer. Backspace removes the last point and Esc cancels.
+- Select a PCB footprint and choose **Edit → 3D model…** to attach a STEP or STP model. Adjust the XYZ offsets and rotations and open **3D View** to inspect the result. The tessellated model is stored with the project. Source installations can enable STEP import with `pip install ".[models3d]"`.
 
 ## Downloads
 

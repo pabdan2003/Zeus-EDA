@@ -559,17 +559,14 @@ class MainWindow(MainWindowUI, QMainWindow):
             lambda enabled: self._touch_route.setChecked(enabled))
         pcb_widget.route_mode_changed.connect(self._touch_via.setEnabled)
         pcb_widget.select_action.triggered.connect(lambda: self._set_touch_pan(False))
+        pcb_widget.pair_mode_changed.connect(self._update_tab_mode)
+        pcb_widget.area_mode_changed.connect(
+            lambda enabled: self._sync_touch_pan() if enabled else None)
         pcb_widget.layer_changed.connect(self._on_pcb_layer_changed)
         pcb_widget.route_status.connect(self.statusBar().showMessage)
         self._sheets.append(sheet)
         tab_idx = self.tab_widget.addTab(pcb_widget, sheet['name'])
         self.tab_widget.setCurrentIndex(tab_idx)
-
-    def _regenerate_pcb(self):
-        tab = self._active_tab()
-        if not tab or tab.get('kind') != 'pcb':
-            return
-        tab['widget']._regenerate()
 
     def _set_pcb_layer(self, layer: str):
         pcb = self._active_pcb_editor()
@@ -611,12 +608,6 @@ class MainWindow(MainWindowUI, QMainWindow):
             action.blockSignals(True)
             action.setChecked(False)
             action.blockSignals(False)
-
-    def _set_pcb_area_mode(self):
-        self._set_touch_pan(False)
-        tab = self._active_tab()
-        if tab and tab.get('kind') == 'pcb':
-            tab['widget'].set_area_mode(not tab['widget'].area_mode)
 
     def _close_sheet(self, index: int):
         if not 0 <= index < len(self._sheets):
@@ -742,7 +733,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         QMessageBox.about(
             self,
             self.tr("About NODALAB"),
-            self.tr("NODALAB — Circuit Simulator\nVersion 0.1.3"),
+            self.tr("NODALAB — Circuit Simulator\nVersion 0.1.4"),
         )
 
     def _undo_active_sheet(self):
@@ -1952,7 +1943,7 @@ class MainWindow(MainWindowUI, QMainWindow):
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("NODALAB")
-    app.setApplicationVersion("0.1.3")
+    app.setApplicationVersion("0.1.4")
     # Use the app bundle icon in the macOS Dock.
     if sys.platform != "darwin" or not getattr(sys, "frozen", False):
         app.setWindowIcon(QIcon(str(ASSETS / "nodalab.png")))

@@ -24,6 +24,9 @@ jobs:
       - name: Update Rust
         run: rustup update stable && rustup default stable
 
+      - name: Install Python build support
+        run: sudo apt-get update && sudo apt-get install -y python3-venv
+
       - name: Build ${{ matrix.architecture }} package
         run: bash scripts/build_deb.sh "${{ matrix.architecture }}"
 

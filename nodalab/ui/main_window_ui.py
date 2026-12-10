@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (
     QToolBar, QToolButton, QCheckBox, QMenu,
 )
 from PyQt6.QtGui import QAction, QFont, QKeySequence
-from PyQt6.QtCore import QSettings, Qt
+from PyQt6.QtCore import QSettings, QSize, Qt
 
 from nodalab.analog_parts import ANALOG_PARTS, OP_AMPS, VOLTAGE_SENSORS
 from nodalab.ui.monochrome_icons import line_icon
@@ -18,6 +18,9 @@ from nodalab.pcb import LAYER_COLORS
 from nodalab.ui.style import (
     COLORS, THEME_MANAGER, apply_theme_to_colors, _qfont,
 )
+
+
+_EDITOR_CONTROL_HEIGHT = 28
 
 
 class MainWindowUI:
@@ -195,8 +198,6 @@ class MainWindowUI:
             ('print', 'Print…', self._print_sheet, None),
             ('export_spice', 'Export SPICE', self._export_spice, 'Ctrl+E'),
             ('open_pcb', 'Open PCB Editor', lambda checked=False: self._open_pcb_editor(), 'Ctrl+Shift+P'),
-            ('regenerate_pcb', 'Regenerate PCB', self._regenerate_pcb, None),
-            ('pcb_area', 'Define PCB Area', lambda checked=False: self._set_pcb_area_mode(), None),
             ('add_sheet', '+ Sheet', lambda: self._add_sheet(), 'Ctrl+T'),
             ('clear', 'Clear', self._clear_circuit, 'Ctrl+L'),
             ('zoom_in', 'Zoom +', lambda: self.view and self.view.zoom_center(1.2), None),
@@ -242,7 +243,7 @@ class MainWindowUI:
         self._snap_action.toggled.connect(self._toggle_snap)
         self._shared_actions['snap'] = self._snap_action
 
-        route_action = QAction(self.tr('Route Track'), self)
+        route_action = QAction(line_icon("route"), self.tr("Route Track"), self)
         route_action.setCheckable(True)
         route_action.setToolTip(
             self.tr('Click pads to route; press V to place a via and change layer'))
@@ -323,6 +324,13 @@ class MainWindowUI:
         edit_menu.addSeparator()
         for key in ('select', 'wire'):
             edit_menu.addAction(self._shared_actions[key])
+        self._pcb_edit_actions = []
+        for title, operation in (('Rotate', 'rotate_selected'), ('Flip side', 'flip_selected'),
+                                 ('Delete', 'delete_selected'), ('3D model…', 'edit_model_3d')):
+            action = edit_menu.addAction(self.tr(title))
+            action.triggered.connect(
+                lambda checked=False, method=operation: self._touch_edit(method))
+            self._pcb_edit_actions.append(action)
         align_menu = edit_menu.addMenu(self.tr("Align"))
         for key in ('align_left', 'align_right', 'align_top', 'align_bottom'):
             align_menu.addAction(self._shared_actions[key])
@@ -377,7 +385,6 @@ class MainWindowUI:
             tools_menu.addAction(self._shared_actions[key])
         tools_menu.addSeparator()
         tools_menu.addAction(self._shared_actions['erc'])
-        self._pcb_board_menu = menu_bar.addMenu(self.tr("Board"))
 
 
     def _build_component_toolbar(self):
@@ -479,7 +486,7 @@ class MainWindowUI:
         for cat_name, items in categories:
             btn = QPushButton(self.tr(cat_name))
             btn.setFont(_qfont('Menlo', 9))
-            btn.setFixedHeight(28)
+            btn.setFixedHeight(_EDITOR_CONTROL_HEIGHT)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda checked, c=cat_name, it=items: self._show_picker(c, it))
             tb.addWidget(btn)
@@ -489,14 +496,14 @@ class MainWindowUI:
         # ── Subcircuitos ─────────────────────────────────────────────────
         btn_sub = QPushButton(self.tr("⊞ Subcircuits"))
         btn_sub.setFont(_qfont('Menlo', 9))
-        btn_sub.setFixedHeight(28)
+        btn_sub.setFixedHeight(_EDITOR_CONTROL_HEIGHT)
         btn_sub.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_sub.clicked.connect(self._show_subcircuit_picker)
         tb.addWidget(btn_sub)
 
         btn_mksub = QPushButton(self.tr("＋ Create Subckt"))
         btn_mksub.setFont(_qfont('Menlo', 9))
-        btn_mksub.setFixedHeight(28)
+        btn_mksub.setFixedHeight(_EDITOR_CONTROL_HEIGHT)
         btn_mksub.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_mksub.setToolTip(self.tr("Create a reusable subcircuit from the selection, "
                                      "or from the whole sheet if nothing is selected."))
@@ -508,7 +515,7 @@ class MainWindowUI:
         # ── Herramientas ─────────────────────────────────────────────────
         self.btn_select = QPushButton(line_icon("select"), self.tr("Select"))
         self.btn_select.setFont(_qfont('Menlo', 9))
-        self.btn_select.setFixedHeight(28)
+        self.btn_select.setFixedHeight(_EDITOR_CONTROL_HEIGHT)
         self.btn_select.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_select.setCheckable(True)
         self.btn_select.setChecked(True)
@@ -517,7 +524,7 @@ class MainWindowUI:
 
         self.btn_wire = QPushButton(line_icon("wire"), self.tr("Wire"))
         self.btn_wire.setFont(_qfont('Menlo', 9))
-        self.btn_wire.setFixedHeight(28)
+        self.btn_wire.setFixedHeight(_EDITOR_CONTROL_HEIGHT)
         self.btn_wire.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_wire.setCheckable(True)
         self.btn_wire.clicked.connect(self._set_wire_mode)
@@ -529,7 +536,7 @@ class MainWindowUI:
         # Estándar lógico fijo: CMOS 5 V (no expuesto en la UI)
         self.run_btn = QPushButton(line_icon("play"), self.tr("SIMULATE"))
         self.run_btn.setFont(_qfont('Menlo', 10, QFont.Weight.Bold))
-        self.run_btn.setFixedHeight(28)
+        self.run_btn.setFixedHeight(_EDITOR_CONTROL_HEIGHT)
         self.run_btn.setCheckable(True)
         self.run_btn.setToolTip(self.tr("Automatically detects: DC · AC · Digital · Mixed"))
         self.run_btn.clicked.connect(self._toggle_simulation)
@@ -541,35 +548,51 @@ class MainWindowUI:
         tb = QToolBar("PCB", self)
         tb.setMovable(False)
         tb.setObjectName("pcb_toolbar")
+        tb.setIconSize(QSize(16, 16))
         tb.setVisible(False)
         self.addToolBar(tb)
-        self._pcb_select_button = QToolButton()
-        tb.addWidget(self._pcb_select_button)
-        tb.addAction(self._shared_actions['pcb_route'])
-        tb.addSeparator()
-        layer_label = QLabel(self.tr('Layer:'))
+        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self._pcb_select_button = QToolButton(tb)
+        self._pcb_select_button.setObjectName('pcb_select')
+        self._pcb_select_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self._pcb_select_slot = tb.addWidget(self._pcb_select_button)
+        route = self._shared_actions['pcb_route']
+        tb.addAction(route)
+        self._pcb_route_button = tb.widgetForAction(route)
+        self._pcb_autoroute_action = tb.addAction(self.tr('Autoroute'))
+        self._pcb_autoroute_action.triggered.connect(
+            lambda: self._touch_edit('autoroute'))
+        self._pcb_pair_action = tb.addAction(self.tr('Pair'))
+        self._pcb_pair_action.setCheckable(True)
+        self._pcb_pair_action.setToolTip(self.tr('Route a differential pair'))
+        self._pcb_pair_action.triggered.connect(lambda: self._touch_edit('start_pair'))
+
+        layer_label = QLabel(self.tr('Layer'))
         tb.addWidget(layer_label)
         self._pcb_layer_combo = QComboBox()
         self._pcb_layer_combo.addItems(list(LAYER_COLORS))
         self._pcb_layer_combo.currentTextChanged.connect(self._set_pcb_layer)
         layer_label.setBuddy(self._pcb_layer_combo)
         tb.addWidget(self._pcb_layer_combo)
-        width_label = QLabel(self.tr('Width:'))
+        width_label = QLabel(self.tr('Width'))
         tb.addWidget(width_label)
         self._pcb_width_combo = QComboBox()
         width_label.setBuddy(self._pcb_width_combo)
+        self._pcb_width_combo.setAccessibleName(self.tr('Track width'))
         for width in (0.20, 0.25, 0.50, 1.00):
             self._pcb_width_combo.addItem(f'{width:.2f} mm', width)
         self._pcb_width_combo.currentIndexChanged.connect(
-            lambda index: self._set_pcb_track_width(
-                self._pcb_width_combo.itemData(index)))
+            lambda index: self._set_pcb_track_width(self._pcb_width_combo.itemData(index)))
         tb.addWidget(self._pcb_width_combo)
         tb.addSeparator()
-        board_button = QToolButton()
-        board_button.setText(self.tr("Board"))
-        board_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        board_button.setMenu(self._pcb_board_menu)
-        tb.addWidget(board_button)
+
+        self._pcb_fit_action = QAction(line_icon('fit'), self.tr('Fit board'), self)
+        self._pcb_fit_action.triggered.connect(lambda: self._active_pcb_editor().fit_board())
+        self._pcb_preview_action = QAction(line_icon('cube'), self.tr('3D View'), self)
+        self._pcb_preview_action.triggered.connect(lambda: self._active_pcb_editor().show_3d())
+        tb.addAction(self._pcb_fit_action)
+        tb.addAction(self._pcb_preview_action)
+
         self._pcb_toolbar = tb
 
     def _build_touch_toolbar(self):
@@ -596,6 +619,10 @@ class MainWindowUI:
         self._touch_route = toolbar.addAction(
             self.tr("Route"), self._shared_actions['pcb_route'].trigger)
         self._touch_route.setCheckable(True)
+        self._touch_autoroute = toolbar.addAction(
+            self.tr('Autoroute'), lambda: self._touch_edit('autoroute'))
+        self._touch_pair = toolbar.addAction(self.tr('Pair'), lambda: self._touch_edit('start_pair'))
+        self._touch_pair.setCheckable(True)
         self._touch_pan_action = toolbar.addAction(self.tr("Pan"))
         self._touch_pan_action.setCheckable(True)
         self._touch_pan_action.toggled.connect(self._set_touch_pan)
@@ -693,9 +720,15 @@ class MainWindowUI:
         self._touch_wire.setVisible(not pcb_active)
         self._touch_wire.setChecked(bool(self.scene and self.scene._mode == 'wire'))
         self._touch_route.setVisible(pcb_active)
+        self._pcb_select_slot.setVisible(not touch)
+        self._pcb_autoroute_action.setVisible(not touch)
+        self._pcb_pair_action.setVisible(not touch)
+        self._touch_pair.setVisible(pcb_active)
+        self._touch_autoroute.setVisible(pcb_active)
+        self._shared_actions['pcb_route'].setVisible(not touch)
         for control in self._pcb_toolbar.findChildren(QWidget):
             if isinstance(control, (QComboBox, QToolButton)):
-                control.setMinimumHeight(44 if touch else 0)
+                control.setFixedHeight(44 if touch else _EDITOR_CONTROL_HEIGHT)
         self._touch_run.setVisible(not pcb_active)
         self._touch_via.setVisible(pcb_active)
         if self.view is not None:
@@ -703,7 +736,8 @@ class MainWindowUI:
             if not touch:
                 self.view.set_touch_pan(False)
         self._sync_touch_pan()
-        self._pcb_board_menu.menuAction().setVisible(pcb_active)
+        for action in self._pcb_edit_actions:
+            action.setVisible(pcb_active)
 
         schematic_only = (
             'import_spice', 'print', 'export_spice', 'clear', 'select', 'wire',
@@ -722,22 +756,14 @@ class MainWindowUI:
         if editor is not self._pcb_sidebar_editor:
             previous = self._pcb_sidebar_editor
             if previous is not None:
-                previous.edit_toolbar.show()
                 previous.layer_combo.show()
                 previous.layer_selector_label.show()
                 self.inspector_pages.removeWidget(previous.sidebar)
                 previous.canvas_layout.addWidget(previous.sidebar)
                 previous.sidebar.show()
             self._pcb_sidebar_editor = editor
-            self._pcb_board_menu.clear()
             if editor is not None:
                 self._pcb_select_button.setDefaultAction(editor.select_action)
-                self._pcb_board_menu.addAction(self._shared_actions['regenerate_pcb'])
-                self._pcb_board_menu.addAction(self._shared_actions['pcb_area'])
-                self._pcb_board_menu.addAction(self._shared_actions['pcb_route'])
-                self._pcb_board_menu.addSeparator()
-                self._pcb_board_menu.addActions(editor.edit_toolbar.actions())
-                editor.edit_toolbar.hide()
                 editor.layer_combo.hide()
                 editor.layer_selector_label.hide()
                 self.inspector_pages.addWidget(editor.sidebar)
@@ -746,18 +772,18 @@ class MainWindowUI:
                 self.prop_table.show()
                 self.prop_label.show()
                 self.inspector_pages.setCurrentWidget(self.simulation_results_page)
-        self._shared_actions['regenerate_pcb'].setEnabled(
-            pcb_active and active.get('source_scene') is not None
-            if active else False)
-        self._shared_actions['pcb_area'].setEnabled(pcb_active)
         route_action = self._shared_actions['pcb_route']
         route_action.setEnabled(pcb_active)
         route_action.blockSignals(True)
         route_action.setChecked(
             active['widget'].route_mode if pcb_active and active else False)
         route_action.blockSignals(False)
+        self._pcb_route_button.setChecked(route_action.isChecked())
         self._touch_route.setChecked(route_action.isChecked())
         self._touch_via.setEnabled(route_action.isChecked())
+        pair_active = editor is not None and editor.pair_gap is not None
+        self._pcb_pair_action.setChecked(pair_active)
+        self._touch_pair.setChecked(pair_active)
         if pcb_active and active is not None:
             self._pcb_layer_combo.blockSignals(True)
             self._pcb_layer_combo.setCurrentText(active['widget'].active_layer)
@@ -802,11 +828,7 @@ class MainWindowUI:
                 padding: 4px;
                 spacing: 6px;
             }}
-            QToolBar#component_toolbar {{
-                background: {COLORS['panel']};
-                border-bottom: 2px solid {COLORS['panel_brd']};
-            }}
-            QToolBar#pcb_toolbar {{
+            QToolBar#component_toolbar, QToolBar#pcb_toolbar {{
                 background: {COLORS['panel']};
                 border-bottom: 2px solid {COLORS['panel_brd']};
             }}
@@ -815,10 +837,32 @@ class MainWindowUI:
                 padding: 4px 10px;
                 font-family: 'Menlo';
             }}
-            QToolBar#pcb_toolbar, QToolBar#pcb_toolbar QWidget,
-            QWidget#pcb_workspace, QWidget#pcb_workspace QWidget,
-            QTabWidget#pcb_inspector, QTabWidget#pcb_inspector QWidget {{
-                font-family: '{system_font}';
+            QToolBar#pcb_toolbar QToolButton, QToolBar#pcb_toolbar QLabel, QToolBar#pcb_toolbar QComboBox {{
+                font-family: 'Menlo';
+                font-size: 9pt;
+                background: transparent;
+            }}
+            QToolButton#pcb_select::menu-indicator {{
+                image: none;
+            }}
+            QToolBar#pcb_toolbar QComboBox {{
+                min-width: 62px;
+                padding-left: 8px;
+            }}
+            QTabWidget#pcb_inspector::pane {{
+                border: 1px solid {COLORS['panel_brd']};
+            }}
+            QTabWidget#pcb_inspector QListWidget {{
+                background: {COLORS['comp_body']};
+                border: 1px solid {COLORS['panel_brd']};
+                border-radius: 4px;
+                padding: 4px;
+            }}
+            QTabWidget#pcb_inspector QListWidget::item {{
+                padding: 7px 4px;
+            }}
+            QLabel#pcb_status {{
+                color: {COLORS['text_dim']};
             }}
             QToolBar#touch_toolbar QToolButton {{
                 min-width: 44px;
@@ -826,14 +870,19 @@ class MainWindowUI:
                 padding: 0 6px;
                 font-family: '{system_font}';
             }}
-            QToolBar#pcb_toolbar QToolButton:checked, QToolBar#touch_toolbar QToolButton:checked {{
+            QToolBar#touch_toolbar QToolButton:checked {{
                 border: 1px solid {COLORS['comp_sel']};
                 font-weight: bold;
             }}
             QTabWidget#pcb_inspector QTabBar::tab {{
-                padding: 5px;
+                padding: 7px 6px;
+                border-bottom: 2px solid transparent;
             }}
-            QPushButton {{
+            QTabWidget#pcb_inspector QTabBar::tab:selected {{
+                border-bottom-color: {COLORS['comp_sel']};
+                background: {COLORS['comp_body']};
+            }}
+            QPushButton, QToolBar#pcb_toolbar QToolButton {{
                 background: {COLORS['comp_body']};
                 color: {COLORS['text']};
                 border: 1px solid {COLORS['panel_brd']};
@@ -841,8 +890,11 @@ class MainWindowUI:
                 padding: 5px 12px;
                 text-align: left;
             }}
-            QPushButton:hover  {{ background: {COLORS['toolbar']}; }}
-            QPushButton:checked {{ background: {COLORS['comp_sel']}; color: white; }}
+            QToolBar#pcb_toolbar QToolButton {{
+                padding: 0 7px;
+            }}
+            QPushButton:hover, QToolBar#pcb_toolbar QToolButton:hover {{ background: {COLORS['toolbar']}; }}
+            QPushButton:checked, QToolBar#pcb_toolbar QToolButton:checked {{ background: {COLORS['comp_sel']}; color: white; }}
             QPushButton#run    {{ background: {COLORS['component']}; color: white; font-weight: bold; }}
             QTableWidget {{
                 background: {COLORS['comp_body']};

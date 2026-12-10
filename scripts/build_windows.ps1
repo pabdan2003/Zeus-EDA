@@ -23,6 +23,8 @@ if ($LASTEXITCODE -ne 0) {
     --windowed `
     --onedir `
     --name NODALAB `
+    --collect-all cascadio `
+    --collect-submodules trimesh.exchange `
     --icon assets\nodalab.ico `
     --add-binary "$NativeLibrary;nodalab/engine" `
     --add-data "nodalab/assets/nodalab.png;nodalab/assets" `

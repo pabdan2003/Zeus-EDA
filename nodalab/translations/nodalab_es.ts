@@ -1309,6 +1309,15 @@ compuerta.</translation>
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>3D model…</source><translation>Modelo 3D…</translation></message>
+    <message><source>Pair</source><translation>Par dif.</translation></message>
+    <message><source>Route a differential pair</source><translation>Rutear un par diferencial</translation></message>
+    <message><source>Autoroute</source><translation>Ruteo automático</translation></message>
+    <message><source>Flip side</source><translation>Cambiar de cara</translation></message>
+    <message><source>Layer</source><translation>Capa</translation></message>
+    <message><source>Track width</source><translation>Ancho de pista</translation></message>
+    <message><source>Fit board</source><translation>Encuadrar placa</translation></message>
+    <message><source>3D View</source><translation>Vista 3D</translation></message>
     <message>
         <source>Select</source>
         <translation>Seleccionar</translation>
@@ -3334,6 +3343,36 @@ Edita los colores y haz clic en «Recargar lista» para verla en el selector.</t
 </context>
 <context>
     <name>PcbEditorWidget</name>
+    <message><source>Differential pair</source><translation>Par diferencial</translation></message>
+    <message><source>Copper gap (mm)</source><translation>Separación entre cobres (mm)</translation></message>
+    <message><source>Pair: choose the first source pad.</source><translation>Par: elige el primer pad de origen.</translation></message>
+    <message><source>Pair: choose the second source pad.</source><translation>Par: elige el segundo pad de origen.</translation></message>
+    <message><source>Pair: click waypoints or choose the first destination pad.</source><translation>Par: marca puntos de paso o elige el primer pad de destino.</translation></message>
+    <message><source>Pair: choose the second destination pad.</source><translation>Par: elige el segundo pad de destino.</translation></message>
+    <message><source>Pair: repeat the last point or press Esc to cancel.</source><translation>Par: vuelve a marcar el último punto o presiona Esc para cancelar.</translation></message>
+    <message><source>Choose a connected pad on the active copper layer.</source><translation>Elige un pad conectado en la capa de cobre activa.</translation></message>
+    <message><source>Choose a source pad on a different net.</source><translation>Elige un pad de origen de otra red.</translation></message>
+    <message><source>Choose a matching destination pad.</source><translation>Elige un pad de destino de la red correspondiente.</translation></message>
+    <message><source>Pair routed · length difference {skew:.3f} mm</source><translation>Par ruteado · diferencia de longitud {skew:.3f} mm</translation></message>
+    <message><source>Select one footprint to assign a 3D model.</source><translation>Selecciona una huella para asignar un modelo 3D.</translation></message>
+    <message><source>3D model · {reference}</source><translation>Modelo 3D · {reference}</translation></message>
+    <message><source>STEP model</source><translation>Modelo STEP</translation></message>
+    <message><source>Choose STEP…</source><translation>Elegir STEP…</translation></message>
+    <message><source>Choose STEP model</source><translation>Elegir modelo STEP</translation></message>
+    <message><source>STEP files (*.step *.stp *.STEP *.STP)</source><translation>Archivos STEP (*.step *.stp *.STEP *.STP)</translation></message>
+    <message><source>Offset (mm)</source><translation>Desplazamiento (mm)</translation></message>
+    <message><source>Rotation (°)</source><translation>Rotación (°)</translation></message>
+    <message><source>Remove model</source><translation>Quitar modelo</translation></message>
+    <message><source>Could not import 3D model</source><translation>No se pudo importar el modelo 3D</translation></message>
+    <message><source>Add silkscreen text</source><translation>Añadir texto de serigrafía</translation></message>
+    <message><source>Nets</source><translation>Redes</translation></message>
+    <message><source>Board</source><translation>Placa</translation></message>
+    <message><source>Define PCB Area</source><translation>Definir contorno</translation></message>
+    <message><source>Regenerate PCB</source><translation>Regenerar PCB</translation></message>
+    <message><source>Autoroute</source><translation>Ruteo automático</translation></message>
+    <message><source>Export BOM…</source><translation>Exportar lista de materiales…</translation></message>
+    <message><source>CSV files (*.csv)</source><translation>Archivos CSV (*.csv)</translation></message>
+    <message><source>Could not export BOM</source><translation>No se pudo exportar la lista de materiales</translation></message>
     <message>
         <source>Route: tap a pad to start. Choose Select to cancel.</source>
         <translation>Trazado: toca un pad para empezar. Elige Seleccionar para cancelar.</translation>
@@ -3355,5 +3394,19 @@ Paso de cuadrícula: {step}</translation></message>
     <message><source>No unrouted connections</source><translation>No hay conexiones pendientes</translation></message>
     <message><source>{count} footprint(s) · PCB area not assigned</source><translation>Huellas: {count} · Área de PCB sin definir</translation></message>
     <message><source>{count} footprint(s) · PCB area {width} × {height}</source><translation>Huellas: {count} · Área de PCB {width} × {height}</translation></message>
+</context>
+<context>
+    <name>PcbPreview</name>
+    <message><source>Interactive board preview</source><translation>Vista interactiva de la placa</translation></message>
+    <message><source>Define the board outline to preview it in 3D.</source><translation>Define el contorno de la placa para verla en 3D.</translation></message>
+</context>
+<context>
+    <name>PcbPreviewDialog</name>
+    <message><source>Close</source><translation>Cerrar</translation></message>
+    <message><source>PCB 3D View</source><translation>Vista 3D de la PCB</translation></message>
+    <message><source>Front</source><translation>Cara frontal</translation></message>
+    <message><source>Back</source><translation>Cara posterior</translation></message>
+    <message><source>Reset view</source><translation>Restablecer vista</translation></message>
+    <message><source>Trackpad: two fingers to orbit, pinch to zoom · Mouse: drag to orbit, wheel to zoom</source><translation>Trackpad: dos dedos para girar, pellizco para acercar · Ratón: arrastrar para girar, rueda para acercar</translation></message>
 </context>
 </TS>
