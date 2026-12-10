@@ -20,7 +20,11 @@ from PyQt6.QtWidgets import QGraphicsScene, QMenu, QDialog
 from PyQt6.QtGui import QPainter, QPen, QBrush, QColor, QFont, QFontMetricsF, QImage
 from PyQt6.QtCore import Qt, QPointF, QRectF, QLineF, pyqtSignal, QByteArray, QTimer
 
-from nodalab.analog_parts import ANALOG_PARTS, OP_AMPS, TEMPERATURE_RANGES, VOLTAGE_SENSORS
+from nodalab.analog_parts import (
+    ANALOG_PARTS, CAPACITOR_TYPES, DIODE_MODELS, FIXED_REGULATORS, NTC_MODELS,
+    OP_AMPS, RTD_RESISTANCES, TEMPERATURE_RANGES, TRANSFORMERS, VOLTAGE_SENSORS,
+    ntc_resistance,
+)
 from nodalab.ui.style import COLORS, GRID_SIZE, PIN_RADIUS, _qfont, theme_revision
 from nodalab.ui.items.component_item import ComponentItem
 from nodalab.ui.dialogs.component_dialog import ComponentDialog
@@ -635,7 +639,7 @@ class CircuitScene(QGraphicsScene):
         units = {'R': 'Ω', 'V': 'V', 'VAC': 'V', 'I': 'A', 'C': 'F', 'L': 'H',
                  'D': 'A', 'LED': 'A', 'LAMP': 'V', 'BJT_NPN': 'hFE', 'BJT_PNP': 'hFE',
                  'NMOS': 'A/V²', 'PMOS': 'A/V²', 'OPAMP': 'V/V', 'TL082': 'V/V',
-                 'FGEN': 'V', 'MULTIMETER': ''}
+                 'FGEN': 'V', 'XFMR': 'V', 'MULTIMETER': ''}
         part = ANALOG_PARTS.get(comp_type)
         if not unit:
             unit = part.unit if part else units.get(comp_type, '')
@@ -647,7 +651,7 @@ class CircuitScene(QGraphicsScene):
                     'I': 0.001, 'C': 1e-6, 'L': 1e-3,
                     'D': 1e-14, 'LED': 0.0, 'LAMP': 3.0, 'BJT_NPN': 100.0, 'BJT_PNP': 100.0,
                     'NMOS': 1e-3, 'PMOS': 1e-3, 'OPAMP': 1e5, 'TL082': 1e5,
-                    'XFMR': 1.0, 'BRIDGE': 0.7,
+                    'XFMR': 120.0, 'BRIDGE': 0.7,
                     'SPDT3': 0.0, 'DPDT': 0.0,
                     'LOGIC_STATE': 0.0, 'CLK': 0.0,
                     'NET_LABEL_IN': 0.0, 'NET_LABEL_OUT': 0.0,
@@ -1955,7 +1959,7 @@ class CircuitScene(QGraphicsScene):
             if item.comp_type == 'POT' and 'pot_wiper' in data:
                 item.pot_wiper = max(0.0, min(1.0, float(data['pot_wiper'])))
             # XFMR
-            if item.comp_type == 'XFMR':
+            if item.comp_type in TRANSFORMERS:
                 if 'xfmr_ratio' in data: item.xfmr_ratio = float(data['xfmr_ratio'])
                 if 'xfmr_imax'  in data: item.xfmr_imax  = float(data['xfmr_imax'])
             if item.comp_type == 'RELAY':
@@ -2032,8 +2036,8 @@ def _rebuild_item_from_data(c: dict):
         item.z_mode = c.get('z_mode', 'rect')
     if t == 'POT':
         item.pot_wiper = max(0.0, min(1.0, float(c.get('pot_wiper', 0.5))))
-    if t == 'XFMR':
-        item.xfmr_ratio = c.get('xfmr_ratio', 2.0)
+    if t in TRANSFORMERS:
+        item.xfmr_ratio = c.get('xfmr_ratio', 2.0 if t == 'XFMR' else item.xfmr_ratio)
         item.xfmr_imax = c.get('xfmr_imax', 1.0)
     if t == 'BRIDGE':
         item.bridge_vf = c.get('bridge_vf', 0.7)
@@ -2264,7 +2268,7 @@ def build_engine_components_for_item(item, pin_node):
         Potentiometer, Transformer, Switch, SPDT, SPDT3, DPDT, Relay,
     )
 
-    from nodalab.engine.components import PoweredAnalogOutput
+    from nodalab.engine.components import FixedRegulator, PoweredAnalogOutput
 
     if item.comp_type == 'SUBCKT':
         return _flatten_subckt(item, pin_node)
@@ -2300,19 +2304,23 @@ def build_engine_components_for_item(item, pin_node):
 
     ct = item.comp_type
     try:
-        if ct == 'PT100':
+        if ct in FIXED_REGULATORS:
+            output, dropout, quiescent = FIXED_REGULATORS[ct]
+            return [FixedRegulator(item.name, n1, n2, n3 or f'iso_{item.name}_p3',
+                                   output=output, dropout=dropout, quiescent=quiescent)]
+        if ct in RTD_RESISTANCES:
             cold_limit, hot_limit = TEMPERATURE_RANGES[ct]
             t = max(cold_limit, min(hot_limit, item.value))
             # IEC 60751 nominal Callendar–Van Dusen curve.
             cold = -4.183e-12 * (t - 100) * t**3 if t < 0 else 0.0
-            resistance = 100 * (1 + 3.9083e-3 * t - 5.775e-7 * t**2 + cold)
+            resistance = RTD_RESISTANCES[ct] * (1 + 3.9083e-3 * t - 5.775e-7 * t**2 + cold)
             return [Resistor(item.name, n1, n2, resistance)]
         if ct in VOLTAGE_SENSORS:
-            minimum_supply, offset, cold, hot = VOLTAGE_SENSORS[ct]
+            minimum_supply, offset, slope, cold, hot = VOLTAGE_SENSORS[ct]
             temperature = max(cold, min(hot, item.value))
             return [PoweredAnalogOutput(
                 item.name, n1, n3 or f'iso_{item.name}_p3', n2,
-                offset=offset + 0.01 * temperature, minimum_supply=minimum_supply)]
+                offset=offset + slope * temperature, minimum_supply=minimum_supply)]
         if ct in OP_AMPS:
             minimum_supply, low, high = OP_AMPS[ct]
             return [PoweredAnalogOutput(
@@ -2320,6 +2328,8 @@ def build_engine_components_for_item(item, pin_node):
                 n_p=n3 or f'iso_{item.name}_p3', n_n=n2,
                 gain=item.value if item.value > 0 else ANALOG_PARTS[ct].value,
                 minimum_supply=minimum_supply, low_headroom=low, high_headroom=high)]
+        if ct in NTC_MODELS:
+            return [Resistor(item.name, n1, n2, ntc_resistance(ct, item.value))]
         if ct == 'R' and item.value > 0:
             return [Resistor(item.name, n1, n2, item.value)]
         if ct == 'POT':
@@ -2362,10 +2372,16 @@ def build_engine_components_for_item(item, pin_node):
             )]
         if ct == 'I':
             return [CurrentSource(item.name, n1, n2, item.value)]
-        if ct == 'C' and item.value > 0:
+        if ct in CAPACITOR_TYPES and item.value > 0:
             return [Capacitor(item.name, n1, n2, item.value)]
         if ct == 'L' and item.value > 0:
             return [Inductor(item.name, n1, n2, item.value)]
+        if ct in DIODE_MODELS:
+            model = DIODE_MODELS[ct]
+            return [Diode(
+                item.name, n1, n2, Is=model.saturation_current, n=model.ideality,
+                series_resistance=model.series_resistance, reverse_knee=model.reverse_knee,
+                reverse_resistance=model.breakdown[2] if model.breakdown else 0.0)]
         if ct == 'D':
             Is_v = item.value if item.value > 0 else 1e-14
             return [Diode(item.name, n1, n2, Is=Is_v,
@@ -2424,9 +2440,18 @@ def build_engine_components_for_item(item, pin_node):
                                   item.z_mag*_m.sin(_m.radians(item.z_phase))))
             if abs(Z_val) > 1e-12:
                 return [Impedance(item.name, n1, n2, Z_val)]
-        if ct == 'XFMR':
+        if ct in TRANSFORMERS:
             n3_x = n3 or f'sec1_{item.name}'
             n4_x = n4 or f'sec2_{item.name}'
+            if ct == 'XFMR_CT':
+                tap = n5 or f'ct_{item.name}'
+                half_ratio = 2.0 * item.xfmr_ratio
+                return [
+                    Transformer(f'{item.name}_S1', n1, n2, n3_x, tap, ratio=half_ratio,
+                                I_max=item.xfmr_imax, R_winding=2e-3),
+                    Transformer(f'{item.name}_S2', n1, n2, tap, n4_x, ratio=half_ratio,
+                                I_max=item.xfmr_imax, R_winding=2e-3),
+                ]
             return [Transformer(item.name, n1, n2, n3_x, n4_x,
                                 ratio=item.xfmr_ratio,
                                 I_max=item.xfmr_imax)]

@@ -56,7 +56,7 @@ fn diode_response(p: &[f64], v: f64) -> (f64, f64) {
 /// The bridge supplies nonoverlapping contiguous buffers. Each command has
 /// ten integer fields, eight parameters and two mutable state values.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nodalab_assemble_netlist_v1(
+pub unsafe extern "C" fn nodalab_assemble_netlist_v2(
     count: usize, size: usize, mode: u8, value: f64, dt: f64,
     commands: *const isize, params: *const f64, states: *mut f64,
     solution: *const f64, matrix: *mut f64, rhs: *mut f64,
@@ -287,6 +287,32 @@ pub unsafe extern "C" fn nodalab_assemble_netlist_v1(
                     out.admittance(a, b, 1.0 / p[1], 0.0);
                     out.admittance(c, d, 1.0 / p[1], 0.0);
                     out.term(k, k, 1.0);
+                }
+            }
+            18 => {
+                let polarity = p[0].signum();
+                let available = polarity * (voltage(a) - voltage(b)) - p[1];
+                let regulated = mode == AC || available >= p[0].abs();
+                let conducting = regulated || available > 0.0;
+                if !conducting {
+                    out.term(k, k, 1.0);
+                    out.admittance(c, b, 1e-9, 0.0);
+                    continue;
+                }
+                // Output branch current enters the regulator. Its opposite is
+                // drawn from the input, in addition to nominal bias current.
+                out.branch(c, b, k);
+                out.term(a, k, -1.0);
+                out.term(b, k, 1.0);
+                out.term(k, k, -0.05);
+                if !regulated {
+                    out.term(k, a, -1.0);
+                    out.term(k, b, 1.0);
+                }
+                if mode != AC {
+                    out.current(k, if regulated { p[0] } else { -polarity * p[1] });
+                    out.current(a, -polarity * p[2]);
+                    out.current(b, polarity * p[2]);
                 }
             }
             _ => unreachable!("unsupported native stamp"),

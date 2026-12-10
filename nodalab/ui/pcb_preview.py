@@ -1,32 +1,51 @@
 """Interactive view of the PCB geometry in millimetres."""
 
+import ctypes
+from functools import lru_cache
 import math
 
 import numpy as np
 
 from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt
 from PyQt6.QtGui import (
-    QColor, QFont, QInputDevice, QPainter, QPainterPath, QPolygonF, QTransform,
+    QColor, QFont, QImage, QInputDevice, QPainter, QPainterPath, QPolygonF, QTransform,
 )
 from PyQt6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
-from nodalab.pcb import pad_shape, stroke_path, subtract_path, via_shape
+from nodalab.engine.native_library import engine_symbol
+from nodalab.pcb import LAYER_COLORS, pad_shape, stroke_path, subtract_path, via_shape
 from nodalab.ui.style import COLORS
+
+
+def pcb_layer_color(board, name):
+    layers = board.layers if board is not None else ()
+    color = QColor(next((layer.color for layer in layers if layer.name == name), ''))
+    return color if color.isValid() else QColor(LAYER_COLORS.get(name, '#e9eee6'))
+
+
+@lru_cache(maxsize=1)
+def _rasterizer():
+    draw = engine_symbol('nodalab_pcb_raster_v1')
+    size, ptr = ctypes.c_size_t, ctypes.c_void_p
+    draw.argtypes = [size, size, ptr, size, ptr, ptr, size, ptr, ptr, size, ptr]
+    draw.restype = None
+    return draw
 
 
 class PcbPreview(QWidget):
     THICKNESS_MM = 1.6
 
-    def __init__(self, board, parent=None):
+    def __init__(self, board, parent=None, *, show_unmodelled=True):
         super().__init__(parent)
         self.board = board
+        self.show_unmodelled = show_unmodelled
         self.setAccessibleName(self.tr("Interactive board preview"))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMinimumSize(360, 270)
         self._last_point = None
-        self._models = self._place_models()
+        self._place_models()
         self._pads = [
             (footprint, pad, footprint.transform().map(pad_shape(pad)))
             for footprint in board.footprints for pad in footprint.pads
@@ -48,8 +67,13 @@ class PcbPreview(QWidget):
         self._surface = subtract_path(surface, holes)
         self.reset_view()
 
+    def refresh_models(self):
+        self._place_models()
+        self.update()
+
     def _place_models(self):
-        result = {'F.Cu': [], 'B.Cu': []}
+        vertices, faces, palette = [], [], []
+        vertex_offset = 0
         for fp in self.board.footprints:
             model = fp.model_3d
             if model is None:
@@ -62,32 +86,62 @@ class PcbPreview(QWidget):
             ] + [fp.x_mm, fp.y_mm]
             side = 1 if fp.side == 'F.Cu' else -1
             xyz[:, 2] = (xyz[:, 2] + self.THICKNESS_MM / 2) * side
-            result[fp.side].append((xyz, np.asarray(model.faces), np.asarray(model.colors)))
-        return result
-
-    def _paint_models(self, painter, layer, center, origin, scale, cy, sy, cp, sp):
-        faces = []
-        for xyz, indices, colors in self._models[layer]:
-            x, y, z = xyz.T
-            x, y = x - center.x(), y - center.y()
-            horizontal = cy * x - sy * y
-            forward = sy * x + cy * y
-            vertical = forward * cp - z * sp
-            depth = forward * sp + z * cp
-            projected = np.column_stack((horizontal * scale + origin.x(),
-                                         vertical * scale + origin.y()))
-            points = projected[indices]
-            face_depths = depth[indices].mean(axis=1)
+            indices = np.asarray(model.faces)
             geometry = xyz[indices]
             normals = np.cross(geometry[:, 1] - geometry[:, 0], geometry[:, 2] - geometry[:, 0])
             magnitude = np.maximum(np.linalg.norm(normals, axis=1), 1e-10)
             light = np.abs(normals @ np.array([-0.29, -0.49, 0.82])) / magnitude
-            for d, triangle, rgb in zip(face_depths, points, colors * (0.66 + light[:, None] * 0.34)):
-                faces.append((d, triangle, rgb.astype(int)))
-        painter.setPen(Qt.PenStyle.NoPen)
-        for _, points, rgb in sorted(faces, key=lambda face: face[0]):
-            painter.setBrush(QColor(*map(int, rgb)))
-            painter.drawPolygon(QPolygonF(QPointF(*point) for point in points))
+            colors = np.full((len(indices), 4), 255, dtype=np.uint8)
+            colors[:, :3] = np.asarray(model.colors) * (0.66 + light[:, None] * 0.34)
+            vertices.append(xyz)
+            faces.append(np.asarray(indices + vertex_offset, dtype=np.uint32))
+            palette.append(colors)
+            vertex_offset += len(xyz)
+        self._vertices = np.concatenate(vertices) if vertices else np.empty((0, 3))
+        self._faces = np.concatenate(faces) if faces else np.empty((0, 3), dtype=np.uint32)
+        self._palette = np.concatenate(palette) if palette else np.empty((0, 4), dtype=np.uint8)
+
+    def _paint_models(self, painter, center, origin, scale, cy, sy, cp, sp, occluders):
+        if not len(self._faces):
+            return
+        dpr = self.devicePixelRatioF()
+        width, height = round(self.width() * dpr), round(self.height() * dpr)
+        sx, sy_px = width / self.width(), height / self.height()
+        occlusion = QImage(width, height, QImage.Format.Format_RGBA8888)
+        occlusion.fill(Qt.GlobalColor.black)
+        stencil = QPainter(occlusion)
+        stencil.scale(sx, sy_px)
+
+        # The stencil stores one plane index per pixel, rendered in the same
+        # order as the PCB. The plane equation recovers its depth at that pixel.
+        planes = [(0., 0., 0.)]
+        horizontal = (cy, -sy, 0.)
+        vertical = (sy * cp, cy * cp, -sp)
+        depth = (sy * sp, cy * sp, cp)
+        board_center = (center.x(), center.y(), 0.)
+        for axis, value, path in occluders:
+            if abs(depth[axis]) < 1e-8:
+                continue
+            dx, dy = -horizontal[axis] / scale, -vertical[axis] / scale
+            intercept = value - board_center[axis] - dx * origin.x() - dy * origin.y()
+            stencil.fillPath(path, QColor(len(planes), 0, 0))
+            planes.append((dx / (depth[axis] * sx), dy / (depth[axis] * sy_px),
+                           intercept / depth[axis]))
+        stencil.end()
+
+        x, y, z = self._vertices.T
+        x, y = x - center.x(), y - center.y()
+        forward = sy * x + cy * y
+        points = np.column_stack(((scale * (cy * x - sy * y) + origin.x()) * sx,
+                                  (scale * (forward * cp - z * sp) + origin.y()) * sy_px,
+                                  forward * sp + z * cp)).astype(np.float32)
+        planes = np.asarray(planes, dtype=np.float32)
+        pixels = np.zeros((height, width, 4), dtype=np.uint8)
+        _rasterizer()(width, height, points.ctypes.data, len(points), self._faces.ctypes.data,
+                      self._palette.ctypes.data, len(self._faces), int(occlusion.constBits()),
+                      planes.ctypes.data, len(planes), pixels.ctypes.data)
+        image = QImage(pixels.data, width, height, width * 4, QImage.Format.Format_RGBA8888)
+        painter.drawImage(QRectF(self.rect()), image)
 
     def reset_view(self):
         self.yaw = -25
@@ -240,16 +294,40 @@ class PcbPreview(QWidget):
                 painter.drawPolygon(polygon)
 
         corners = (bounds.topLeft(), bounds.topRight(), bounds.bottomRight(), bounds.bottomLeft())
-        walls(corners, -half, half, ('#365347', '#6f6443', '#897651', '#525944'))
         front = plane(side * half)
         face = front.map(self._surface)
         layer = 'F.Cu' if side == 1 else 'B.Cu'
-        painter.fillPath(face, QColor('#255445'))
+        back_layer = 'B' if side == 1 else 'F'
+        silk_layer = layer.replace('.Cu', '.SilkS')
+        mask = pcb_layer_color(self.board, layer.replace('.Cu', '.Mask'))
+        silk = pcb_layer_color(self.board, silk_layer)
+        back = plane(-side * half).map(self._surface)
+        painter.fillPath(back, pcb_layer_color(self.board, f'{back_layer}.Mask'))
+        occluders = [(2, -side * half, back)]
+        for index, (axis, value, sign) in enumerate((
+            (1, bounds.top(), -1), (0, bounds.right(), 1),
+            (1, bounds.bottom(), 1), (0, bounds.left(), -1),
+        )):
+            if (sy, cy)[axis] * sp * sign <= 1e-8:
+                continue
+            start, end = corners[index], corners[(index + 1) % 4]
+            lower, upper = plane(-half), plane(half)
+            wall = QPainterPath()
+            wall.addPolygon(QPolygonF((lower.map(start), lower.map(end),
+                                       upper.map(end), upper.map(start))))
+            wall.closeSubpath()
+            painter.fillPath(wall, QColor('#6f6443').darker(112 + index * 8))
+            occluders.append((axis, value, wall))
+        occluders.append((2, side * half, face))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor('#211f19'))
+        painter.drawPolygon(QPolygonF(front.map(point) for point in corners))
+        painter.fillPath(face, mask)
         painter.save()
         painter.setClipPath(face)
         for track_layer, track in self._tracks:
             if track_layer == layer:
-                painter.fillPath(front.map(track), QColor('#417965'))
+                painter.fillPath(front.map(track), mask.lighter(120))
         for footprint, pad, shape in self._pads:
             if layer in footprint.pad_layers(pad):
                 painter.fillPath(front.map(shape), QColor('#ccac6a'))
@@ -261,8 +339,7 @@ class PcbPreview(QWidget):
         for footprint in footprints:
             placement = footprint.transform()
             for stroke in footprint.silkscreen:
-                painter.fillPath(front.map(placement.map(stroke.path())), QColor('#d4e0d5'))
-        silk_layer = layer.replace('.Cu', '.SilkS')
+                painter.fillPath(front.map(placement.map(stroke.path())), silk)
         for text in self.board.texts:
             if text.layer != silk_layer:
                 continue
@@ -277,11 +354,11 @@ class PcbPreview(QWidget):
                 if side == -1:
                     placement.scale(-1, 1)
                 placement.scale(factor, factor)
-                painter.fillPath(front.map(placement.map(label)), QColor('#d4e0d5'))
+                painter.fillPath(front.map(placement.map(label)), silk)
         painter.restore()
 
         for footprint in sorted(footprints, key=lambda fp: depth(fp.x_mm, fp.y_mm, half * side)):
-            if footprint.model_3d is not None:
+            if footprint.model_3d is not None or not self.show_unmodelled:
                 continue
             width, height = footprint.width_mm, footprint.height_mm
             name = footprint.footprint_name
@@ -314,7 +391,7 @@ class PcbPreview(QWidget):
             painter.setBrush(QColor(color))
             painter.drawPolygon(QPolygonF(plane(top).map(point) for point in outline))
 
-        self._paint_models(painter, layer, center, origin, scale, cy, sy, cp, sp)
+        self._paint_models(painter, center, origin, scale, cy, sy, cp, sp, occluders)
 
 
 class PcbPreviewDialog(QDialog):

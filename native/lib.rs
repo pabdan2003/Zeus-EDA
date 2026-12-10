@@ -6,6 +6,7 @@ mod digital;
 mod mixed;
 mod mosfet;
 mod netlist;
+mod pcb_raster;
 mod sparse;
 mod stamp;
 mod transient;

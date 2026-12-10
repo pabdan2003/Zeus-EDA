@@ -13,12 +13,12 @@ _STATIC = (model.Resistor, model.Switch, model.SPDT, model.SPDT3, model.DPDT,
            model.Impedance, model.OpAmp, model.Potentiometer, model.Transformer)
 _DYNAMIC = (model.VoltageSource, model.CurrentSource, model.Capacitor, model.Inductor,
             model.VoltageSourceAC, model.Relay, model.Timer555Analog, model.BJT,
-            model.MOSFET, model.Diode, model.PoweredAnalogOutput)
+            model.MOSFET, model.Diode, model.PoweredAnalogOutput, model.FixedRegulator)
 
 
 @lru_cache(maxsize=1)
 def load_netlist_kernel():
-    assemble = engine_symbol('nodalab_assemble_netlist_v1')
+    assemble = engine_symbol('nodalab_assemble_netlist_v2')
     assemble.argtypes = [ct.c_size_t, ct.c_size_t, ct.c_uint8, ct.c_double,
                          ct.c_double, *([ct.c_void_p] * 6)]
     assemble.restype = None
@@ -123,6 +123,9 @@ class NativeNetlist:
             elif kind is model.PoweredAnalogOutput:
                 command(11, tuple(map(pin, (c.n_out, c.gnd, c.vcc, c.n_p, c.n_n))),
                         (c.gain, c.offset, c.minimum_supply, c.low_headroom, c.high_headroom))
+            elif kind is model.FixedRegulator:
+                command(18, tuple(map(pin, (c.vcc, c.gnd, c.n_out))),
+                        (c.output, c.dropout, c.quiescent), k)
 
         self.commands = np.asarray(commands, dtype=np.intp).reshape(-1, 10)
         self.parameters = np.asarray(parameters, dtype=np.float64).reshape(-1, 8)

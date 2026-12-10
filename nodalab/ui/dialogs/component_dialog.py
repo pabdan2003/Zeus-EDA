@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt
 
-from nodalab.analog_parts import TEMPERATURE_RANGES
+from nodalab.analog_parts import DIODE_MODELS, FIXED_REGULATORS, TEMPERATURE_RANGES, TRANSFORMERS
 from nodalab.ui.style import parse_si_value, format_si_value
 from nodalab.ui.component_metadata import (
     COMPONENT_NODE_LABELS,
@@ -138,7 +138,7 @@ class ComponentDialog(QDialog):
         self._z_mode_combo = self._z_real = self._z_imag = None
         self._z_mag = self._z_phase = None
         self._pot_wiper_spin = None
-        self._xfmr_ratio_spin = self._xfmr_imax_spin = None
+        self._xfmr_secondary_spin = self._xfmr_imax_spin = None
         self._relay_activation_spin = None
         self._node4_edit = None
         self._node5_edit = None
@@ -228,6 +228,28 @@ class ComponentDialog(QDialog):
                 getattr(self.item, 'switch_on2_key', ''))
             self._switch_on2_key_edit.setPlaceholderText(self.tr('e.g. A or Space'))
             layout.addRow(self.tr('ON 2 key:'), self._switch_on2_key_edit)
+        elif self.item.comp_type in TRANSFORMERS:
+            primary = self.item.value if self.item.value > 0 else 120.0
+            ratio = self.item.xfmr_ratio if self.item.xfmr_ratio > 0 else 1.0
+            self.value_spin = QDoubleSpinBox()
+            self._xfmr_secondary_spin = QDoubleSpinBox()
+            for field, voltage in ((self.value_spin, primary),
+                                   (self._xfmr_secondary_spin, primary / ratio)):
+                field.setDecimals(6)
+                field.setRange(0.000001, 1e9)
+                field.setSingleStep(1.0)
+                field.setValue(voltage)
+            layout.addRow(self.tr('Primary (V RMS)'), self.value_spin)
+            layout.addRow(self.tr('Secondary, end to end (V RMS)'), self._xfmr_secondary_spin)
+            if self.item.comp_type == 'XFMR_CT':
+                half_voltage = QLabel()
+                def update_half(voltage):
+                    half_voltage.setText(f'{voltage / 2:g} V')
+                self._xfmr_secondary_spin.valueChanged.connect(update_half)
+                update_half(self._xfmr_secondary_spin.value())
+                layout.addRow(self.tr('Each half (V RMS)'), half_voltage)
+        elif self.item.comp_type in DIODE_MODELS or self.item.comp_type in FIXED_REGULATORS:
+            layout.addRow(self.tr('Model'), QLabel(self.item.comp_type))
         elif self.item.comp_type in TEMPERATURE_RANGES:
             self.value_spin = QDoubleSpinBox()
             self.value_spin.setRange(*TEMPERATURE_RANGES[self.item.comp_type])
@@ -380,6 +402,8 @@ class ComponentDialog(QDialog):
                 node_labels = {
                     'Node 1': self.tr('Node 1'), 'Node 2': self.tr('Node 2'),
                     'Node +': self.tr('Node +'), 'Node −': self.tr('Node −'),
+                    'Positive terminal (+)': self.tr('Positive terminal (+)'),
+                    'Negative terminal (−)': self.tr('Negative terminal (−)'),
                     'Anode (A)': self.tr('Anode (A)'),
                     'Cathode (K)': self.tr('Cathode (K)'),
                     'Common (COM)': self.tr('Common (COM)'),
@@ -463,7 +487,6 @@ class ComponentDialog(QDialog):
             self._z_mode_combo.currentIndexChanged.connect(self._z_stack.setCurrentIndex)
 
         self._pot_wiper_spin = None
-        self._xfmr_ratio_spin = None
         self._xfmr_imax_spin = None
 
         if self.item.comp_type == 'POT':
@@ -474,13 +497,7 @@ class ComponentDialog(QDialog):
             self._pot_wiper_spin.setValue(self.item.pot_wiper)
             layout.addRow("Cursor (0–1):", self._pot_wiper_spin)
 
-        if self.item.comp_type == 'XFMR':
-            self._xfmr_ratio_spin = QDoubleSpinBox()
-            self._xfmr_ratio_spin.setRange(0.001, 1000.0)
-            self._xfmr_ratio_spin.setDecimals(4)
-            self._xfmr_ratio_spin.setValue(self.item.xfmr_ratio)
-            layout.addRow(self.tr("Ratio n = N1/N2:"), self._xfmr_ratio_spin)
-
+        if self.item.comp_type in TRANSFORMERS:
             self._xfmr_imax_spin = SIValueEdit(self.item.xfmr_imax)
             layout.addRow(self.tr("Maximum primary current (A):"), self._xfmr_imax_spin)
 
@@ -612,8 +629,8 @@ class ComponentDialog(QDialog):
             data['timer_nodes'] = [edit.text() for edit in self._timer_node_edits]
         if self._pot_wiper_spin is not None:
             data['pot_wiper'] = self._pot_wiper_spin.value()
-        if self._xfmr_ratio_spin is not None:
-            data['xfmr_ratio'] = self._xfmr_ratio_spin.value()
+        if self._xfmr_secondary_spin is not None:
+            data['xfmr_ratio'] = data['value'] / self._xfmr_secondary_spin.value()
         if self._xfmr_imax_spin is not None:
             data['xfmr_imax'] = self._xfmr_imax_spin.value()
         if self._relay_activation_spin is not None:

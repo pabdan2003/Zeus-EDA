@@ -22,6 +22,7 @@ PREVIEW_DEFAULT_VALUES = {
     'VAC': 120.0,
     'I': 0.001,
     'C': 1e-6,
+    'XFMR': 120.0,
     'L': 1e-3,
     'Z': 0.0,
     'D': 1e-14,
@@ -90,6 +91,9 @@ class ComponentPickerDialog(QDialog):
             'Logic State': self.tr('Logic State'), 'Clock (CLK)': self.tr('Clock (CLK)'),
             'Resistor': self.tr('Resistor'), 'Potentiometer': self.tr('Potentiometer'),
             'Capacitor': self.tr('Capacitor'), 'Inductor': self.tr('Inductor'),
+            'Electrolytic capacitor': self.tr('Electrolytic capacitor'),
+            'Ceramic capacitor': self.tr('Ceramic capacitor'),
+            'Center-tapped transformer': self.tr('Center-tapped transformer'),
             'Impedance': self.tr('Impedance'), 'Transformer': self.tr('Transformer'),
             'SPST switch': self.tr('SPST switch'),
             'SPDT switch': self.tr('SPDT switch'),
@@ -168,7 +172,7 @@ class ComponentPickerDialog(QDialog):
         val = PREVIEW_DEFAULT_VALUES.get(ctype, 1.0)
         part = ANALOG_PARTS.get(ctype)
         reference = part.reference if part else ctype
-        item = self.component_item_cls(ctype, f"{reference}1", val, '', '', '')
+        item = self.component_item_cls(ctype, f"{reference}1", val, part.unit if part else '', '', '')
         component = self._components[row]
         if len(component) > 3:
             item.external_definition = component[3]

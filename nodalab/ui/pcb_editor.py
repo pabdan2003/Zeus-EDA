@@ -5,10 +5,9 @@ import math
 from copy import deepcopy
 from dataclasses import replace
 from subprocess import TimeoutExpired
-from heapq import heappop, heappush
 
 from PyQt6.QtCore import (
-    QEvent, QIODevice, QLineF, QPointF, QRectF, QSaveFile, Qt, QTimer, pyqtSignal,
+    QCoreApplication, QEvent, QIODevice, QLineF, QPointF, QRectF, QSaveFile, Qt, QTimer, pyqtSignal,
 )
 from PyQt6.QtGui import (
     QAction, QBrush, QColor, QFont, QPainter, QPainterPath,
@@ -19,21 +18,23 @@ from PyQt6.QtWidgets import (
     QGraphicsRectItem, QGraphicsPathItem, QGraphicsScene, QGraphicsView,
     QHBoxLayout, QLabel, QPushButton, QInputDialog, QCheckBox, QComboBox,
     QColorDialog, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
-    QApplication, QFileDialog, QFrame, QLineEdit, QListWidget, QMessageBox, QPlainTextEdit,
+    QFileDialog, QFrame, QLineEdit, QListWidget, QMenu, QMessageBox, QPlainTextEdit,
     QGridLayout,
     QStyle, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
 from nodalab.pcb import (
-    LAYER_COLORS, PcbBoard, PcbFootprint, PcbPad, PcbText, PcbTrack, PcbVia,
-    build_pcb_board, expanded_path, pad_shape, stroke_path, subtract_path, via_shape,
+    PCB_CONNECTOR, PcbBoard, PcbFootprint, PcbPad, PcbText, PcbTrack, PcbVia,
+    aligned_step_model, build_pcb_board, expanded_path, pad_shape, physical_footprints,
+    stroke_path, subtract_path, via_shape,
     footprint_names_for_type, footprint_pin_map, resolve_footprint, _silk_box,
 )
+from nodalab.pcb_autoroute import route_path
 from nodalab.pcb_model import import_step
 from nodalab.pcb_pair import differential_tracks
 from nodalab.ui.canvas_view import CanvasView
 from nodalab.ui.monochrome_icons import line_icon
-from nodalab.ui.pcb_preview import PcbPreviewDialog
+from nodalab.ui.pcb_preview import PcbPreview, PcbPreviewDialog, pcb_layer_color
 from nodalab.ui.style import COLORS, format_si_value
 
 
@@ -42,10 +43,7 @@ def _color(name: str, fallback: str) -> QColor:
 
 
 def _layer_color(layer: str, editor=None) -> QColor:
-    color = next((entry.color for entry in editor.board.layers
-                  if entry.name == layer), '') if editor is not None else ''
-    return QColor(color if QColor(color).isValid()
-                  else LAYER_COLORS.get(layer, '#e9eee6'))
+    return pcb_layer_color(editor.board if editor is not None else None, layer)
 
 
 def _text_path(text, size_mm):
@@ -84,7 +82,11 @@ class PcbScene(QGraphicsScene):
     def drawBackground(self, painter: QPainter, rect: QRectF):
         painter.fillRect(rect, _color('bg', '#101010'))
         if self.editor.board.outline is not None:
-            painter.fillRect(QRectF(*self.editor.board.outline), QColor('#23332e'))
+            side = 'B' if self.editor.active_layer.startswith('B.') else 'F'
+            mask = f'{side}.Mask'
+            material = (_layer_color(mask, self.editor).darker(185)
+                        if self.editor.is_layer_visible(mask) else QColor('#33332e'))
+            painter.fillRect(QRectF(*self.editor.board.outline), material)
         scale = abs(painter.worldTransform().m11())
         if not scale:
             return
@@ -101,6 +103,13 @@ class PcbScene(QGraphicsScene):
         ])
 
     def mousePressEvent(self, event):
+        if self.editor._pending_connector is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                name, nets = self.editor._pending_connector
+                self.editor._pending_connector = None
+                self.editor.add_output_connector(name, nets, event.scenePos())
+            event.accept()
+            return
         if self.editor.pair_gap is not None:
             if event.button() == Qt.MouseButton.LeftButton:
                 self.editor._pair_click(event.scenePos())
@@ -159,6 +168,30 @@ class PcbScene(QGraphicsScene):
                 event.accept()
                 return
         super().mouseDoubleClickEvent(event)
+
+    def contextMenuEvent(self, event):
+        if self.editor._pending_connector is not None:
+            self.editor.cancel_output_connector()
+            event.accept()
+            return
+        if self.editor.route_mode or self.editor.area_mode or self.editor.pair_gap is not None:
+            event.ignore()
+            return
+        item = next((item for item in self.items(event.scenePos())
+                     if isinstance(item, (PcbFootprintItem, PcbPadItem))), None)
+        menu = QMenu(self.views()[0] if self.views() else None)
+        if item is None:
+            pos = QPointF(event.scenePos())
+            menu.addAction(self.tr('Add output connector…'),
+                           lambda: self.editor.choose_output_connector(pos))
+        else:
+            footprint = item.parentItem() if isinstance(item, PcbPadItem) else item
+            self.clearSelection()
+            footprint.setSelected(True)
+            menu.addAction(self.tr('Properties…'), lambda: self.editor.edit_properties(footprint))
+            menu.addAction(self.tr('3D model…') + '\tM', self.editor.edit_model_3d)
+        menu.exec(event.screenPos())
+        event.accept()
 
 
 class PcbView(CanvasView):
@@ -237,6 +270,19 @@ class PcbView(CanvasView):
 
     def keyPressEvent(self, event):
         editor = self.scene().editor
+        if event.key() == Qt.Key.Key_Escape and editor._pending_connector is not None:
+            editor.cancel_output_connector()
+            event.accept()
+            return
+        if event.modifiers() == Qt.KeyboardModifier.NoModifier:
+            if event.key() == Qt.Key.Key_M:
+                editor.edit_model_3d()
+                event.accept()
+                return
+            if event.key() == Qt.Key.Key_3:
+                editor.show_3d()
+                event.accept()
+                return
         if editor.route_mode and event.key() == Qt.Key.Key_V:
             editor.place_via()
             event.accept()
@@ -649,7 +695,7 @@ class PcbFootprintItem(QGraphicsObject):
         # Legacy files retain their saved value; only the annotation is formatted.
         try:
             number, unit = value.split(maxsplit=1)
-            if self.footprint.component_type in ('R', 'C', 'L', 'POT'):
+            if self.footprint.component_type in ('R', 'C', 'C_ELECTROLYTIC', 'C_CERAMIC', 'L', 'POT'):
                 return format_si_value(float(number), unit)
             if unit in ('A', 'V', ''):
                 float(number)
@@ -715,9 +761,7 @@ class PcbFootprintItem(QGraphicsObject):
             self.footprint.x_mm = value.x()
             self.footprint.y_mm = value.y()
             if self.scene() is not None:
-                self.editor.refresh_ratsnest()
-                self.editor.update_scene_rect()
-                self.editor._update_info()
+                self.editor._queue_move_refresh()
         return result
 
 
@@ -766,7 +810,7 @@ class PcbTextItem(QGraphicsObject):
             self.text_object.x_mm = value.x()
             self.text_object.y_mm = value.y()
             if self.scene() is not None:
-                self.editor.update_scene_rect()
+                self.editor._queue_move_refresh()
         return result
 
 
@@ -793,10 +837,14 @@ class PcbEditorWidget(QWidget):
         self._ratsnest: list[QGraphicsLineItem] = []
         self._connections = []
         self._footprint_items: dict[str, PcbFootprintItem] = {}
+        self._move_refresh_timer = QTimer(self)
+        self._move_refresh_timer.setSingleShot(True)
+        self._move_refresh_timer.timeout.connect(self._refresh_moved_items)
         self._area_item: PcbBoardAreaItem | None = None
         self.area_mode = False
         self._area_start: QPointF | None = None
         self._area_preview: QGraphicsRectItem | None = None
+        self._pending_connector = None
         self.unit = 'mm'
         self._undo_stack: list[dict] = []
         self._redo_stack: list[dict] = []
@@ -973,6 +1021,9 @@ class PcbEditorWidget(QWidget):
         add_text = QPushButton(self.tr('Add silkscreen text'))
         add_text.clicked.connect(self.add_silkscreen_text)
         board_controls.addWidget(add_text)
+        add_connector = QPushButton(self.tr('Add output connector…'))
+        add_connector.clicked.connect(lambda: self.choose_output_connector())
+        board_controls.addWidget(add_connector)
         board_controls.addSpacing(10)
         export_bom = QPushButton(self.tr('Export BOM…'))
         export_bom.clicked.connect(self.export_bom)
@@ -1009,9 +1060,37 @@ class PcbEditorWidget(QWidget):
             return
         footprint = footprints[0]
         old = footprint.model_3d
+        model = old
         dialog = QDialog(self)
         dialog.setWindowTitle(self.tr('3D model · {reference}').format(reference=footprint.reference))
-        layout = QVBoxLayout(dialog)
+        dialog.resize(820, 400)
+        root = QVBoxLayout(dialog)
+        content = QHBoxLayout()
+        root.addLayout(content, 1)
+        layout = QVBoxLayout()
+        content.addLayout(layout)
+        sample = replace(footprint)
+        placement = sample.transform()
+        bounds = placement.mapRect(QRectF(-sample.width_mm / 2, -sample.height_mm / 2,
+                                          sample.width_mm, sample.height_mm))
+        for pad in sample.pads:
+            bounds = bounds.united(placement.map(pad_shape(pad, drilled=False)).boundingRect())
+        bounds.adjust(-2, -2, 2, 2)
+        coupon = PcbBoard(footprints=[sample], layers=self.board.layers,
+                          outline=(bounds.x(), bounds.y(), bounds.width(), bounds.height()))
+        preview = PcbPreview(coupon, dialog, show_unmodelled=False)
+        if sample.side == 'B.Cu':
+            preview.view_side(True)
+        preview_panel = QVBoxLayout()
+        content.addLayout(preview_panel, 1)
+        preview_panel.addWidget(preview, 1)
+        views = QHBoxLayout()
+        preview_panel.addLayout(views)
+        for text, back in (('Front', False), ('Back', True)):
+            button = QPushButton(QCoreApplication.translate('PcbPreviewDialog', text))
+            button.clicked.connect(lambda checked=False, side=back: preview.view_side(side))
+            views.addWidget(button)
+        views.addStretch()
         file_row = QHBoxLayout()
         filename = QLineEdit(old.name if old else '')
         filename.setReadOnly(True)
@@ -1020,22 +1099,44 @@ class PcbEditorWidget(QWidget):
         browse = QPushButton(self.tr('Choose STEP…'))
         file_row.addWidget(browse)
         layout.addLayout(file_row)
-        source = None
-        removed = False
 
         def choose():
-            nonlocal source, removed
+            nonlocal model
             path, _ = QFileDialog.getOpenFileName(
                 dialog, self.tr('Choose STEP model'), '', self.tr('STEP files (*.step *.stp *.STEP *.STP)'))
             if path:
-                source = path
-                removed = False
-                filename.setText(path)
+                try:
+                    model = import_step(path)
+                except (ValueError, OSError, RuntimeError, TimeoutExpired) as error:
+                    QMessageBox.warning(dialog, self.tr('Could not import 3D model'), str(error))
+                    return
+                filename.setText(model.name)
+                filename.setToolTip(path)
+                filename.setCursorPosition(0)
+                aligned = aligned_step_model(model, footprint.footprint_name)
+                if aligned is not model:
+                    for row, pose in zip(fields, (aligned.offset, aligned.rotation)):
+                        for field, value in zip(row, pose):
+                            blocked = field.blockSignals(True)
+                            field.setValue(value)
+                            field.blockSignals(blocked)
+                remove_button.setEnabled(True)
+                refresh_preview()
 
         def remove():
-            nonlocal source, removed
-            source, removed = None, True
+            nonlocal model
+            model = None
             filename.clear()
+            filename.setToolTip('')
+            remove_button.setEnabled(False)
+            refresh_preview()
+
+        def refresh_preview():
+            sample.model_3d = replace(
+                model, offset=tuple(field.value() for field in fields[0]),
+                rotation=tuple(field.value() for field in fields[1]),
+            ) if model is not None else None
+            preview.refresh_models()
 
         browse.clicked.connect(choose)
         grid = QGridLayout()
@@ -1051,12 +1152,14 @@ class PcbEditorWidget(QWidget):
                 field.setRange(-limit, limit)
                 field.setDecimals(3)
                 field.setValue(value)
+                field.valueChanged.connect(refresh_preview)
                 grid.addWidget(field, index + 1, axis)
                 row.append(field)
             fields.append(row)
         for index, axis in enumerate('XYZ', 1):
             grid.addWidget(QLabel(axis), 0, index)
         layout.addLayout(grid)
+        layout.addStretch()
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
                                    QDialogButtonBox.StandardButton.Cancel)
         remove_button = buttons.addButton(self.tr('Remove model'), QDialogButtonBox.ButtonRole.ResetRole)
@@ -1064,22 +1167,10 @@ class PcbEditorWidget(QWidget):
         remove_button.clicked.connect(remove)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
+        root.addWidget(buttons)
         if not dialog.exec():
             return
-        model = None if removed else old
-        if source:
-            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-            try:
-                model = import_step(source)
-            except (ValueError, OSError, RuntimeError, TimeoutExpired) as error:
-                QMessageBox.warning(self, self.tr('Could not import 3D model'), str(error))
-                return
-            finally:
-                QApplication.restoreOverrideCursor()
-        if model:
-            model = replace(model, offset=tuple(f.value() for f in fields[0]),
-                            rotation=tuple(f.value() for f in fields[1]))
+        model = sample.model_3d
         if model != old:
             self._push_undo()
             footprint.model_3d = model
@@ -1140,6 +1231,10 @@ class PcbEditorWidget(QWidget):
                    + self.board.texts + [pad for fp in self.board.footprints for pad in fp.pads])
         if not any(current is obj for current in objects):
             raise ValueError('Object is no longer in this board; select it again')
+        if isinstance(obj, PcbPad) and 'net' in values:
+            if 'net' not in self.property_names(obj):
+                raise ValueError('The net comes from the schematic')
+            values = dict(values, net=values['net'].strip())
         footprint_changed = (isinstance(obj, PcbFootprint)
                              and values.get('footprint_name', obj.footprint_name) != obj.footprint_name)
         if footprint_changed:
@@ -1160,6 +1255,8 @@ class PcbEditorWidget(QWidget):
                           silkscreen=list(spec.silkscreen) or [_silk_box(spec.width_mm, spec.height_mm)], pads=[
                               PcbPad(index, net=nets.get(pin, '?'), **vars(pad))
                               for index, (pin, pad) in enumerate(zip(new_map, spec.pads), 1)])
+            if obj.model_3d is not None and not any((*obj.model_3d.offset, *obj.model_3d.rotation)):
+                values['model_3d'] = aligned_step_model(obj.model_3d, name)
         candidate = deepcopy(obj)
         for name, value in values.items():
             if not hasattr(candidate, name):
@@ -1189,10 +1286,20 @@ class PcbEditorWidget(QWidget):
             error = self.board.routing_error(candidate)
             if error:
                 raise ValueError(error)
+        replacements = physical_footprints(candidate) if footprint_changed else [candidate]
+        if len(replacements) > 1:
+            existing_references = {fp.reference for fp in self.board.footprints if fp is not obj}
+            if any(fp.reference in existing_references for fp in replacements):
+                raise ValueError(self.tr('The primary or secondary terminal reference already exists.'))
         self.cancel_route(announce=False)
         self._push_undo()
-        for name, value in values.items():
-            setattr(obj, name, value)
+        if len(replacements) > 1:
+            index = next(i for i, footprint in enumerate(self.board.footprints) if footprint is obj)
+            self.board.footprints[index:index + 1] = replacements
+            obj = replacements[0]
+        else:
+            for name, value in values.items():
+                setattr(obj, name, value)
         if footprint_changed:
             warning = self.tr('Footprint changed: verify terminal mapping and run DRC; copper has not moved.')
             if warning not in self.board.warnings:
@@ -1210,7 +1317,11 @@ class PcbEditorWidget(QWidget):
         if isinstance(obj, PcbFootprint):
             return ('footprint_name', 'x_mm', 'y_mm', 'angle', 'value', 'side')
         if isinstance(obj, PcbPad):
-            return ('x_mm', 'y_mm', 'width_mm', 'height_mm', 'drill_mm', 'shape')
+            editable = ('x_mm', 'y_mm', 'width_mm', 'height_mm', 'drill_mm', 'shape')
+            if any(fp.component_type == PCB_CONNECTOR and any(pad is obj for pad in fp.pads)
+                   for fp in self.board.footprints):
+                return ('net', *editable)
+            return editable
         if isinstance(obj, PcbTrack):
             return ('width_mm', 'layer', 'points')
         if isinstance(obj, PcbVia):
@@ -1219,7 +1330,9 @@ class PcbEditorWidget(QWidget):
 
     def property_field(self, obj, name):
         value = getattr(obj, name)
-        if name in ('side', 'layer', 'shape', 'footprint_name'):
+        if name == 'net':
+            field = self._connector_net_field(value)
+        elif name in ('side', 'layer', 'shape', 'footprint_name'):
             field = QComboBox()
             field.addItems(list(footprint_names_for_type(obj.component_type))
                            if name == 'footprint_name' else
@@ -1259,7 +1372,7 @@ class PcbEditorWidget(QWidget):
         dialog.setWindowTitle(self.tr('PCB properties · mm'))
         layout = QFormLayout(dialog)
         fields = {}
-        if hasattr(obj, 'net'):
+        if hasattr(obj, 'net') and 'net' not in self.property_names(obj):
             layout.addRow(self.tr('Net (from schematic)'), QLabel(obj.net))
         if isinstance(obj, PcbFootprint):
             layout.addRow(self.tr('Footprint'), QLabel(f'{obj.reference} · {obj.footprint_name}'))
@@ -1463,6 +1576,86 @@ class PcbEditorWidget(QWidget):
         self._draw_board(fit=False)
         self.board_changed.emit(self.board)
         return True
+
+    def _connector_net_field(self, current=''):
+        field = QComboBox()
+        field.setEditable(True)
+        field.addItems(['', *sorted(self.board.pads_by_net())])
+        field.setCurrentText(current if current != '?' else '')
+        return field
+
+    def choose_output_connector(self, position=None):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr('Add output connector…'))
+        layout = QFormLayout(dialog)
+        package = QComboBox()
+        package.addItems(footprint_names_for_type(PCB_CONNECTOR))
+        layout.addRow(self.tr('Footprint'), package)
+        fields = []
+        for index in range(4):
+            field = self._connector_net_field()
+            fields.append(field)
+            layout.addRow(self.tr('Net on pin {number}').format(number=index + 1), field)
+
+        def show_pins():
+            spec = resolve_footprint(PCB_CONNECTOR, package.currentText())
+            for index, field in enumerate(fields):
+                layout.setRowVisible(field, index < len(spec.pads))
+
+        package.currentTextChanged.connect(show_pins)
+        show_pins()
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
+                                   QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addRow(buttons)
+        if not dialog.exec():
+            return False
+        name = package.currentText()
+        spec = resolve_footprint(PCB_CONNECTOR, name)
+        nets = [field.currentText().strip() for field in fields[:len(spec.pads)]]
+        self.cancel_pair()
+        self.set_route_mode(False)
+        self.set_area_mode(False)
+        if position is not None:
+            return self.add_output_connector(name, nets, position)
+        self._pending_connector = (name, nets)
+        self.view.setFocus()
+        self.route_status.emit(self.tr('Click the board to place the connector. Esc cancels.'))
+        return True
+
+    def cancel_output_connector(self):
+        self._pending_connector = None
+        self.route_status.emit(self.tr('Connector placement cancelled'))
+
+    def add_output_connector(self, name, nets, position):
+        if name not in footprint_names_for_type(PCB_CONNECTOR):
+            return False
+        spec = resolve_footprint(PCB_CONNECTOR, name)
+        if len(nets) != len(spec.pads):
+            return False
+        position = self.snap_position(position)
+        references = {fp.reference for fp in self.board.footprints}
+        reference = self._connector_reference(references)
+        footprint = PcbFootprint(
+            reference, PCB_CONNECTOR, '', name, position.x(), position.y(),
+            0, spec.width_mm, spec.height_mm,
+            [PcbPad(number, net=net.strip(), **vars(pad))
+             for number, (pad, net) in enumerate(zip(spec.pads, nets), 1)],
+            silkscreen=list(spec.silkscreen),
+        )
+        self._push_undo()
+        self.board.footprints.append(footprint)
+        self._draw_board(fit=False)
+        self._footprint_items[reference].setSelected(True)
+        self.board_changed.emit(self.board)
+        self.route_status.emit(self.tr('Connector placed: {reference}').format(reference=reference))
+        return True
+
+    @staticmethod
+    def _connector_reference(references):
+        return next(f'J{i}' for i in range(1, len(references) + 2)
+                    if f'J{i}' not in references)
 
     def copy_selected(self):
         selected = self._selected_footprints()
@@ -2046,175 +2239,85 @@ class PcbEditorWidget(QWidget):
         self._update_route_preview(point)
         return True
 
-    def _autoroute_path(self, start, end, start_layers, end_layers, net):
-        """A* pequeño en dos capas; valida cada segmento y el diámetro de vía."""
-        outline = self.board.outline or (
-            0.0, 0.0, self.board.width_mm, self.board.height_mm)
-        origin_x, origin_y, width, height = outline
-        step = 1.0
-        max_x = max(0, round(width / step))
-        max_y = max(0, round(height / step))
-        layers = ('F.Cu', 'B.Cu')
-        copper = [entry for entry in self.board.copper_items() if entry[0].net != net]
-        for layer in sorted(layers, key=lambda layer: layer != self.active_layer):
-            if layer not in start_layers or layer not in end_layers:
-                continue
-            for corner in self._route_corners(QPointF(*start), QPointF(*end)):
-                points = list(dict.fromkeys((start, (corner.x(), corner.y()), end)))
-                track = PcbTrack(net, layer, self.track_width_mm, points)
-                if self.board.routing_error(track, copper) is None:
-                    return [(*point, layer) for point in points]
-        if max_x * max_y > 100000:
-            return None
+    def _autoroute_path(self, start, end, start_layers, end_layers, net, layers, direct_only):
+        return route_path(self.board, self.track_width_mm, start, end, start_layers,
+                          end_layers, net, layers, direct_only)
 
-        def grid(point):
-            return (max(0, min(max_x, round((point[0] - origin_x) / step))),
-                    max(0, min(max_y, round((point[1] - origin_y) / step))))
-
-        def point(node):
-            return (origin_x + node[0] * step, origin_y + node[1] * step)
-
-        start_grid = grid(start)
-        end_grid = grid(end)
-
-        def segment_clear(first, second, layer):
-            if first == second:
-                return True
-            return self.board.routing_error(PcbTrack(
-                net, layer, self.track_width_mm, [first, second]), copper) is None
-
-        def estimate(node):
-            return math.hypot(node[0] - end_grid[0], node[1] - end_grid[1])
-
-        starts = [(start_grid[0], start_grid[1], layer)
-                  for layer in layers if layer in start_layers]
-        targets = set(end_layers).intersection(layers)
-        if not starts or not targets:
-            return None
-        # ponytail: 1 mm grid, max 100k cells; finer/adaptive routing for dense boards.
-        queue = []
-        costs = {}
-        came_from = {}
-        for node in starts:
-            if segment_clear(start, point(node), node[2]):
-                costs[node] = 0
-                heappush(queue, (estimate(node), 0, node))
-
-        goal = None
-        while queue:
-            _, cost, node = heappop(queue)
-            if cost != costs.get(node):
-                continue
-            if (node[:2] == end_grid and node[2] in targets
-                    and segment_clear(point(node), end, node[2])):
-                goal = node
-                break
-            x, y, layer = node
-            for next_x, next_y in ((x - 1, y), (x + 1, y),
-                                   (x, y - 1), (x, y + 1),
-                                   (x - 1, y - 1), (x - 1, y + 1),
-                                   (x + 1, y - 1), (x + 1, y + 1)):
-                if not (0 <= next_x <= max_x and 0 <= next_y <= max_y):
-                    continue
-                next_node = (next_x, next_y, layer)
-                if not segment_clear(point(node), point(next_node), layer):
-                    continue
-                next_cost = cost + math.hypot(next_x - x, next_y - y)
-                if next_cost < costs.get(next_node, float('inf')):
-                    costs[next_node] = next_cost
-                    came_from[next_node] = node
-                    heappush(queue, (next_cost + estimate(next_node), next_cost, next_node))
-            other = 'B.Cu' if layer == 'F.Cu' else 'F.Cu'
-            next_node = (x, y, other)
-            via = PcbVia(*point(node), net=net,
-                         drill_mm=max(0.3, self.board.rules.min_drill_mm),
-                         diameter_mm=max(0.7, self.board.rules.min_drill_mm + 0.4))
-            if (node[:2] not in (start_grid, end_grid)
-                    and self.board.routing_error(via, copper) is None):
-                next_cost = cost + 12
-                if next_cost < costs.get(next_node, float('inf')):
-                    costs[next_node] = next_cost
-                    came_from[next_node] = node
-                    heappush(queue, (next_cost + estimate(next_node), next_cost, next_node))
-
-        if goal is None:
-            return None
-        nodes = [goal]
-        while nodes[-1] in came_from:
-            nodes.append(came_from[nodes[-1]])
-        nodes.reverse()
-        nodes = [(*point(node), node[2]) for node in nodes]
-        nodes.insert(0, (start[0], start[1], nodes[0][2]))
-        nodes.append((end[0], end[1], nodes[-1][2]))
-        simplified = []
-        for node in nodes:
-            if simplified and node == simplified[-1]:
-                continue
-            if len(simplified) >= 2 and node[2] == simplified[-1][2] == simplified[-2][2]:
-                first, second = simplified[-2], simplified[-1]
-                if ((second[0] - first[0]) * (node[1] - second[1])
-                        == (second[1] - first[1]) * (node[0] - second[0])):
-                    simplified[-1] = node
-                    continue
-            simplified.append(node)
-        return simplified
+    def _commit_autoroute(self, path, net, group_count):
+        tracks, vias = [], []
+        current_layer = path[0][2]
+        points = [path[0][:2]]
+        for x, y, layer in path[1:]:
+            if layer != current_layer:
+                if len(points) >= 2:
+                    tracks.append(PcbTrack(net, current_layer, self.track_width_mm, points))
+                vias.append(PcbVia(
+                    x, y, net, drill_mm=max(0.3, self.board.rules.min_drill_mm),
+                    diameter_mm=max(0.7, self.board.rules.min_drill_mm + 0.4)))
+                current_layer, points = layer, [(x, y)]
+            elif (x, y) != points[-1]:
+                points.append((x, y))
+        if len(points) >= 2:
+            tracks.append(PcbTrack(net, current_layer, self.track_width_mm, points))
+        if any(math.hypot(via.x_mm - prior.x_mm, via.y_mm - prior.y_mm)
+               < (via.drill_mm + prior.drill_mm) / 2 + self.board.rules.clearance_mm
+               for index, via in enumerate(vias) for prior in vias[:index]):
+            return False
+        copper = self.board.copper_items()
+        if any(self.board.routing_error(obj, copper) for obj in (*tracks, *vias)):
+            return False
+        track_count, via_count = len(self.board.tracks), len(self.board.vias)
+        self.board.tracks.extend(tracks)
+        self.board.vias.extend(vias)
+        if len(self.board._routing_groups(net)) < group_count:
+            return True
+        del self.board.tracks[track_count:]
+        del self.board.vias[via_count:]
+        return False
 
     def autoroute(self):
         self.cancel_route(announce=False)
-        pairs = self.board.unrouted_connections()
-        if not pairs:
+        if not self.board.unrouted_connections():
             self.route_status.emit(self.tr('No unrouted connections'))
             return False
-        routed = 0
-        failed = 0
         snapshot = self.board.to_dict()
-        for (start_footprint, start_pad), (end_footprint, end_pad) in pairs:
-            before_groups = len(self.board._routing_groups(start_pad.net))
-            before_tracks, before_vias = len(self.board.tracks), len(self.board.vias)
-            start_item = self._footprint_items.get(start_footprint.reference)
-            end_item = self._footprint_items.get(end_footprint.reference)
-            if start_item is None or end_item is None:
-                failed += 1
-                continue
-            start_point = start_item.mapToScene(
-                QPointF(start_pad.x_mm, start_pad.y_mm))
-            end_point = end_item.mapToScene(QPointF(end_pad.x_mm, end_pad.y_mm))
-            path = self._autoroute_path(
-                (start_point.x(), start_point.y()),
-                (end_point.x(), end_point.y()),
-                start_footprint.pad_layers(start_pad),
-                end_footprint.pad_layers(end_pad), start_pad.net)
-            if not path:
-                failed += 1
-                continue
-            current_layer = path[0][2]
-            points = [(path[0][0], path[0][1])]
-            for x, y, layer in path[1:]:
-                if layer != current_layer:
-                    if len(points) >= 2:
-                        self.board.tracks.append(PcbTrack(
-                            start_pad.net, current_layer,
-                            self.track_width_mm, points))
-                    self.board.vias.append(PcbVia(
-                        x, y, start_pad.net,
-                        drill_mm=max(0.3, self.board.rules.min_drill_mm),
-                        diameter_mm=max(0.7, self.board.rules.min_drill_mm + 0.4)))
-                    current_layer = layer
-                    points = [(x, y)]
-                elif points[-1] != (x, y):
-                    points.append((x, y))
-            if len(points) >= 2:
-                self.board.tracks.append(PcbTrack(
-                    start_pad.net, current_layer, self.track_width_mm, points))
-            if len(self.board._routing_groups(start_pad.net)) < before_groups:
-                routed += 1
-            else:
-                del self.board.tracks[before_tracks:]
-                del self.board.vias[before_vias:]
-                failed += 1
+        preferred = self.active_layer if self.active_layer in ('F.Cu', 'B.Cu') else 'F.Cu'
+        other = 'B.Cu' if preferred == 'F.Cu' else 'F.Cu'
+        nets = [net for net, pads in self.board.pads_by_net().items() if len(pads) > 1]
+        routed = 0
+        passes = (((preferred,), True), ((preferred,), False),
+                  ((other,), True), ((other,), False), ((preferred, other), False))
+
+        for layers, direct_only in passes:
+            for net in nets:
+                groups = self.board._routing_groups(net)
+                while len(groups) > 1:
+                    endpoints = [
+                        [(fp.pad_position(pad), fp.pad_layers(pad)) for fp, pad in group
+                         if set(fp.pad_layers(pad)).intersection(layers)]
+                        for group in groups
+                    ]
+                    candidates = sorted(
+                        ((math.dist(start[0], end[0]), start, end)
+                         for index, group in enumerate(endpoints)
+                         for following in endpoints[index + 1:]
+                         for start in group for end in following),
+                        key=lambda candidate: candidate[0],
+                    )
+                    for _, (start, start_layers), (end, end_layers) in candidates:
+                        path = self._autoroute_path(
+                            start, end, start_layers, end_layers, net, layers, direct_only)
+                        if path and self._commit_autoroute(path, net, len(groups)):
+                            updated = self.board._routing_groups(net)
+                            routed += len(groups) - len(updated)
+                            groups = updated
+                            break
+                    else:
+                        break
         if not routed:
             self.route_status.emit(self.tr('Autoroute could not route connections'))
             return False
+        failed = len(self.board.unrouted_connections())
         self._push_undo(snapshot)
         self._draw_board(fit=False)
         self.board_changed.emit(self.board)
@@ -2232,6 +2335,8 @@ class PcbEditorWidget(QWidget):
             self.route_status.emit(self.tr('Track routing cancelled'))
 
     def _draw_board(self, fit=True):
+        self._move_refresh_timer.stop()
+        self._pending_connector = None
         self.cancel_pair()
         self._clear_route_preview()
         self._invalidate_drc()
@@ -2266,6 +2371,17 @@ class PcbEditorWidget(QWidget):
         self._sync_layer_controls()
         if fit:
             self.fit_board()
+        self._update_info()
+
+    def _queue_move_refresh(self):
+        # Rebuilding scene items or moving scrollbars inside itemChange can
+        # re-enter the same mouse move before Qt finishes setting positions.
+        if not self._move_refresh_timer.isActive():
+            self._move_refresh_timer.start(0)
+
+    def _refresh_moved_items(self):
+        self.update_scene_rect()
+        self.refresh_ratsnest()
         self._update_info()
 
     def update_scene_rect(self):
@@ -2303,7 +2419,8 @@ class PcbEditorWidget(QWidget):
         scene_rect = rects[0] if rects else QRectF(-50.0, -40.0, 100.0, 80.0)
         for rect in rects[1:]:
             scene_rect = scene_rect.united(rect)
-        self.scene.setSceneRect(scene_rect)
+        if scene_rect != self.scene.sceneRect():
+            self.scene.setSceneRect(scene_rect)
 
     def refresh_ratsnest(self):
         for line in self._ratsnest:
@@ -2479,7 +2596,7 @@ class PcbEditorWidget(QWidget):
                 footprint.x_mm, footprint.y_mm,
                 footprint.angle, footprint.side,
             )
-            for footprint in self.board.footprints
+            for footprint in self.board.footprints if footprint.component_type != PCB_CONNECTOR
         }
         self.board = build_pcb_board(self.source_scene)
         self.board.outline = outline
@@ -2503,9 +2620,20 @@ class PcbEditorWidget(QWidget):
                     for pad in preserved.pads:
                         pad.net = nets.get(pad.number, '?')
                     self.board.footprints[index] = preserved
+                elif old.model_3d is not None:
+                    aligned = aligned_step_model(old.model_3d, footprint.footprint_name)
+                    if aligned is not old.model_3d:
+                        footprint.model_3d = aligned
             warning = self.board.footprints[index].package_warning()
             if warning:
                 self.board.warnings.append(warning)
+        references = {fp.reference for fp in self.board.footprints}
+        for connector in previous.footprints:
+            if connector.component_type == PCB_CONNECTOR:
+                if connector.reference in references:
+                    connector.reference = self._connector_reference(references)
+                references.add(connector.reference)
+                self.board.footprints.append(connector)
         self.board.warnings.append(self.tr('Copper retained on regeneration; run DRC after schematic changes.'))
         self.board_changed.emit(self.board)
         self._draw_board()

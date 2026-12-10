@@ -394,8 +394,51 @@ def test_live_tick_updates_multimeter_from_voltage_array():
         })
 
         assert meter.meter_reading == 1.5
+        # The transient solver may take much smaller steps near a transition.
+        window.simulation._update_items_from_live({
+            'time': [0.0, 0.1, 1.0],
+            'voltages': {'N': [0.0, 0.2, 2.0]},
+        })
+        assert abs(meter.meter_reading - 1.0) < 1e-12
+        meter.meter_coupling = 'AC'
+        window.simulation._update_items_from_live({
+            'time': [0.0, 0.1, 1.0],
+            'voltages': {'N': [0.0, 0.2, 2.0]},
+        })
+        assert abs(meter.meter_reading - (1 / 3) ** 0.5) < 1e-12
     finally:
         window.close()
+
+
+def test_grounded_positive_terminal_shows_voltage_across_capacitor():
+    scene = CircuitScene()
+    capacitor = scene.place_component('C_ELECTROLYTIC', QPointF(), name='C1')
+    from nodalab.ui.simulation_controller import SimulationController
+    assert SimulationController._display_voltage(capacitor, 0.0, -16.0) == 16.0
+
+
+def test_switching_to_pcb_preserves_running_ac_and_dc_simulations():
+    for source in ('VAC', 'V'):
+        window = MainWindow()
+        try:
+            scene = window.scene
+            scene.place_component(source, QPointF(), name='V1', value=5.0,
+                                  node1='0', node2='rail')
+            meter = scene.place_component('MULTIMETER', QPointF(0, 180), name='M1',
+                                          node1='rail', node2='0')
+            controller = window.simulation
+            controller._toggle_simulation(True)
+            controller._sim_timer.stop()
+            window._open_pcb_editor()
+            assert window.scene is None
+            controller._tick_simulation()
+            assert controller._sim_running
+            if source == 'VAC':
+                assert controller._live_state['t'] > 0
+            else:
+                assert abs(meter.meter_reading - 5.0) < 1e-9
+        finally:
+            window.close()
 
 
 def test_component_picker_scales_external_board_preview_to_fit():
@@ -789,6 +832,7 @@ def test_pcb_scene_expands_when_footprint_moves_outside_initial_bounds():
         width_mm=2.0, height_mm=2.0)])
     editor = PcbEditorWidget(board=board)
     editor._footprint_items['R1'].setPos(200.0, 150.0)
+    _APP.processEvents()
 
     rect = editor.scene.sceneRect()
     assert rect.right() > 200.0 and rect.bottom() > 150.0
@@ -983,6 +1027,134 @@ def test_pcb_autoroute_uses_one_bend_between_unobstructed_pads():
         assert track.points == [(24.5, 8.25), (11.125, 21.625), (11.125, 29.75)]
         assert not board.vias
         assert not board.check_drc()
+    finally:
+        editor.close()
+
+
+def test_autorouter_can_start_from_another_pad_in_a_connected_group():
+    board = PcbBoard(outline=(0, 0, 24, 24), footprints=[
+        PcbFootprint(ref, 'R', '', '', x, y, 0, 2, 2, [PcbPad(1, 0, 0, 'X')])
+        for ref, x, y in (('A', 5, 5), ('B', 16, 5), ('C', 18, 15))
+    ], tracks=[
+        PcbTrack('X', 'B.Cu', .25, [(5, 5), (16, 5)]),
+        PcbTrack('WALL', 'F.Cu', .5, [(10, 0), (10, 24)]),
+    ])
+    editor = PcbEditorWidget(board=board)
+    try:
+        assert editor.autoroute()
+        new_track, = board.tracks[2:]
+        assert new_track.layer == 'F.Cu'
+        assert {new_track.points[0], new_track.points[-1]} == {(16, 5), (18, 15)}
+        assert not board.vias and not board.unrouted_connections()
+    finally:
+        editor.close()
+
+
+def test_autorouter_takes_a_smooth_detour_before_switching_layers():
+    board = PcbBoard(outline=(0, 0, 24, 24), footprints=[
+        PcbFootprint(ref, 'R', '', '', x, 5, 0, 2, 2, [PcbPad(1, 0, 0, 'X')])
+        for ref, x in (('A', 4), ('B', 20))
+    ], tracks=[PcbTrack('WALL', 'F.Cu', .5, [(12, 2), (12, 8)])])
+    editor = PcbEditorWidget(board=board)
+    try:
+        assert editor.autoroute()
+        new_track, = board.tracks[1:]
+        assert new_track.layer == 'F.Cu'
+        assert 3 <= len(new_track.points) <= 5
+        assert not board.vias
+        assert not any(issue.severity == 'error' for issue in board.check_drc())
+    finally:
+        editor.close()
+
+
+def test_output_connectors_keep_nets_and_placement_when_regenerated():
+    from nodalab.pcb import PCB_CONNECTOR, footprint_names_for_type
+
+    scene = CircuitScene()
+    scene.place_component('R', QPointF(), name='R1', node1='+12V', node2='0')
+    editor = PcbEditorWidget(source_scene=scene)
+    try:
+        name = next(name for name in footprint_names_for_type(PCB_CONNECTOR)
+                    if name.startswith('TRT-03'))
+        assert editor.add_output_connector(name, ['+12V', '0', '-12V'], QPointF(35.2, 10.1))
+        connector = editor.board.footprints[-1]
+        assert (connector.reference, connector.x_mm, connector.y_mm) == ('J1', 35, 10)
+        editor.apply_properties(connector.pads[2], {'net': '+5V'})
+        editor._regenerate()
+        saved = PcbBoard.from_dict(editor.board.to_dict())
+        pins = next(fp for fp in saved.footprints if fp.reference == 'J1')
+        assert [pad.net for pad in pins.pads] == ['+12V', '0', '+5V']
+        assert (pins.x_mm, pins.y_mm) == (35, 10)
+    finally:
+        editor.close()
+
+
+def test_output_connector_pad_can_be_selected_and_edited_in_pcb_inspector():
+    from PyQt6.QtTest import QTest
+    from nodalab.pcb import PCB_CONNECTOR, footprint_names_for_type
+
+    window = MainWindow()
+    try:
+        window._open_pcb_editor()
+        editor = window._active_pcb_editor()
+        name = next(name for name in footprint_names_for_type(PCB_CONNECTOR)
+                    if name.startswith('TRT-03'))
+        assert editor.add_output_connector(name, ['+12V', '0', '-12V'], QPointF(35, 10))
+        connector = editor._footprint_items['J1']
+        pad = connector.footprint.pads[0]
+        editor.scene.clearSelection()
+        connector.pad_items[0].setSelected(True)
+        table = window.prop_table
+        row = next(row for row in range(table.rowCount())
+                   if table.item(row, 0).text() == window.tr('Net'))
+        field = table.cellWidget(row, 1)
+        assert field.currentText() == '+12V'
+        line = field.lineEdit()
+        line.selectAll()
+        QTest.keyClicks(line, 'NEW_RAIL')
+        assert line.text() == 'NEW_RAIL'
+        assert pad.net == '+12V'
+        QTest.keyClick(line, Qt.Key.Key_Return)
+        _APP.processEvents()
+        assert pad.net == 'NEW_RAIL'
+    finally:
+        window.close()
+
+
+def test_pcb_shortcuts_open_3d_model_and_board_view(monkeypatch):
+    from PyQt6.QtTest import QTest
+
+    editor = PcbEditorWidget(board=PcbBoard())
+    opened = []
+    monkeypatch.setattr(editor, 'edit_model_3d', lambda: opened.append('model'))
+    monkeypatch.setattr(editor, 'show_3d', lambda: opened.append('board'))
+    QTest.keyClick(editor.view, Qt.Key.Key_M)
+    QTest.keyClick(editor.view, Qt.Key.Key_3)
+    assert opened == ['model', 'board']
+    editor.close()
+
+
+def test_pcb_context_menu_selects_footprint_for_3d_model(monkeypatch):
+    from PyQt6.QtGui import QContextMenuEvent
+
+    scene = CircuitScene()
+    scene.place_component('R', QPointF(), name='R1')
+    editor = PcbEditorWidget(source_scene=scene)
+    editor.show()
+    _APP.processEvents()
+    footprint = editor._footprint_items['R1']
+    seen = []
+    try:
+        monkeypatch.setattr(editor, 'edit_model_3d',
+                            lambda: seen.extend(editor._selected_footprints()))
+        def trigger_model(menu, position):
+            next(action for action in menu.actions() if action.text().endswith('\tM')).trigger()
+        monkeypatch.setattr(QMenu, 'exec', trigger_model)
+        pos = editor.view.mapFromScene(footprint.pos())
+        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, pos,
+                                  editor.view.viewport().mapToGlobal(pos))
+        QApplication.sendEvent(editor.view.viewport(), event)
+        assert seen == [footprint.footprint]
     finally:
         editor.close()
 

@@ -10,13 +10,15 @@ import csv
 import io
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Tuple
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QPainterPath, QPainterPathStroker, QTransform
 
 from nodalab.pcb_model import PcbModel
+
+from nodalab.analog_parts import DIODE_MODELS, NTC_MODELS, RTD_RESISTANCES
 
 
 MM_PER_MIL = 0.0254
@@ -95,6 +97,7 @@ class FootprintSpec:
     width_mm: float
     height_mm: float
     silkscreen: Tuple[PcbSilk, ...] = ()
+    step_alignment: tuple[str, tuple[float, float, float]] | None = None
 
 
 @dataclass
@@ -735,6 +738,59 @@ def _silk_box(width, height):
     return PcbSilk('polyline', ((-x, -y), (x, -y), (x, y), (-x, y), (-x, -y)))
 
 
+def _polarity_mark(x, y, positive):
+    marks = (PcbSilk('polyline', ((x - 0.65, y), (x + 0.65, y))),)
+    if positive:
+        marks += (PcbSilk('polyline', ((x, y - 0.65), (x, y + 0.65))),)
+    return marks
+
+
+def _polarized_radial(diameter):
+    name = f'C_Radial_D{diameter}_P5.0mm_Polarized'
+    radius = diameter / 2 + 0.45
+    return FootprintSpec(
+        name, _pads(((-2.5, 0), (2.5, 0)), 2.1, 2.1, 1.0), diameter, diameter,
+        (PcbSilk('circle', ((-radius, -radius), (radius, radius))),
+         *_polarity_mark(-radius - 1.25, 0, True)),
+        ('C7-C8_2200uF_25V_D13_H25_P5.00.stp', (0.020, 0, 0)) if diameter == 13 else None,
+    )
+
+
+def _screw_terminal(poles):
+    name = f'TRT-0{poles} Screw Terminal {poles}P P5.08'
+    width = 5.0 * poles
+    silk = _silk_box(width + 0.6, 8.6)
+    outline = PcbSilk('polyline', tuple((x, y + 0.5) for x, y in silk.points))
+    return FootprintSpec(
+        name, _pads((((index - (poles - 1) / 2) * 5.08, 0) for index in range(poles)),
+                    2.7, 2.7, 1.5), width, 8.0,
+        (outline, PcbSilk('polyline', ((-width / 2, 5.25), (width / 2, 5.25)))),
+        (f'T1_Bornera_{poles}P_P5.08_TRT-0{poles}-referencia.stp',
+         (0 if poles == 2 else -0.04, 0.5, 0)),
+    )
+
+
+_RT1_WOG = FootprintSpec(
+    'RT1 2W06 WOG P5.08x5.08',
+    _pads(((-2.54, 2.54), (2.54, 2.54), (2.54, -2.54), (-2.54, -2.54)),
+          2.25, 2.25, 1.10),
+    9.5, 9.5,
+    (PcbSilk('circle', ((-5.1, -5.1), (5.1, 5.1))),
+     *_polarity_mark(-2.54, 5.7, True), *_polarity_mark(2.54, -5.7, False),
+     PcbSilk('polyline', ((2, 5.8), (2.35, 5.6), (2.7, 5.8), (3.05, 5.6))),
+     PcbSilk('polyline', ((-3.05, -5.6), (-2.7, -5.8), (-2.35, -5.6), (-2, -5.8)))),
+    ('RT1_2W06_WOG_P5.08x5.08.stp', (0.001, -0.361, 0)),
+)
+_TERMINAL_2P, _TERMINAL_3P = _screw_terminal(2), _screw_terminal(3)
+_TRANSFORMER_2P = 'Transformer TRT-02 + TRT-02 P5.08'
+_TRANSFORMER_3P = 'Transformer CT TRT-02 + TRT-03 P5.08'
+_TRANSFORMER_TERMINALS = {
+    _TRANSFORMER_2P: (_TERMINAL_2P, _TERMINAL_2P),
+    _TRANSFORMER_3P: (_TERMINAL_2P, _TERMINAL_3P),
+}
+_TERMINAL_ROW_Y = (-9.0, 9.0)
+
+
 def _axial_silk(width, height, cathode=False):
     lines = [_silk_box(width, height),
              PcbSilk('polyline', ((-5.08, 0), (-width / 2, 0))),
@@ -885,6 +941,18 @@ FOOTPRINT_LIBRARY: Dict[str, FootprintSpec] = {
     spec.name: spec for spec in FOOTPRINT_SPECS.values()
 }
 FOOTPRINT_LIBRARY.update({
+    'TO-220-3 Vertical P2.54mm': _inline('TO-220-3 Vertical P2.54mm', 3,
+                                        width=10.0, height=4.6, pad_size=1.9, drill=1.1),
+    'C_Ceramic_Disc_P5.08mm': _inline('C_Ceramic_Disc_P5.08mm', 2, pitch=5.08,
+                                    width=7.5, height=2.5, pad_size=1.8, drill=0.8),
+    **{spec.name: spec for spec in (_polarized_radial(10), _polarized_radial(13),
+                                    _RT1_WOG, _TERMINAL_2P, _TERMINAL_3P)},
+    **{name: FootprintSpec(
+        name, tuple(replace(pad, y_mm=pad.y_mm + y)
+                    for spec, y in zip(parts, _TERMINAL_ROW_Y) for pad in spec.pads),
+        max(spec.width_mm for spec in parts),
+        _TERMINAL_ROW_Y[1] - _TERMINAL_ROW_Y[0] + max(spec.height_mm for spec in parts),
+    ) for name, parts in _TRANSFORMER_TERMINALS.items()},
     'R_0805': _smd_two_pad('R_0805', 2.0, 2.0, 1.25, 1.1, 0.9),
     'C_0805': _smd_two_pad('C_0805', 2.0, 2.0, 1.25, 1.1, 0.9),
     'LED_0805': _smd_two_pad('LED_0805', 2.0, 2.0, 1.25, 1.1, 0.9),
@@ -900,6 +968,8 @@ FOOTPRINT_OPTIONS: Dict[str, Tuple[str, ...]] = {
 FOOTPRINT_OPTIONS.update({
     'R': ('R_Axial_P10.16mm', 'R_0805'),
     'C': ('C_Radial_P5.08mm', 'C_0805'),
+    'C_ELECTROLYTIC': ('C_Radial_D10_P5.0mm_Polarized', 'C_Radial_D13_P5.0mm_Polarized'),
+    'C_CERAMIC': ('C_Ceramic_Disc_P5.08mm', 'C_0805'),
     'LED': ('LED_THT_D5.0mm', 'LED_0805'),
     'IC555': ('DIP-8 W7.62mm', 'SOIC-8 1.27mm'),
 })
@@ -932,6 +1002,9 @@ for component_types, name, coords, width, height, silk in (
         (('XFMR',), 'NODALAB_Transformer_4pin_P15.24_R10.16',
          ((-7.62, -5.08), (-7.62, 5.08), (7.62, -5.08), (7.62, 5.08)), 20, 16,
          (_silk_box(20, 16), _silk_box(8, 13))),
+        (('XFMR_CT',), 'NODALAB_Transformer_CT_5pin_P15.24_R10.16',
+         ((-7.62, -5.08), (-7.62, 5.08), (7.62, -5.08), (7.62, 5.08), (7.62, 0)),
+         20, 16, (_silk_box(20, 16), _silk_box(8, 13))),
         (('BRIDGE',), 'NODALAB_Bridge_Inline4_P2.54',
          ((-3.81, 0), (-1.27, 0), (1.27, 0), (3.81, 0)), 11, 5,
          (_silk_box(11, 5), PcbSilk('polyline', ((-4.5, -1.5), (-3.5, -1.5))))),
@@ -939,8 +1012,20 @@ for component_types, name, coords, width, height, silk in (
     spec = FootprintSpec(name, _pads(coords, 1.8, 1.8, 0.8), width, height, silk)
     FOOTPRINT_LIBRARY[name] = spec
     for component_type in component_types:
-        FOOTPRINT_OPTIONS[component_type] += (name,)
+        FOOTPRINT_OPTIONS[component_type] = FOOTPRINT_OPTIONS.get(component_type, ()) + (name,)
 
+FOOTPRINT_OPTIONS['BRIDGE'] += (_RT1_WOG.name,)
+FOOTPRINT_OPTIONS['XFMR'] += (_TRANSFORMER_2P,)
+FOOTPRINT_OPTIONS['XFMR_CT'] += (_TRANSFORMER_3P,)
+for spec in (_TERMINAL_2P, _TERMINAL_3P):
+    FOOTPRINT_OPTIONS[spec.name] = (spec.name,)
+
+PCB_CONNECTOR = 'PCB_CONNECTOR'
+_OUTPUT_HEADERS = tuple(_inline(f'Pin header 1x{count} P2.54', count, height=2.9,
+                                pad_size=1.8, drill=1.0) for count in range(1, 5))
+FOOTPRINT_LIBRARY.update({spec.name: spec for spec in _OUTPUT_HEADERS})
+FOOTPRINT_OPTIONS[PCB_CONNECTOR] = tuple(
+    spec.name for spec in (_TERMINAL_2P, _TERMINAL_3P, *_OUTPUT_HEADERS))
 
 def _sot23(name: str, pad_count: int) -> FootprintSpec:
     if pad_count == 3:
@@ -967,12 +1052,30 @@ FOOTPRINT_LIBRARY.update({
     'SOT-23-3': _sot23('SOT-23-3', 3),
     'SOT-23-5': _sot23('SOT-23-5', 5),
     'RTD Wire Pads P2.54mm': _inline('RTD Wire Pads P2.54mm', 2),
-
+    'NTC Radial P2.54mm': _inline('NTC Radial P2.54mm', 2,
+                                 width=4.5, height=3.2, pad_size=1.6, drill=0.8),
+    'DO-35 axial P10.16mm': FootprintSpec(
+        'DO-35 axial P10.16mm',
+        _pads(((-5.08, 0.0), (5.08, 0.0)), 1.6, 1.6, 0.8),
+        11.8, 2.4, _axial_silk(4.3, 2.1, cathode=True)),
+    'DO-41 axial P10.16mm': FootprintSpec(
+        'DO-41 axial P10.16mm',
+        _pads(((-5.08, 0.0), (5.08, 0.0)), 1.8, 1.8, 1.0),
+        12.0, 3.4, _axial_silk(5.2, 2.7, cathode=True)),
+    'SMA DO-214AC': FootprintSpec(
+        'SMA DO-214AC',
+        (PadSpec(-2.0, 0, 1.8, 1.6, 'roundrect', 0.0, 'smd', ('F.Cu',)),
+         PadSpec(2.0, 0, 1.8, 1.6, 'roundrect', 0.0, 'smd', ('F.Cu',))),
+        6.0, 3.0, (PcbSilk('polyline', ((1.0, -1.45), (-3.2, -1.45),
+                                       (-3.2, 1.45), (1.0, 1.45))),)),
 })
 
 # For each physical pad, give the schematic pin index (0 means unused).
 # The ordered keys give the compatible packages, starting with the default.
 _PAD_TO_PIN = {
+    '7805': {'TO-220-3 Vertical P2.54mm': (1, 2, 3)},
+    '7812': {'TO-220-3 Vertical P2.54mm': (1, 2, 3)},
+    '7912': {'TO-220-3 Vertical P2.54mm': (2, 1, 3)},
     'LM741': {'DIP-8 W7.62mm': (0, 2, 3, 5, 0, 1, 4, 0)},
     'TL081': {
         'DIP-8 W7.62mm': (0, 2, 3, 5, 0, 1, 4, 0),
@@ -984,7 +1087,18 @@ _PAD_TO_PIN = {
     'MMBT3904': {'SOT-23-3': (3, 2, 1)},
     'MMBT3906': {'SOT-23-3': (3, 2, 1)},
     '2N7002': {'SOT-23-3': (3, 2, 1)},
-    'PT100': {'RTD Wire Pads P2.54mm': (1, 2)},
+    'BC547B': {'TO-92 Inline P1.27mm': (1, 3, 2)},
+    'BC557B': {'TO-92 Inline P1.27mm': (1, 3, 2)},
+    'BC847B': {'SOT-23-3': (3, 2, 1)},
+    'BC857B': {'SOT-23-3': (3, 2, 1)},
+    '1N4148': {'DO-35 axial P10.16mm': (1, 2)},
+    '1N4007': {'DO-41 axial P10.16mm': (1, 2)},
+    'BAT54': {'SOT-23-3': (1, 0, 2)},
+    'SS14': {'SMA DO-214AC': (2, 1)},
+    **{kind: {'DO-41 axial P10.16mm': (1, 2)}
+       for kind, model in DIODE_MODELS.items() if model.breakdown},
+    **dict.fromkeys(NTC_MODELS, {'NTC Radial P2.54mm': (1, 2)}),
+    **dict.fromkeys(RTD_RESISTANCES, {'RTD Wire Pads P2.54mm': (1, 2)}),
     'LM35': {
         'TO-92 Inline P1.27mm': (3, 1, 2),
         'SOIC-8 1.27mm': (1, 0, 0, 2, 0, 0, 0, 3),
@@ -994,13 +1108,53 @@ _PAD_TO_PIN = {
         'SOT-23-5': (1, 3, 0, 3, 2),  # SHUTDOWN tied to V+ (always enabled).
         'SOIC-8 1.27mm': (1, 0, 0, 2, 3, 0, 0, 3),
     },
+    'TMP37': {
+        'TO-92 Inline P1.27mm': (3, 1, 2),
+        'SOT-23-5': (1, 3, 0, 3, 2),
+    },
 }
 FOOTPRINT_OPTIONS.update({kind: tuple(packages) for kind, packages in _PAD_TO_PIN.items()})
+_PAD_TO_PIN.update({
+    # Physical pad order follows the labeled STEP: +, AC1, −, AC2.
+    'BRIDGE': {_RT1_WOG.name: (3, 1, 4, 2)},
+    # Secondary screw terminals are ordered S1, CT, S2.
+    'XFMR_CT': {_TRANSFORMER_3P: (1, 2, 3, 5, 4)},
+})
 
 
 def footprint_pin_map(component_type: str, spec: FootprintSpec) -> Tuple[int, ...]:
     return _PAD_TO_PIN.get(component_type, {}).get(
         spec.name, tuple(range(1, len(spec.pads) + 1)))
+
+
+def aligned_step_model(model: PcbModel, footprint_name: str) -> PcbModel:
+    # STEP import centers the bounding box in XY; these offsets align its leads.
+    spec = FOOTPRINT_LIBRARY.get(footprint_name)
+    if spec is not None and spec.step_alignment is not None:
+        filename, offset = spec.step_alignment
+        if model.name.casefold() == filename.casefold():
+            return replace(model, offset=offset, rotation=(0.0, 0.0, 0.0))
+    return model
+
+
+def physical_footprints(footprint: PcbFootprint) -> list[PcbFootprint]:
+    pieces = _TRANSFORMER_TERMINALS.get(footprint.footprint_name)
+    if pieces is None:
+        return [footprint]
+    result = []
+    first_pad = 0
+    for suffix, spec, row_y in zip(('PRI', 'SEC'), pieces, _TERMINAL_ROW_Y):
+        origin = footprint.transform().map(QPointF(0, row_y))
+        pads = [PcbPad(index + 1, net=footprint.pads[first_pad + index].net, **vars(pad))
+                for index, pad in enumerate(spec.pads)]
+        result.append(replace(
+            footprint, reference=f'{footprint.reference}.{suffix}', component_type=spec.name,
+            value='', footprint_name=spec.name, x_mm=origin.x(), y_mm=origin.y(),
+            width_mm=spec.width_mm, height_mm=spec.height_mm, pads=pads,
+            silkscreen=list(spec.silkscreen), model_3d=None,
+        ))
+        first_pad += len(spec.pads)
+    return result
 
 
 def normalize_footprint_name(name: str) -> str:
@@ -1047,7 +1201,7 @@ def _item_value(item) -> str:
     from nodalab.ui.style import format_si_value
 
     # Is, beta and similar simulation parameters are not BOM values.
-    if item.comp_type not in ('R', 'C', 'L', 'POT'):
+    if item.comp_type not in ('R', 'C', 'C_ELECTROLYTIC', 'C_CERAMIC', 'L', 'POT'):
         return item.comp_type
     value = getattr(item, "value", 0.0)
     unit = getattr(item, "unit", "")
@@ -1134,7 +1288,7 @@ def build_pcb_board(scene, placement_scale: float = 0.10,
             pad_type=pad.pad_type,
             layers=pad.layers,
         ) for index, pad in enumerate(spec.pads, 1)]
-        board.footprints.append(PcbFootprint(
+        footprint = PcbFootprint(
             reference=item.name,
             component_type=item.comp_type,
             value=_item_value(item),
@@ -1147,5 +1301,6 @@ def build_pcb_board(scene, placement_scale: float = 0.10,
             pads=pads,
             side='F.Cu',
             courtyard_margin_mm=0.25,
-        ))
+        )
+        board.footprints.extend(physical_footprints(footprint))
     return board

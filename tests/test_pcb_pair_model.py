@@ -1,6 +1,7 @@
 import pytest
 
 from PyQt6.QtCore import QPointF
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QApplication
 from nodalab.pcb import PcbBoard, PcbFootprint, PcbPad, PcbTrack
 from nodalab.pcb_model import PcbModel
@@ -51,6 +52,31 @@ def test_pair_rejects_obstacles_and_swapped_targets():
     assert board.tracks == [obstacle]
 
 
+def test_footprint_move_defers_scene_refresh_until_positions_are_set(monkeypatch):
+    editor = PcbEditorWidget(board=_board())
+    try:
+        moved = editor._footprint_items['A']
+        prior = editor.scene.sceneRect()
+        refreshed = []
+        original = editor.refresh_ratsnest
+
+        def record_refresh():
+            refreshed.append(moved.pos())
+            original()
+
+        monkeypatch.setattr(editor, 'refresh_ratsnest', record_refresh)
+        moved.setPos(QPointF(24, 20))
+        moved.setPos(QPointF(45, 18))
+        assert moved.footprint.x_mm == 45
+        assert moved.footprint.y_mm == 18
+        assert editor.scene.sceneRect() == prior and not refreshed
+        _APP.processEvents()
+        assert refreshed == [QPointF(45, 18)]
+        assert editor.scene.sceneRect().contains(QPointF(65, 18))
+    finally:
+        editor.close()
+
+
 def test_component_mesh_is_portable_and_rendered_in_preview():
     board = _board()
     board.footprints[0].model_3d = PcbModel.from_dict({
@@ -64,6 +90,36 @@ def test_component_mesh_is_portable_and_rendered_in_preview():
     restored = PcbBoard.from_dict(board.to_dict())
     assert restored.footprints[0].model_3d == board.footprints[0].model_3d
     preview = PcbPreview(restored)
-    assert preview._models['F.Cu']
+    assert len(preview._faces) == 1
     assert not preview.grab().isNull()
     assert restored.footprints[1].model_3d is None
+
+
+def test_board_occludes_step_mesh_by_depth_on_both_sides():
+    board = PcbBoard(outline=(0, 0, 20, 20), footprints=[
+        PcbFootprint('R1', 'R', '', '', 10, 10, 0, 8, 6, silkscreen=[]),
+    ])
+    board.footprints[0].model_3d = PcbModel(
+        'two faces.step',
+        ((-4, -4, 2), (4, -4, 2), (0, 4, 2),
+         (-4, -4, -4), (4, -4, -4), (0, 4, -4)),
+        ((0, 1, 2), (3, 4, 5)), ((255, 0, 0), (0, 0, 255)),
+    )
+    for layer in board.layers:
+        if layer.name == 'F.Mask':
+            layer.color = '#765086'
+        elif layer.name == 'B.Mask':
+            layer.color = '#b5763e'
+    preview = PcbPreview(board)
+    preview.resize(520, 400)
+    for back, expected_mask in ((False, '#765086'), (True, '#b5763e')):
+        preview.view_side(back)
+        image = preview.grab().toImage()
+        center = image.pixelColor(image.width() // 2, image.height() // 2)
+        if back:
+            assert center.blue() > 200 and center.red() == 0
+        else:
+            assert center.red() > 200 and center.blue() == 0
+        edge = image.pixelColor(image.width() // 2 + image.height() // 5,
+                                image.height() // 2)
+        assert edge == QColor(expected_mask)

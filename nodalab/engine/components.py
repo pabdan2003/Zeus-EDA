@@ -530,6 +530,18 @@ class MOSFET(Component):
 # ──────────────────────────────────────────────
 # Op-Amp ideal (modelo macromodelo lineal)
 # ──────────────────────────────────────────────
+class FixedRegulator(Component):
+    """Three-terminal regulator with typical dropout and nominal output."""
+
+    def __init__(self, name, vcc, gnd, n_out, *, output, dropout, quiescent):
+        super().__init__(name)
+        self.vcc, self.gnd, self.n_out = vcc, gnd, n_out
+        self.output, self.dropout, self.quiescent = output, dropout, quiescent
+
+    def needs_branch(self):
+        return True
+
+
 class PoweredAnalogOutput(Component):
     """A nominal op-amp or analog temperature sensor with explicit supply rails."""
 

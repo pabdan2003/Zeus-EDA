@@ -604,6 +604,11 @@
 </context>
 <context>
     <name>ComponentDialog</name>
+    <message><source>Primary (V RMS)</source><translation>Primario (V RMS)</translation></message>
+    <message><source>Secondary, end to end (V RMS)</source><translation>Secundario entre extremos (V RMS)</translation></message>
+    <message><source>Each half (V RMS)</source><translation>Cada mitad (V RMS)</translation></message>
+    <message><source>Positive terminal (+)</source><translation>Terminal positivo (+)</translation></message>
+    <message><source>Negative terminal (−)</source><translation>Terminal negativo (−)</translation></message>
     <message>
         <source>Temperature (°C)</source>
         <translation>Temperatura (°C)</translation>
@@ -885,6 +890,9 @@ compuerta.</translation>
 </context>
 <context>
     <name>ComponentPickerDialog</name>
+    <message><source>Electrolytic capacitor</source><translation>Capacitor electrolítico</translation></message>
+    <message><source>Ceramic capacitor</source><translation>Capacitor cerámico</translation></message>
+    <message><source>Center-tapped transformer</source><translation>Transformador con toma central</translation></message>
     <message>
         <location filename="../ui/dialogs/component_picker_dialog.py" line="52"/>
         <source>Select Component — {category}</source>
@@ -1309,6 +1317,7 @@ compuerta.</translation>
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>3D View (3)</source><translation>Vista 3D (3)</translation></message>
     <message><source>3D model…</source><translation>Modelo 3D…</translation></message>
     <message><source>Pair</source><translation>Par dif.</translation></message>
     <message><source>Route a differential pair</source><translation>Rutear un par diferencial</translation></message>
@@ -3343,6 +3352,11 @@ Edita los colores y haz clic en «Recargar lista» para verla en el selector.</t
 </context>
 <context>
     <name>PcbEditorWidget</name>
+    <message><source>Add output connector…</source><translation>Añadir conector de salida…</translation></message>
+    <message><source>Net on pin {number}</source><translation>Red del pin {number}</translation></message>
+    <message><source>Click the board to place the connector. Esc cancels.</source><translation>Haz clic en la placa para colocar el conector. Esc cancela.</translation></message>
+    <message><source>Connector placement cancelled</source><translation>Colocación del conector cancelada</translation></message>
+    <message><source>Connector placed: {reference}</source><translation>Conector colocado: {reference}</translation></message>
     <message><source>Differential pair</source><translation>Par diferencial</translation></message>
     <message><source>Copper gap (mm)</source><translation>Separación entre cobres (mm)</translation></message>
     <message><source>Pair: choose the first source pad.</source><translation>Par: elige el primer pad de origen.</translation></message>
@@ -3408,5 +3422,11 @@ Paso de cuadrícula: {step}</translation></message>
     <message><source>Back</source><translation>Cara posterior</translation></message>
     <message><source>Reset view</source><translation>Restablecer vista</translation></message>
     <message><source>Trackpad: two fingers to orbit, pinch to zoom · Mouse: drag to orbit, wheel to zoom</source><translation>Trackpad: dos dedos para girar, pellizco para acercar · Ratón: arrastrar para girar, rueda para acercar</translation></message>
+</context>
+<context>
+    <name>PcbScene</name>
+    <message><source>Add output connector…</source><translation>Añadir conector de salida…</translation></message>
+    <message><source>3D model…</source><translation>Modelo 3D…</translation></message>
+    <message><source>Properties…</source><translation>Propiedades…</translation></message>
 </context>
 </TS>

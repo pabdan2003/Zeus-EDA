@@ -11,7 +11,10 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtCore import Qt, QPointF, QRectF
 
-from nodalab.analog_parts import ANALOG_PARTS, VOLTAGE_SENSORS
+from nodalab.analog_parts import (
+    ANALOG_PARTS, CAPACITOR_TYPES, DIODE_MODELS, NTC_MODELS, TEMPERATURE_RANGES,
+    TRANSFORMERS,
+)
 from nodalab.ui.style import (
     COLORS, COMP_W, COMP_H, PIN_RADIUS, _qfont,
 )
@@ -114,13 +117,13 @@ class ComponentPainter:
             self._draw_resistor(painter, pen_body, pen_wire, body_color)
         elif self.comp_type == 'POT':
             self._draw_potentiometer(painter, pen_body, pen_wire, body_color)
-        elif self.comp_type == 'C':
+        elif self.comp_type in CAPACITOR_TYPES:
             self._draw_capacitor(painter, pen_body, pen_wire)
         elif self.comp_type == 'L':
             self._draw_inductor(painter, pen_body, pen_wire)
         elif self.comp_type in ('V', 'I', 'VAC'):
             self._draw_source(painter, pen_body, pen_wire, body_color)
-        elif self.comp_type == 'D':
+        elif self.symbol_type == 'D':
             self._draw_diode(painter, pen_body, pen_wire)
         elif self.comp_type == 'LED':
             self._draw_led(painter, pen_body, pen_wire)
@@ -138,8 +141,10 @@ class ComponentPainter:
             self._draw_tl082(painter, pen_body, pen_wire, body_color)
         elif self.comp_type == 'Z':
             self._draw_impedance(painter, pen_body, pen_wire, body_color)
-        elif self.comp_type == 'XFMR':
+        elif self.comp_type in TRANSFORMERS:
             self._draw_transformer(painter, pen_body, pen_wire, body_color)
+        elif self.symbol_type == 'REGULATOR':
+            self._draw_regulator(painter, pen_body, pen_wire, body_color)
         elif self.comp_type == 'BRIDGE':
             self._draw_bridge_rectifier(painter, pen_body, pen_wire, body_color)
         elif self.comp_type in ('SPST', 'SPDT', 'SPDT3', 'DPDT', 'RELAY'):
@@ -197,6 +202,7 @@ class ComponentPainter:
         # Pines — los dispositivos de 3 terminales dibujan sus propios pines
         # internamente con etiquetas; solo dibujar pines genéricos para el resto
         three_terminal = ('BJT_NPN', 'BJT_PNP', 'NMOS', 'PMOS', 'OPAMP', 'TL082', 'TEMP_SENSOR',
+                          'REGULATOR', 'BRIDGE',
                           'NET_LABEL_IN', 'NET_LABEL_OUT',
                           'DFF', 'JKFF', 'TFF', 'SRFF', 'COUNTER',
                           'SPST', 'SPDT', 'SPDT3', 'DPDT', 'RELAY',
@@ -208,6 +214,44 @@ class ComponentPainter:
                 painter.setPen(pen_pin)
                 painter.setBrush(QBrush(QColor(COLORS['pin'])))
                 painter.drawEllipse(pin, PIN_RADIUS, PIN_RADIUS)
+
+    def _draw_pin_text(self, painter, point, text, width=34):
+        transform = self.transform()
+        inverse, invertible = transform.inverted()
+        if not invertible:
+            return
+        text_painter = painter._painter if isinstance(painter, _MonochromePainter) else painter
+        text_painter.save()
+        text_painter.setWorldTransform(inverse * text_painter.worldTransform())
+        center = transform.map(point)
+        rect = QRectF(center.x() - width / 2, center.y() - 6, width, 12)
+        text_painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+        text_painter.restore()
+
+    def _draw_regulator(self, painter, pen_body, pen_wire, body_color):
+        painter.setPen(pen_wire)
+        vin, ground = self.pin_positions()
+        vout = self.pin3_position()
+        for pin, edge in ((vin, QPointF(-32, 0)), (ground, QPointF(0, 18)),
+                          (vout, QPointF(32, 0))):
+            painter.drawLine(pin, edge)
+        painter.setPen(pen_body)
+        painter.setBrush(QBrush(body_color))
+        painter.drawRect(QRectF(-32, -18, 64, 36))
+        painter.setPen(QPen(QColor(COLORS['text'])))
+        painter.setFont(_qfont('Menlo', 9))
+        self._draw_pin_text(painter, QPointF(), self.comp_type, 48)
+        painter.setBrush(QBrush(QColor(COLORS['pin'])))
+        painter.setPen(Qt.PenStyle.NoPen)
+        for pin in (vin, ground, vout):
+            painter.drawEllipse(pin, PIN_RADIUS, PIN_RADIUS)
+        input_pin, ground_pin = (2, 1) if self.comp_type == '7912' else (1, 2)
+        painter.setFont(_qfont('Menlo', 7))
+        painter.setPen(QPen(QColor(COLORS['text'])))
+        for point, text in ((QPointF(-46, -13), f'IN {input_pin}'),
+                            (QPointF(46, -13), 'OUT 3'),
+                            (QPointF(21, 32), f'GND {ground_pin}')):
+            self._draw_pin_text(painter, point, text)
 
     def _draw_temperature_sensor(self, painter, pen_body, pen_wire, body_color):
         painter.setPen(pen_body)
@@ -240,6 +284,10 @@ class ComponentPainter:
         painter.setPen(pen_body)
         painter.setBrush(QBrush(body_color))
         painter.drawRect(QRectF(-hw, -hh, COMP_W, COMP_H))
+        if self.comp_type in NTC_MODELS:
+            painter.drawPolyline(QPolygonF([QPointF(-22, hh + 5), QPointF(-14, hh + 5),
+                                            QPointF(15, -hh - 5)]))
+            return
         # Símbolo zigzag interno
         painter.setPen(QPen(QColor(COLORS['component']), 1.5))
         pts = []
@@ -315,6 +363,7 @@ class ComponentPainter:
 
     def _draw_potentiometer(self, painter, pen_body, pen_wire, body_color):
         """Resistor + flecha diagonal que lo atraviesa (cursor variable)."""
+        import math as _m
         # Primero el resistor base
         self._draw_resistor(painter, pen_body, pen_wire, body_color)
         hw = COMP_W // 2
@@ -334,7 +383,6 @@ class ComponentPainter:
         # Línea principal
         painter.drawLine(QPointF(x_start, y_start), QPointF(x_tip, y_tip))
         # Cabeza de la flecha (triángulo)
-        import math as _m
         dx = x_tip - x_start; dy = y_tip - y_start
         L  = _m.hypot(dx, dy) or 1.0
         ux, uy = dx/L, dy/L
@@ -360,7 +408,6 @@ class ComponentPainter:
         Transformador con dos bobinas verticales (primario izq, secundario der)
         y dos líneas verticales centrales que representan el núcleo de hierro.
         """
-        import math as _m
         # ── Cables a los 4 pines ──────────────────────────────────────────
         painter.setPen(pen_wire)
         # Primario (izq): pines a (±60, ±20), bobina a x=-40
@@ -369,6 +416,14 @@ class ComponentPainter:
         # Secundario (der): bobina a x=40
         painter.drawLine(QPointF(40, -20), QPointF(60, -20))     # p3 → top
         painter.drawLine(QPointF(40,  20), QPointF(60,  20))     # p4 → bot
+        secondary = [self.pin3_position(), self.pin4_position()]
+        if self.comp_type == 'XFMR_CT':
+            tap = self.pin5_position()
+            painter.drawLine(QPointF(40, 0), tap)
+            secondary.append(tap)
+        painter.setBrush(QBrush(QColor(COLORS['pin'])))
+        for pin in secondary:
+            painter.drawEllipse(pin, PIN_RADIUS, PIN_RADIUS)
 
         # ── Bobinas (semicírculos apilados) ───────────────────────────────
         painter.setPen(QPen(QColor(COLORS['component']), 1.8))
@@ -395,12 +450,12 @@ class ComponentPainter:
         # ── Etiqueta de relación ──────────────────────────────────────────
         painter.setFont(_qfont('Menlo', 7))
         painter.setPen(QPen(QColor(COLORS['text_dim']), 1))
-        n = self.xfmr_ratio
-        if n >= 1:
-            label = f"{n:.1f}:1"
-        else:
-            label = f"1:{1/n:.1f}"
-        painter.drawText(QRectF(-30, 24, 60, 10),
+        primary = self.value if self.value > 0 else 120.0
+        secondary_v = primary / self.xfmr_ratio if self.xfmr_ratio > 0 else 0.0
+        output = (f'{secondary_v/2:g}–0–{secondary_v/2:g}' if self.comp_type == 'XFMR_CT'
+                  else f'{secondary_v:g}')
+        label = f'{primary:g} → {output} V'
+        painter.drawText(QRectF(-65, 27, 130, 12),
                          Qt.AlignmentFlag.AlignCenter, label)
         # Indicar polaridad con un punto en la parte superior de cada bobina
         painter.setPen(QPen(QColor(COLORS['component']), 1))
@@ -478,12 +533,17 @@ class ComponentPainter:
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
         # Etiquetas de pines
-        painter.setFont(_qfont('Menlo', 6))
-        painter.setPen(QPen(QColor(COLORS['text_dim']), 1))
-        painter.drawText(QRectF(-60, -8, 18, 10),  Qt.AlignmentFlag.AlignCenter, '~')
-        painter.drawText(QRectF(42,  -8, 18, 10),  Qt.AlignmentFlag.AlignCenter, '~')
-        painter.drawText(QRectF(-12, -60, 24, 10), Qt.AlignmentFlag.AlignCenter, '+')
-        painter.drawText(QRectF(-12,  50, 24, 10), Qt.AlignmentFlag.AlignCenter, '−')
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(QColor(COLORS['pin'])))
+        for pin in (*self.pin_positions(), self.pin3_position(), self.pin4_position()):
+            painter.drawEllipse(pin, PIN_RADIUS, PIN_RADIUS)
+        painter.setFont(_qfont('Menlo', 7))
+        painter.setPen(QPen(QColor(COLORS['text'])))
+        for point, label in ((QPointF(-52, -13), 'AC1'), (QPointF(52, -13), 'AC2'),
+                             (QPointF(17, -52), 'DC+'), (QPointF(17, 52), 'DC−')):
+            self._draw_pin_text(painter, point, label, 27)
+        painter.setFont(_qfont('Menlo', 8))
+        self._draw_pin_text(painter, QPointF(), self.name, 62)
 
     def _draw_capacitor(self, painter, pen_body, pen_wire):
         painter.setPen(pen_wire)
@@ -491,7 +551,14 @@ class ComponentPainter:
         painter.drawLine(QPointF(8, 0), QPointF(COMP_W//2 + 10, 0))
         painter.setPen(pen_body)
         painter.drawLine(QPointF(-8, -COMP_H//2), QPointF(-8, COMP_H//2))
-        painter.drawLine(QPointF(8, -COMP_H//2), QPointF(8, COMP_H//2))
+        if self.comp_type == 'C_ELECTROLYTIC':
+            plate = QPainterPath(QPointF(12, -COMP_H // 2))
+            plate.quadTo(4, 0, 12, COMP_H // 2)
+            painter.drawPath(plate)
+            painter.drawLine(QPointF(-22, -12), QPointF(-14, -12))
+            painter.drawLine(QPointF(-18, -16), QPointF(-18, -8))
+        else:
+            painter.drawLine(QPointF(8, -COMP_H//2), QPointF(8, COMP_H//2))
 
     def _draw_inductor(self, painter, pen_body, pen_wire):
         painter.setPen(pen_wire)
@@ -627,13 +694,14 @@ class ComponentPainter:
     def _draw_multimeter(self, painter, pen_body, pen_wire, body_color):
         """Multímetro estilo Multisim: cuerpo cuadrado con display, modo
         seleccionado y dos puntas de prueba (V+ rojo, V− negro)."""
-        body_w, body_h = 80, 60
+        body_w, body_h = 100, 60
         x0, y0 = -body_w / 2, -body_h / 2 - 8
+        positive, negative = self.pin_positions()
 
         # ── Cables hacia las puntas de prueba ────────────────────────────
         painter.setPen(pen_wire)
-        painter.drawLine(QPointF(-30, body_h / 2 - 8), QPointF(-30, 50))
-        painter.drawLine(QPointF( 30, body_h / 2 - 8), QPointF( 30, 50))
+        for pin in (positive, negative):
+            painter.drawLine(QPointF(pin.x(), y0 + body_h), pin)
 
         # ── Cuerpo del instrumento ───────────────────────────────────────
         painter.setPen(pen_body)
@@ -661,19 +729,17 @@ class ComponentPainter:
         # ── Pines: V+ rojo, V− blanco/oscuro ─────────────────────────────
         painter.setPen(QPen(QColor('#e94560'), 2))
         painter.setBrush(QBrush(QColor('#e94560')))
-        painter.drawEllipse(QPointF(-30, 50), PIN_RADIUS + 1, PIN_RADIUS + 1)
+        painter.drawEllipse(positive, PIN_RADIUS + 1, PIN_RADIUS + 1)
         painter.setPen(QPen(QColor(COLORS.get('text', '#e0e0e0')), 2))
         painter.setBrush(QBrush(QColor(COLORS.get('text', '#e0e0e0'))))
-        painter.drawEllipse(QPointF( 30, 50), PIN_RADIUS + 1, PIN_RADIUS + 1)
+        painter.drawEllipse(negative, PIN_RADIUS + 1, PIN_RADIUS + 1)
 
         # Etiquetas + y − junto a los pines
         painter.setPen(QPen(QColor('#e94560')))
         painter.setFont(_qfont('Menlo', 8, QFont.Weight.Bold))
-        painter.drawText(QRectF(-44, 32, 16, 14),
-                         Qt.AlignmentFlag.AlignCenter, '+')
+        self._draw_pin_text(painter, positive + QPointF(-8, -15), '+', 16)
         painter.setPen(QPen(QColor(COLORS.get('text', '#e0e0e0'))))
-        painter.drawText(QRectF( 28, 32, 16, 14),
-                         Qt.AlignmentFlag.AlignCenter, '−')
+        self._draw_pin_text(painter, negative + QPointF(8, -15), '−', 16)
 
     def _meter_mode_label(self) -> str:
         qty = getattr(self, 'meter_quantity', 'V')
@@ -738,7 +804,17 @@ class ComponentPainter:
         from PyQt6.QtGui import QPolygonF
         painter.drawPolygon(QPolygonF(triangle))
         # Línea del cátodo
-        painter.drawLine(QPointF(hw - 8, -12), QPointF(hw - 8, 12))
+        x = hw - 8
+        painter.drawLine(QPointF(x, -12), QPointF(x, 12))
+        model = DIODE_MODELS.get(self.comp_type)
+        if model is not None and model.breakdown:
+            painter.drawLine(QPointF(x, -12), QPointF(x - 5, -16))
+            painter.drawLine(QPointF(x, 12), QPointF(x + 5, 16))
+        elif self.comp_type in ('BAT54', 'SS14'):
+            painter.drawPolyline(QPolygonF([QPointF(x, -12), QPointF(x + 5, -12),
+                                            QPointF(x + 5, -8)]))
+            painter.drawPolyline(QPolygonF([QPointF(x, 12), QPointF(x - 5, 12),
+                                            QPointF(x - 5, 8)]))
 
     def _draw_led(self, painter, pen_body, pen_wire):
         """Dibuja LED: apagado=gris oscuro con tinte, encendido=color sólido brillante + glow + rayos."""
@@ -1896,7 +1972,7 @@ class ComponentPainter:
 
     def _draw_labels_content(self, painter, text_color):
         if (self.comp_type in ('GND', 'NODE', 'NET_LABEL_IN', 'NET_LABEL_OUT',
-                               'PORT', 'SUBCKT', 'KEYPAD4X4')
+                               'PORT', 'SUBCKT', 'KEYPAD4X4', 'BRIDGE')
                 or self.is_external_component()):
             return
         font = _qfont('Menlo', 8)
@@ -1931,12 +2007,19 @@ class ComponentPainter:
         painter.drawText(name_rect, Qt.AlignmentFlag.AlignCenter, self.name)
 
         # Valor abajo
+        if self.comp_type in TRANSFORMERS or self.symbol_type == 'REGULATOR':
+            return
         if (self.comp_type in ANALOG_PARTS or self.value != 0) and self.comp_type not in (
                 'COUNTER', 'SPST', 'SPDT', 'SPDT3', 'DPDT', 'RELAY'):
-            if self.comp_type in ('PT100', *VOLTAGE_SENSORS):
+            if self.comp_type in NTC_MODELS:
+                nominal, _ = NTC_MODELS[self.comp_type]
+                val_str = f'NTC {nominal / 1000:g}k · {self.value:g} °C'
+            elif self.comp_type in TEMPERATURE_RANGES:
                 val_str = f'{self.comp_type} · {self.value:g} °C'
             else:
-                val_str = self.comp_type if self.comp_type in ANALOG_PARTS else self._format_value()
+                val_str = (self.comp_type
+                           if self.comp_type in ANALOG_PARTS and self.comp_type not in CAPACITOR_TYPES
+                           else self._format_value())
             value_y = 38 if self.comp_type == 'LAMP' else COMP_H//2 + 2
             width = 104 if self.comp_type in ANALOG_PARTS else COMP_W
             val_rect = QRectF(-width / 2, value_y, width, 16)

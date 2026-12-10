@@ -31,7 +31,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 
-from nodalab.analog_parts import ANALOG_PARTS, OP_AMPS, VOLTAGE_SENSORS
+from nodalab.analog_parts import (
+    ANALOG_PARTS, DIODE_MODELS, FIXED_REGULATORS, OP_AMPS, TRANSFORMERS, VOLTAGE_SENSORS,
+)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -160,7 +162,7 @@ class AnalysisFlags:
 
 # Tipos que implican dominio analógico
 _ANALOG_TYPES: Set[str] = {
-    *ANALOG_PARTS,
+    *ANALOG_PARTS, *TRANSFORMERS, 'BRIDGE',
     'R', 'C', 'L', 'V', 'I', 'VAC', 'D', 'LED', 'LAMP', 'SPDT3', 'DPDT', 'RELAY',
     'BJT_NPN', 'BJT_PNP', 'NMOS', 'PMOS', 'OPAMP', 'TL082', 'Z',
     # Instrumentos analógicos
@@ -172,7 +174,7 @@ _ANALOG_TYPES: Set[str] = {
 # LED/Diodo son consumidores pasivos: si están en la salida de una puerta digital,
 # se manejan con _evaluate_digital_gates, NO requieren co-simulación transitoria.
 _ANALOG_DRIVER_TYPES: Set[str] = {
-    *ANALOG_PARTS,
+    *(kind for kind in ANALOG_PARTS if kind not in DIODE_MODELS),
     'R', 'C', 'L', 'V', 'I', 'VAC', 'RELAY',
     'BJT_NPN', 'BJT_PNP', 'NMOS', 'PMOS', 'OPAMP', 'TL082', 'Z',
     'FGEN',
@@ -189,8 +191,11 @@ _TIME_DOMAIN_HINT_TYPES: Set[str] = {'OSC', 'IC555', 'RELAY'}
 
 # Tipos no-lineales
 _NONLINEAR_TYPES: Set[str] = {'D', 'LED', 'LAMP', 'RELAY', 'BJT_NPN', 'BJT_PNP', 'NMOS', 'PMOS'}
+_NONLINEAR_TYPES.update(DIODE_MODELS)
 _NONLINEAR_TYPES.update(OP_AMPS)
 _NONLINEAR_TYPES.update(VOLTAGE_SENSORS)
+_NONLINEAR_TYPES.update(FIXED_REGULATORS)
+_NONLINEAR_TYPES.add('BRIDGE')
 _NONLINEAR_TYPES.update(part_id for part_id, part in ANALOG_PARTS.items()
                         if part.reference == 'Q')
 

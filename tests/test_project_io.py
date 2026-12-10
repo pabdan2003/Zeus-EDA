@@ -36,6 +36,20 @@ def test_load_sheet_restores_digital_configuration():
     assert item.dig_input_neg == [True, False, True, False]
 
 
+def test_load_sheet_moves_old_rotated_meter_wire_endpoints_to_the_grid():
+    scene = CircuitScene()
+    MainWindow._load_sheet_data(None, scene, {
+        'components': [{'type': 'MULTIMETER', 'name': 'XMM1', 'value': 0,
+                        'x': 100, 'y': 100, 'angle': 90, 'meter_coupling': 'AC'}],
+        'wires': [{'x1': 20, 'y1': 60, 'x2': 50, 'y2': 70},
+                  {'x1': 20, 'y1': 140, 'x2': 50, 'y2': 130}],
+    })
+    meter = scene.components[0]
+    assert meter.meter_coupling == 'AC'
+    assert [wire.line().p2() for wire in scene.wires] == meter.all_pin_positions_scene()
+    assert all(wire.line().dy() == 0 for wire in scene.wires)
+
+
 def test_load_sheet_restores_paper_settings():
     scene = CircuitScene()
 

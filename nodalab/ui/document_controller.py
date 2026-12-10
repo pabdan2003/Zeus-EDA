@@ -21,6 +21,7 @@ from PyQt6.QtPrintSupport import (
     QPrintDialog, QPrintPreviewWidget, QPrinter, QPrinterInfo,
 )
 
+from nodalab.analog_parts import TRANSFORMERS
 from nodalab.spice import export_netlist, parse_netlist
 from nodalab.pcb import PcbBoard, normalize_footprint_name
 from nodalab.ui.items.component_item import ComponentItem
@@ -117,7 +118,7 @@ class DocumentController:
                 entry['z_mode']  = item.z_mode
             if item.comp_type == 'POT':
                 entry['pot_wiper'] = item.pot_wiper
-            if item.comp_type == 'XFMR':
+            if item.comp_type in TRANSFORMERS:
                 entry['xfmr_ratio'] = item.xfmr_ratio
                 entry['xfmr_imax']  = item.xfmr_imax
             if item.comp_type == 'BRIDGE':
@@ -206,10 +207,8 @@ class DocumentController:
         scene.set_paper_visible(sheet_data.get('paper_visible', False))
         scene.set_title_block(sheet_data.get('title_block', {}))
         scene.set_title_block_visible(sheet_data.get('title_block_visible', False))
-        # Los NE555 guardados antes de la cuadrícula actual tenían pines a
-        # ±50/±30 px. Conservamos sus cables al abrirlos y los llevamos a los
-        # nuevos pines, todos múltiplos de GRID_SIZE.
-        legacy_555_pins = []
+        # Preserve attached wires when older symbols used off-grid pins.
+        legacy_pins = []
         for c in sheet_data.get('components', []):
             item = scene.place_component(
                 c['type'], QPointF(c['x'], c['y']),
@@ -236,7 +235,12 @@ class DocumentController:
                 old_local = ((-50, 30), (-50, 10), (-50, -10), (-50, -30),
                              (50, -30), (50, -10), (50, 10), (50, 30))
                 old_pins = [item.mapToScene(QPointF(x, y)) for x, y in old_local]
-                legacy_555_pins.extend(zip(old_pins, item.all_pin_positions_scene()))
+                legacy_pins.extend((old, new, 12.0) for old, new in
+                                   zip(old_pins, item.all_pin_positions_scene()))
+            if c['type'] == 'MULTIMETER':
+                old_pins = [item.mapToScene(QPointF(x, 50)) for x in (-30, 30)]
+                legacy_pins.extend((old, new, 0.1) for old, new in
+                                   zip(old_pins, item.all_pin_positions_scene()))
             if c['type'] == 'VAC':
                 item.frequency = c.get('frequency', 60.0)
                 item.phase_deg = c.get('phase_deg', 0.0)
@@ -258,8 +262,8 @@ class DocumentController:
                 item.z_mode  = c.get('z_mode',  'rect')
             if c['type'] == 'POT' and 'pot_wiper' in c:
                 item.pot_wiper = max(0.0, min(1.0, float(c['pot_wiper'])))
-            if c['type'] == 'XFMR':
-                item.xfmr_ratio = c.get('xfmr_ratio', 2.0)
+            if c['type'] in TRANSFORMERS:
+                item.xfmr_ratio = c.get('xfmr_ratio', 2.0 if c['type'] == 'XFMR' else item.xfmr_ratio)
                 item.xfmr_imax  = c.get('xfmr_imax',  1.0)
             if c['type'] == 'BRIDGE':
                 item.bridge_vf = c.get('bridge_vf', 0.7)
@@ -342,15 +346,18 @@ class DocumentController:
                     item.keypad_keys = (list(saved_keys) +
                                         list(item.keypad_keys))[:16]
 
-        for w in sheet_data.get('wires', []):
-            def migrate_555_pin(point):
-                for old, new in legacy_555_pins:
-                    if abs(point.x() - old.x()) < 12 and abs(point.y() - old.y()) < 12:
-                        return QPointF(new)
-                return point
+        def migrate_pin(point):
+            for old, new, tolerance in legacy_pins:
+                if abs(point.x() - old.x()) < tolerance and abs(point.y() - old.y()) < tolerance:
+                    return QPointF(new)
+            return point
 
-            wire = WireItem(migrate_555_pin(QPointF(w['x1'], w['y1'])),
-                            migrate_555_pin(QPointF(w['x2'], w['y2'])))
+        for w in sheet_data.get('wires', []):
+            start = migrate_pin(QPointF(w['x1'], w['y1']))
+            end = migrate_pin(QPointF(w['x2'], w['y2']))
+            if start == end:
+                continue
+            wire = WireItem(start, end)
             scene.addItem(wire)
             scene.wires.append(wire)
 

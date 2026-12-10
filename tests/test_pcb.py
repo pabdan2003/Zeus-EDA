@@ -72,7 +72,8 @@ class PcbTransferTest(unittest.TestCase):
                             ('XFMR', 4), ('BRIDGE', 4)):
             scene = _Scene()
             item = _Item(kind, 'X1', 0, 0, pins=pins)
-            item.footprint_name = footprint_names_for_type(kind)[-1]
+            item.footprint_name = next(name for name in reversed(footprint_names_for_type(kind))
+                                       if name.startswith('NODALAB_'))
             self.assertTrue(item.footprint_name.startswith('NODALAB_'))
             scene.components = [item]
             board = build_pcb_board(scene)

@@ -56,12 +56,12 @@ def main():
               'lib.nodalab_solve_sparse_c64_v1; lib.nodalab_free_sparse_c64_v1; '
              'lib.nodalab_solve_dense_f64_v1; lib.nodalab_factor_dense_f64_v1; '
              'lib.nodalab_solve_dense_factor_f64_v1; lib.nodalab_free_dense_f64_v1; '
-              'lib.nodalab_assemble_netlist_v1; lib.nodalab_run_ramp_v1; lib.nodalab_run_ac_sweep_v1; '
+              'lib.nodalab_assemble_netlist_v2; lib.nodalab_run_ramp_v1; lib.nodalab_run_ac_sweep_v1; '
              'lib.nodalab_digital_new_v1; lib.nodalab_digital_run_v1; lib.nodalab_digital_settle_v1; '
              'lib.nodalab_mixed_digital_inputs_v1; lib.nodalab_mixed_quantize_v1; '
              'lib.nodalab_mixed_adc_v1; lib.nodalab_mixed_dac_v1; lib.nodalab_mixed_compare_v1; '
              'lib.nodalab_mixed_pwm_new_v1; lib.nodalab_mixed_pwm_free_v1; lib.nodalab_mixed_pwm_v1; '
-             'lib.nodalab_mixed_hold_v1; lib.nodalab_mixed_run_v1'),
+             'lib.nodalab_mixed_hold_v1; lib.nodalab_mixed_run_v1; lib.nodalab_pcb_raster_v1'),
             str(output),
         ], check=True)
         output.replace(destination)

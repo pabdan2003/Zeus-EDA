@@ -11,7 +11,10 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QAction, QFont, QKeySequence
 from PyQt6.QtCore import QSettings, QSize, Qt
 
-from nodalab.analog_parts import ANALOG_PARTS, OP_AMPS, VOLTAGE_SENSORS
+from nodalab.analog_parts import (
+    ANALOG_PARTS, DIODE_MODELS, FIXED_REGULATORS, NTC_MODELS, OP_AMPS,
+    RTD_RESISTANCES, VOLTAGE_SENSORS,
+)
 from nodalab.ui.monochrome_icons import line_icon
 from nodalab.ui.scene import PAPER_FORMATS
 from nodalab.pcb import LAYER_COLORS
@@ -404,9 +407,12 @@ class MainWindowUI:
                 ('R',    'Resistor',      '━┤ZZZ├━'),
                 ('POT',  'Potentiometer', '━┤Z⇗├━'),
                 ('C',    'Capacitor',     '━┤  ├━'),
+                ('C_ELECTROLYTIC', 'Electrolytic capacitor', '━┤+ )━'),
+                ('C_CERAMIC', 'Ceramic capacitor', '━┤  ├━'),
                 ('L',    'Inductor',      '━⌒⌒⌒━'),
                 ('Z',    'Impedance',     '━┤▭├━'),
                 ('XFMR', 'Transformer',   '⌇⌇'),
+                ('XFMR_CT', 'Center-tapped transformer', '⌇⌇'),
             ]),
             (self.tr("Sources"), [
                 ('V',   'DC Voltage Source',  '━(+)━'),
@@ -415,8 +421,10 @@ class MainWindowUI:
             ]),
             (self.tr("Semiconductors"), [
                 ('D',       'Diode',                 '━|▷|━'),
+                *((part_id, part_id, '━|▷|━') for part_id in DIODE_MODELS),
                 ('LED',     'LED',                   '━|▷|★'),
                 ('BRIDGE',  'Bridge rectifier',      '◇'),
+                *((part_id, part_id, '━[▭]━') for part_id in FIXED_REGULATORS),
                 ('BJT_NPN', 'BJT NPN',               '━(NPN)'),
                 ('BJT_PNP', 'BJT PNP',               '━(PNP)'),
                 ('NMOS',    'MOSFET N',              '━[N]━'),
@@ -429,7 +437,8 @@ class MainWindowUI:
                   for part_id, part in ANALOG_PARTS.items() if part.reference == 'Q'),
             ]),
             (self.tr("Sensors"), [
-                ('PT100', 'PT100', '━┤RTD├━'),
+                *((part_id, part_id, '━┤RTD├━') for part_id in RTD_RESISTANCES),
+                *((part_id, part_id, '━┤NTC├━') for part_id in NTC_MODELS),
                 *((part_id, part_id, '━[°C]━') for part_id in VOLTAGE_SENSORS),
             ]),
             (self.tr("Miscellaneous"), [
@@ -589,6 +598,7 @@ class MainWindowUI:
         self._pcb_fit_action = QAction(line_icon('fit'), self.tr('Fit board'), self)
         self._pcb_fit_action.triggered.connect(lambda: self._active_pcb_editor().fit_board())
         self._pcb_preview_action = QAction(line_icon('cube'), self.tr('3D View'), self)
+        self._pcb_preview_action.setToolTip(self.tr('3D View (3)'))
         self._pcb_preview_action.triggered.connect(lambda: self._active_pcb_editor().show_3d())
         tb.addAction(self._pcb_fit_action)
         tb.addAction(self._pcb_preview_action)

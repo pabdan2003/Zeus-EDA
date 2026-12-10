@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QGraphicsItem
 from PyQt6.QtGui import QPainter, QTransform
 from PyQt6.QtCore import QPointF, QRectF
 
-from nodalab.analog_parts import ANALOG_PARTS, OP_AMPS, symbol_type
+from nodalab.analog_parts import ANALOG_PARTS, OP_AMPS, TRANSFORMERS, symbol_type
 from nodalab.ui.style import GRID_SIZE, COMP_W, COMP_H, PIN_RADIUS, format_si_value
 from nodalab.ui.component_metadata import KEYPAD_BUTTON_LABELS
 from nodalab.ui.items.component_painter import ComponentPainter, _MonochromePainter
@@ -49,8 +49,9 @@ class ComponentItem(QGraphicsItem):
     FOUR_PIN_TYPES = {'XFMR', 'BRIDGE', 'OSC', 'RELAY'}
 
     # Tipos analógicos con 5 terminales (necesitan p3, p4 y p5)
-    FIVE_PIN_TYPES = {'TL082', *OP_AMPS}
-    THREE_PIN_SYMBOLS = {'BJT_NPN', 'BJT_PNP', 'NMOS', 'PMOS', 'OPAMP', 'TEMP_SENSOR'}
+    FIVE_PIN_TYPES = {'TL082', 'XFMR_CT', *OP_AMPS}
+    THREE_PIN_SYMBOLS = {'BJT_NPN', 'BJT_PNP', 'NMOS', 'PMOS', 'OPAMP', 'TEMP_SENSOR',
+                         'REGULATOR'}
 
     # Tipos analógicos con 6 terminales (necesitan p3…p6)
     SIX_PIN_TYPES = {'DPDT'}
@@ -132,7 +133,7 @@ class ComponentItem(QGraphicsItem):
         # guarda en self.value (R_total).  R_efectiva = value * pot_wiper.
         self.pot_wiper: float = 0.5
         # Transformador: relación de transformación (n=N1/N2) y corriente máx
-        self.xfmr_ratio: float = 2.0          # primario:secundario (n)
+        self.xfmr_ratio: float = 5.0 if comp_type == 'XFMR_CT' else 10.0
         self.xfmr_imax:  float = 1.0          # corriente nominal del primario (A)
         # Puente rectificador: tensión directa de cada diodo (informativa)
         self.bridge_vf: float = 0.7
@@ -402,15 +403,17 @@ class ComponentItem(QGraphicsItem):
             margin = 20
             return QRectF(-gw - 10 - margin, -gh - margin,
                           (gw + 10) * 2 + margin * 2, gh * 2 + margin * 2)
-        if self.comp_type == 'XFMR':
+        if self.comp_type in TRANSFORMERS:
             return QRectF(-70, -35, 140, 80)
+        if self.symbol_type == 'REGULATOR':
+            return QRectF(-67, -40, 134, 93)
         if self.comp_type == 'BRIDGE':
             return QRectF(-70, -70, 140, 140)
         if self.comp_type == 'OSC':
             return QRectF(-50, -36, 100, 72)
         if self.comp_type == 'MULTIMETER':
             # Cuerpo cuadrado con display + puntas de prueba en la parte inferior
-            return QRectF(-44, -50, 88, 100)
+            return QRectF(-60, -66, 120, 136)
         if self.comp_type == 'LAMP':
             return QRectF(-52, -64, 104, 140)
         if self.comp_type == 'DPDT':
@@ -436,6 +439,8 @@ class ComponentItem(QGraphicsItem):
             return pins[0], pins[1]
         if self.symbol_type == 'TEMP_SENSOR':
             return QPointF(40, 0), QPointF(-40, 10)
+        if self.symbol_type == 'REGULATOR':
+            return QPointF(-50, 0), QPointF(0, 36)
         if self.comp_type == 'GND':
             return QPointF(0, 0), QPointF(0, 0)
         if self.symbol_type in ('BJT_NPN', 'BJT_PNP'):
@@ -445,12 +450,12 @@ class ComponentItem(QGraphicsItem):
         if self.comp_type == 'OPAMP':
             hh_op = hh + 6
             return QPointF(hw + 10, 0), QPointF(-hw - 10, hh_op // 2)
+        if self.comp_type in TRANSFORMERS:
+            return QPointF(-60, -20), QPointF(-60, 20)
         if self.comp_type in self.FIVE_PIN_TYPES:
             # p1 = OUT (derecha-centro), p2 = IN− (izquierda-abajo)
             return QPointF(50, 0), QPointF(-50, 18)
         # ── Transformador: p1=PRI+ (sup-izq), p2=PRI- (inf-izq) ─────────
-        if self.comp_type == 'XFMR':
-            return QPointF(-60, -20), QPointF(-60, 20)
         if self.comp_type in ('SPDT', 'SPDT3'):
             return QPointF(-40, 0), QPointF(40, -20)
         if self.comp_type == 'DPDT':
@@ -470,7 +475,7 @@ class ComponentItem(QGraphicsItem):
         # ── Multímetro: puntas de prueba en la parte inferior ────────────
         #     p1 = V+ (rojo, izq-abajo), p2 = V− (negro, der-abajo)
         if self.comp_type == 'MULTIMETER':
-            return QPointF(-30, 50), QPointF(30, 50)
+            return QPointF(-2 * GRID_SIZE, 3 * GRID_SIZE), QPointF(2 * GRID_SIZE, 3 * GRID_SIZE)
         # ── Puertas lógicas: usar _gate_geometry para coincidir exactamente ──
         if self.comp_type in ('AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR',
                                'COMPARATOR', 'PWM'):
@@ -575,9 +580,13 @@ class ComponentItem(QGraphicsItem):
             return QPointF(-hw - 10, 0)
         if self.symbol_type == 'TEMP_SENSOR':
             return QPointF(-40, -10)
+        if self.symbol_type == 'REGULATOR':
+            return QPointF(50, 0)
         if self.comp_type == 'OPAMP':
             hh_op = hh + 6
             return QPointF(-hw - 10, -(hh_op // 2))
+        if self.comp_type in TRANSFORMERS:
+            return QPointF(60, -20)
         if self.comp_type in self.FIVE_PIN_TYPES:
             # p3 = IN+ (izquierda-arriba)
             return QPointF(-50, -18)
@@ -602,8 +611,6 @@ class ComponentItem(QGraphicsItem):
             outputs = self._counter_output_positions()
             return outputs[1] if len(outputs) > 1 else QPointF(0, 0)
         # Transformador: p3 = SEC+ (sup-der)
-        if self.comp_type == 'XFMR':
-            return QPointF(60, -20)
         if self.comp_type in ('SPDT', 'SPDT3'): return QPointF(40, 20)
         if self.comp_type == 'DPDT': return QPointF(40, -10)
         if self.comp_type == 'RELAY': return QPointF(45, -20)
@@ -626,11 +633,11 @@ class ComponentItem(QGraphicsItem):
           BRIDGE      → DC−  (inferior)
           DFF/JKFF/TFF/SRFF → SET (parte superior, arriba del centro)
         """
+        if self.comp_type in TRANSFORMERS:
+            return QPointF(60, 20)
         if self.comp_type in self.FIVE_PIN_TYPES:
             # p4 = V+ : sale por la mitad del lado superior del triángulo
             return QPointF(0, -44)
-        if self.comp_type == 'XFMR':
-            return QPointF(60, 20)
         if self.comp_type == 'RELAY': return QPointF(45, 20)
         if self.comp_type == 'DPDT': return QPointF(-50, 25)
         if self.comp_type == 'BRIDGE':
@@ -658,6 +665,8 @@ class ComponentItem(QGraphicsItem):
           TL082               → V−   (inferior-centro)
           DFF/JKFF/TFF/SRFF   → RESET (parte inferior)
         """
+        if self.comp_type == 'XFMR_CT':
+            return QPointF(60, 0)
         if self.comp_type in self.FIVE_PIN_TYPES:
             # p5 = V− : sale por la mitad del lado inferior del triángulo
             return QPointF(0, 44)

@@ -24,6 +24,7 @@ from typing import Dict, List, Tuple, Optional
 from .components import (
     Component, VoltageSource, VoltageSourceAC, CurrentSource, Timer555Analog,
     Capacitor, Inductor, Diode, BJT, MOSFET, OpAmp, Impedance, Relay, PoweredAnalogOutput,
+    FixedRegulator,
 )
 from .components import Resistor as Resistor_cls
 from .native_ac import run_ac_sweep
@@ -65,7 +66,8 @@ def _apply_gmin(matrix, node_map):
     matrix[indices, indices] += _GMIN_DEFAULT
 
 
-_NONLINEAR_TYPES = (Diode, BJT, MOSFET, Timer555Analog, Relay, PoweredAnalogOutput)
+_NONLINEAR_TYPES = (Diode, BJT, MOSFET, Timer555Analog, Relay, PoweredAnalogOutput,
+                    FixedRegulator)
 
 
 def _component_fingerprint(c) -> tuple:

@@ -11,6 +11,7 @@ import numpy as np
 from PyQt6.QtCore import QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import QApplication
 
+from nodalab.analog_parts import CAPACITOR_TYPES, TRANSFORMERS
 from nodalab.engine import (
     Resistor, VoltageSource, VoltageSourceAC, CurrentSource, MNASolver,
 )
@@ -164,16 +165,20 @@ class SimulationController:
 
     def _get_sim_context(self):
         """Retorna (all_comps, pin_node) considerando net labels multi-hoja."""
+        sheets = self._schematic_sheets()
+        if not sheets:
+            return [], {}
         has_net_labels = any(
             comp.comp_type in ('NET_LABEL_IN', 'NET_LABEL_OUT')
-            for sheet in self._schematic_sheets()
+            for sheet in sheets
             for comp in sheet['scene'].components
         )
-        if has_net_labels or len(self._schematic_sheets()) > 1:
+        if has_net_labels or len(sheets) > 1:
             comps, pin_node = self._merge_all_sheets()
         else:
-            comps = list(self.scene.components)
-            pin_node = self.scene.extract_netlist()
+            scene = sheets[0]['scene']
+            comps = list(scene.components)
+            pin_node = scene.extract_netlist()
         # Aplanar subcircuitos (SUBCKT) → componentes reales para TODOS los
         # motores (DC/AC/digital/mixto). No-op si no hay subcircuitos.
         return expand_subcircuits(comps, pin_node)
@@ -416,7 +421,7 @@ class SimulationController:
             self.btn_power_triangle.setVisible(False)
 
         # Estado live: None → el primer tick calcula DC OP en t=0 y arranca
-        self._live_state       = None
+        self._live_state = None
         self._live_components  = analog_comps
         self._live_pin_node    = pin_node
         self._live_freq        = freq if freq > 0 else 60.0
@@ -546,10 +551,13 @@ class SimulationController:
         """Notifica a cada panel de instrumento abierto que llegó un nuevo
         bloque de muestras del solver. Sólo los OSC consumen este flujo
         por ahora."""
+        scene = self.scene
+        if scene is None:
+            return
         pin_node = self._live_pin_node or {}
         # Si hay varias hojas, recorremos sólo la escena activa para evitar
         # alimentar OSC de otras hojas con voltajes que no corresponden.
-        for item in self.scene.components:
+        for item in scene.components:
             if item.comp_type != 'OSC':
                 continue
             dlg = getattr(item, '_panel_dialog', None)
@@ -596,6 +604,8 @@ class SimulationController:
     def _display_voltage(item, voltage: Optional[float], reference: float = 0.0) -> Optional[float]:
         if voltage is None:
             return None
+        if item.comp_type in CAPACITOR_TYPES:
+            return voltage - reference
         return abs(voltage - reference) if item.comp_type == 'LAMP' else voltage
 
     @staticmethod
@@ -678,7 +688,7 @@ class SimulationController:
             if item.comp_type == 'MULTIMETER' and n1:
                 vd = self._voltage_drop_array(v_dict, n1, n2)
                 if vd is not None and len(vd) > 0:
-                    self._update_multimeter_from_array(item, vd)
+                    self._update_multimeter_from_array(item, vd, tr.get('time'))
 
             item.update()
 
@@ -692,6 +702,8 @@ class SimulationController:
         """Aplica `val` (V o A) al item según su modo, ajustando la unidad
         del display. Para A modo, `val` ya debe ser corriente (no voltaje)."""
         qty = getattr(item, 'meter_quantity', 'V')
+        if abs(val) < 1e-12:
+            val = 0.0
         if qty == 'V':
             item.meter_reading = float(val)
             item.meter_reading_unit_hint = 'V'
@@ -702,18 +714,22 @@ class SimulationController:
             item.meter_reading = None
             item.meter_reading_unit_hint = 'Ω'
 
-    def _update_multimeter_from_array(self, item, vd_arr):
+    def _update_multimeter_from_array(self, item, vd_arr, times=None):
         """Calcula la lectura a partir de una ventana de muestras V_p+ − V_p−.
         DC coupling → media · AC coupling → RMS de la componente alterna."""
-        import numpy as _np
-        arr = _np.asarray(vd_arr, dtype=float)
-        cpl = getattr(item, 'meter_coupling', 'DC')
-        if cpl == 'DC':
-            val = float(_np.mean(arr))
-        else:
-            mean = float(_np.mean(arr))
-            ac_part = arr - mean
-            val = float(_np.sqrt(_np.mean(ac_part * ac_part)))
+        arr = np.asarray(vd_arr, dtype=float)
+        widths = np.diff(times) if times is not None and len(times) == len(arr) else np.empty(0)
+        weighted = bool(len(widths) and widths.sum() > 0)
+        mean = (float(np.average((arr[:-1] + arr[1:]) / 2, weights=widths))
+                if weighted else float(np.mean(arr)))
+        val = mean
+        if getattr(item, 'meter_coupling', 'DC') == 'AC':
+            ac = arr - mean
+            # Integrate the squared piecewise-linear waveform. Adaptive
+            # samples around diode switching must not dominate the reading.
+            power = ((ac[:-1] ** 2 + ac[:-1] * ac[1:] + ac[1:] ** 2) / 3
+                     if weighted else ac ** 2)
+            val = float(np.sqrt(np.average(power, weights=widths if weighted else None)))
         qty = getattr(item, 'meter_quantity', 'V')
         if qty == 'A':
             val = val / self._multimeter_internal_R(item)
@@ -1095,8 +1111,9 @@ class SimulationController:
         errors = []
 
         # Usar contexto multi-hoja si disponible (net labels / múltiples hojas)
-        sim_comps = getattr(self, '_sim_all_comps', None) or list(self.scene.components)
-        pin_node = getattr(self, '_sim_pin_node', None) or self.scene.extract_netlist()
+        sim_comps, pin_node = self._sim_all_comps, self._sim_pin_node
+        if sim_comps is None or pin_node is None:
+            sim_comps, pin_node = self._get_sim_context()
 
         if self._is_digital_indicator_circuit(sim_comps):
             out = [self.tr("═══ DIGITAL SIMULATION ═══"), ""]
@@ -1149,7 +1166,11 @@ class SimulationController:
 
         # La salida de un backend externo se modela como una fuente ideal de
         # 0/3.3 V para que los pasivos sigan pasando por el solver existente.
-        external_nets = self.scene.external_gpio_net_map()
+        scene = self.scene
+        if scene is None and self._external_gpio_values:
+            pcb = self._active_pcb_editor()
+            scene = pcb.source_scene if pcb is not None else None
+        external_nets = scene.external_gpio_net_map() if scene is not None else {}
         for gpio, value in self._external_gpio_values.items():
             net = external_nets.get(gpio)
             if net and net not in ('0', 'gnd', 'GND'):
@@ -1485,7 +1506,7 @@ class SimulationController:
                 # usuario no la conecta explícitamente a GND. 1 MΩ apenas
                 # carga al circuito (Iref ≈ V/1MΩ) pero define el modo
                 # común y permite resolver el AC.
-                if item.comp_type == 'XFMR':
+                if item.comp_type in TRANSFORMERS:
                     components.extend(build_engine_components_for_item(item, pin_node))
                     components.append(Resistor(
                         f'{item.name}_GREF', n2, '0', 1e6))
@@ -1544,7 +1565,17 @@ class SimulationController:
         #     lado DC ven tensión DC real y el circuito “rectifica”.
         bridges = [it for it in sim_comps if it.comp_type == 'BRIDGE']
         bridge_vdc: Dict[str, float] = {}
+        bridge_split = {}
         if bridges:
+            taps = {}
+            for transformer in sim_comps:
+                if transformer.comp_type != 'XFMR_CT':
+                    continue
+                pins = tuple(getattr(transformer, f'node{n}').strip()
+                             or pin_node.get(f'{transformer.name}__p{n}', '')
+                             for n in (3, 4, 5))
+                if all(pins):
+                    taps[frozenset(pins[:2])] = pins[2]
             out.append(self.tr("\n── Bridge rectifiers (DC output) ──"))
             import math as _m
             for br in bridges:
@@ -1564,6 +1595,11 @@ class SimulationController:
                 v_dc_peak = max(0.0, v_pk - 2 * vf)
                 v_dc_avg  = max(0.0, (2.0 / _m.pi) * v_pk - 2 * vf)
                 bridge_vdc[br.name] = v_dc_peak
+                tap = taps.get(frozenset((a1, a2)))
+                if tap is not None:
+                    reference = result['voltages'].get(tap, 0j)
+                    half_peak = max(abs(v1 - reference), abs(v2 - reference)) * (2 ** 0.5)
+                    bridge_split[br.name] = (tap, max(0.0, half_peak - vf))
                 out.append(f"  {br.name} (V_f = {vf:.2f} V per diode):")
                 out.append(f"    V_AC across AC1-AC2 : {v_rms:.4f} Vrms ({v_pk:.4f} Vpk)")
                 out.append(f"    V_DC with filter    ≈ {v_dc_peak:.4f} V"
@@ -1593,6 +1629,13 @@ class SimulationController:
                     d_n_b = (it.node4.strip() if hasattr(it,'node4') and it.node4.strip()
                              else pin_node.get(f"{it.name}__p4", f'dcn_{it.name}'))
                     vdc = bridge_vdc.get(it.name, 0.0)
+                    if it.name in bridge_split:
+                        tap, rail = bridge_split[it.name]
+                        dc_components.extend((
+                            VoltageSource(f'{it.name}_DC_POS', d_p_b, tap, rail),
+                            VoltageSource(f'{it.name}_DC_NEG', d_n_b, tap, -rail),
+                        ))
+                        continue
                     # Fuente DC ideal entre DC+ y DC− equivalente al rectificado.
                     dc_components.append(
                         VoltageSource(f'{it.name}_DC', d_p_b, d_n_b, vdc))
@@ -1606,7 +1649,7 @@ class SimulationController:
                     continue
                 # XFMR en DC: cada devanado es R_winding (no acopla AC→DC),
                 # añadimos también la referencia a tierra para que no flote.
-                if it.comp_type == 'XFMR':
+                if it.comp_type in TRANSFORMERS:
                     dc_components.extend(build_engine_components_for_item(it, pin_node))
                     dc_components.append(Resistor(
                         f'{it.name}_GREF_DC', a2, '0', 1e6))

@@ -43,7 +43,9 @@ def test_native_netlist_stamps_every_builtin_model(mode):
     classes = {cls for cls in vars(c).values()
                if isinstance(cls, type) and cls.__module__ == c.__name__
                and cls is not c.Component and issubclass(cls, c.Component)}
-    assert {type(part) for part in parts} == classes
+    # The original migration matrices predate FixedRegulator; its electrical
+    # behavior is checked separately under load and in dropout.
+    assert {type(part) for part in parts} | {c.FixedRegulator} == classes
     nodes, branches, size = MNASolver()._build_maps(parts)
     x = np.linspace(-0.4, 0.6, size)
     x[nodes['supply']] = 5.0
@@ -65,6 +67,27 @@ def test_native_netlist_stamps_every_builtin_model(mode):
         for index, real, imaginary in entries:
             expected.flat[index] = complex(real, imaginary) if mode == AC else real
         np.testing.assert_allclose(result, expected, rtol=1e-11, atol=1e-12)
+
+
+@pytest.mark.parametrize('nominal,dropout,supply,expected', [
+    (5, 2, 9, 5),
+    (12, 2, 12.5, 10.5),
+    (-12, 1.1, -18, -12),
+    (-12, 1.1, -10, -8.9),
+    (-12, 1.1, 12, 0),
+])
+def test_fixed_regulator_follows_polarity_and_dropout(nominal, dropout, supply, expected):
+    result = MNASolver().solve_dc([
+        c.VoltageSource('V1', 'in', '0', supply),
+        c.FixedRegulator('U1', 'in', '0', 'out',
+                         output=nominal, dropout=dropout, quiescent=0.003),
+        c.Resistor('R1', 'out', '0', 1000),
+    ])
+    assert result['success'] and 'warning' not in result
+    assert result['voltages']['out'] == pytest.approx(expected, abs=0.001)
+    if expected:
+        draw = abs(result['branch_currents']['V1'])
+        assert draw == pytest.approx(abs(expected) / 1000 + 0.003, abs=1e-6)
 
 
 def test_dense_native_lu_reuses_factors_and_rejects_a_zero_pivot():

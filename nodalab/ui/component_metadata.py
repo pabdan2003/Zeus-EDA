@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Dict, Optional, Tuple
 
-from nodalab.analog_parts import ANALOG_PARTS, OP_AMPS, VOLTAGE_SENSORS
+from nodalab.analog_parts import ANALOG_PARTS, FIXED_REGULATORS, OP_AMPS, VOLTAGE_SENSORS
 
 
 DEFAULT_NODE_LABELS = ('Node +', 'Node −', None)
@@ -21,6 +21,7 @@ COMPONENT_NODE_LABELS: Dict[str, Tuple[str, str, Optional[str]]] = {
     'SPDT':    ('Common (COM)', 'Normally closed (NC)', 'Normally open (NO)'),
     'SPDT3':   ('Common (COM)', 'ON 1',                'ON 2'),
     'C':       ('Node 1',       'Node 2',            None),
+    'C_ELECTROLYTIC': ('Positive terminal (+)', 'Negative terminal (−)', None),
     'L':       ('Node 1',       'Node 2',            None),
     'Z':       ('Node 1',       'Node 2',            None),
     'V':       ('Node + (anode)',  'Node − (cathode)', None),
@@ -46,6 +47,8 @@ FIVE_PIN_NODE_LABELS: Dict[str, Tuple[str, str, str, str, str]] = {
     # TL082 dual op-amp: OUT, IN−, IN+, V+, V−
     'TL082': ('Output (OUT)', 'Input − (IN−)', 'Input + (IN+)',
               'Supply V+', 'Supply V−'),
+    'XFMR_CT': ('Primary + (P1)', 'Primary − (P2)',
+                'Secondary + (S1)', 'Secondary − (S2)', 'Center tap (CT)'),
 }
 
 SIX_PIN_NODE_LABELS: Dict[str, Tuple[str, str, str, str, str, str]] = {
@@ -81,7 +84,7 @@ VALUE_LABELS = {
     'PMOS': 'Kp — Transconductancia (A/V²)',
     'OPAMP': 'A — Ganancia lazo abierto (V/V)',
     'TL082': 'A — Ganancia lazo abierto (V/V)',
-    'XFMR': 'V_pri nominal (V) — informativo',
+    'C_ELECTROLYTIC': 'Capacitance (F)',
     'BRIDGE': 'V_f por diodo (V) — informativo',
     'FGEN': 'Amplitud (V)',
 }
@@ -95,6 +98,8 @@ for part_id in OP_AMPS:
     FIVE_PIN_NODE_LABELS[part_id] = FIVE_PIN_NODE_LABELS['TL082']
 for part_id in VOLTAGE_SENSORS:
     COMPONENT_NODE_LABELS[part_id] = ('Output (OUT)', 'Ground (GND)', 'Supply V+')
+for part_id in FIXED_REGULATORS:
+    COMPONENT_NODE_LABELS[part_id] = ('Input (IN)', 'Ground (GND)', 'Output (OUT)')
 
 
 DIGITAL_GATE_TYPES = {'AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR'}

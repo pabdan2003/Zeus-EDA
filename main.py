@@ -1718,13 +1718,15 @@ class MainWindow(MainWindowUI, QMainWindow):
                   'value': 'Value', 'side': 'Side', 'width_mm': 'Width',
                   'height_mm': 'Height', 'drill_mm': 'Drill', 'shape': 'Shape',
                   'diameter_mm': 'Diameter', 'size_mm': 'Size', 'layer': 'Layer',
-                  'text': 'Text', 'points': 'Vertices (mm)', 'footprint_name': 'Footprint'}
+                  'text': 'Text', 'points': 'Vertices (mm)', 'footprint_name': 'Footprint',
+                  'net': 'Net'}
         for row in range(self.prop_table.rowCount()):
             for column in (0, 1):
                 cell = self.prop_table.item(row, column)
-                cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                if cell is not None:
+                    cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
         for name in pcb.property_names(obj):
-            label = self.tr(labels[name])
+            label = self.tr(labels.get(name, name.replace('_', ' ')))
             if isinstance(obj, PcbPad) and name in ('x_mm', 'y_mm'):
                 label += self.tr(' (local mm)')
             row = next((r for r in range(self.prop_table.rowCount())
@@ -1750,7 +1752,12 @@ class MainWindow(MainWindowUI, QMainWindow):
                     field.setStyleSheet('border: 1px solid #ed6963;')
 
             if isinstance(field, QComboBox):
-                field.currentTextChanged.connect(lambda text, fn=commit: fn())
+                if field.isEditable():
+                    # A commit rebuilds the inspector; typing must keep focus.
+                    field.activated.connect(lambda index, fn=commit: fn())
+                    field.lineEdit().editingFinished.connect(commit)
+                else:
+                    field.currentTextChanged.connect(lambda text, fn=commit: fn())
             elif isinstance(field, QPlainTextEdit):
                 # Multi-vertex edits remain atomic in the shared properties dialog.
                 button = QPushButton(self.tr('Edit vertices…'))

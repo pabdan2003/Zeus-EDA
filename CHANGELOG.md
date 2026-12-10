@@ -4,6 +4,12 @@
 
 - **NODALAB.** Nuevo nombre e icono de la aplicación. Se conservan los formatos .csin y .kpcb.
 
+- **Convergencia de BJT.** Se limita el salto de voltaje de las junturas entre iteraciones para resolver transistores de alta ganancia en saturación.
+- **Biblioteca de componentes.** Ocho diodos de señal, rectificación, Schottky y Zener, dos termistores Vishay NTC y cuatro transistores BC547B/BC557B/BC847B/BC857B con modelos nominales y huellas acordes al patillaje. [Cobertura y fuentes](docs/component-library.md).
+
+- **Sensores.** PT1000 de dos hilos con curva nominal IEC 60751 y TMP37 con salida nominal de 20 mV/°C y huellas TO-92 y SOT-23-5.
+- **Lista de materiales.** El menú **Placa** exporta un CSV con cantidades y referencias agrupadas por componente, valor y huella.
+
 - **Iconos de la interfaz.** Los controles conservan sus símbolos como trazos monocromos, con el mismo aspecto en Kubuntu independientemente de la fuente de emojis instalada.
 
 - **Identidad visual.** Actualización anterior de los recursos de marca para Windows, Linux y la documentación.
