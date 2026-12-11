@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, TYPE_CHECKING
 
+import csv
 import math
 import cmath
 import numpy as np
@@ -20,7 +21,7 @@ import numpy as np
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
-    QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QGroupBox,
+    QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QMessageBox, QPushButton, QSpinBox,
     QVBoxLayout, QWidget,
 )
@@ -59,6 +60,9 @@ class BodeDialog(QDialog):
         # Estado del último cálculo (para el cursor)
         self._freqs: Optional[np.ndarray] = None
         self._H:     Optional[np.ndarray] = None
+        self._noise = None
+        self.ax_noise = None
+        self.ax_noise_figure = None
 
         self._build_ui()
         self._apply_style()
@@ -112,6 +116,28 @@ class BodeDialog(QDialog):
         self.cb_scale.addItem(self.tr('Linear'), 'linear')
         form_sweep.addRow(self.tr('f scale:'), self.cb_scale)
 
+        self.chk_noise = QCheckBox(self.tr('Small-signal noise'))
+        form_sweep.addRow(self.chk_noise)
+        self.sb_temperature = QDoubleSpinBox()
+        self.sb_temperature.setValue(27.0)
+        self.sb_temperature.setSuffix(' °C')
+        self.sb_temperature.setRange(-273.14, 2000.0)
+        self.sb_temperature.setEnabled(False)
+        self.chk_noise.toggled.connect(self.sb_temperature.setEnabled)
+        form_sweep.addRow(self.tr('Temperature'), self.sb_temperature)
+
+        self.cb_nf_source = QComboBox()
+        self.cb_nf_source.setToolTip(self.tr('Select the series resistor of the source. The reference temperature is 290 K.'))
+        self.cb_nf_load = QComboBox()
+        self.cb_nf_load.setToolTip(self.tr('Optional output resistor whose noise is excluded from the figure.'))
+        self.chk_noise.toggled.connect(self.cb_nf_source.setEnabled)
+        self.cb_nf_source.currentIndexChanged.connect(self._update_noise_load)
+        self.chk_noise.toggled.connect(self._update_noise_load)
+        self.cb_nf_source.setEnabled(False)
+        self.cb_nf_load.setEnabled(False)
+        form_sweep.addRow(self.tr('Noise figure source resistor'), self.cb_nf_source)
+        form_sweep.addRow(self.tr('Noiseless output load'), self.cb_nf_load)
+
         left.addWidget(gb_sweep)
 
         btn_row = QHBoxLayout()
@@ -122,6 +148,10 @@ class BodeDialog(QDialog):
         btn_close.clicked.connect(self.close)
         btn_row.addWidget(btn_close)
         left.addLayout(btn_row)
+        self.btn_csv = QPushButton(self.tr('Export sweep CSV…'))
+        self.btn_csv.setEnabled(False)
+        self.btn_csv.clicked.connect(self._export_csv)
+        left.addWidget(self.btn_csv)
 
         # Lectura: cursor sobre el gráfico
         gb_cursor = QGroupBox(self.tr('Cursor (click the chart)'))
@@ -142,11 +172,14 @@ class BodeDialog(QDialog):
         self.lbl_dc_gain = QLabel('—')
         self.lbl_fc_3db  = QLabel('—')
         self.lbl_slope   = QLabel('—')
+        self.lbl_noise_band = QLabel()
+        self.lbl_noise_band.hide()
         for w in (self.lbl_dc_gain, self.lbl_fc_3db, self.lbl_slope):
             w.setFont(QFont('Menlo', 9))
         v_not.addWidget(self.lbl_dc_gain)
         v_not.addWidget(self.lbl_fc_3db)
         v_not.addWidget(self.lbl_slope)
+        v_not.addWidget(self.lbl_noise_band)
         left.addWidget(gb_notable)
 
         left.addStretch(1)
@@ -175,7 +208,8 @@ class BodeDialog(QDialog):
         bg = self.colors.get('comp_body', '#0e1430')
         grid_col = self.colors.get('panel_brd', '#3a4250')
         text_col = self.colors.get('text', '#e0e0e0')
-        for ax in (self.ax_mag, self.ax_phase):
+        axes = (self.ax_mag, self.ax_phase, self.ax_noise, self.ax_noise_figure)
+        for ax in (axis for axis in axes if axis is not None):
             ax.set_facecolor(bg)
             ax.grid(True, which='both', color=grid_col, alpha=0.4)
             ax.tick_params(colors=text_col, which='both', labelsize=8)
@@ -186,7 +220,8 @@ class BodeDialog(QDialog):
             ax.xaxis.label.set_color(text_col)
         self.ax_mag.set_ylabel('|H| (dB)')
         self.ax_phase.set_ylabel('∠H (°)')
-        self.ax_phase.set_xlabel(self.tr('Frequency (Hz)'))
+        bottom = next(axis for axis in reversed(axes) if axis is not None)
+        bottom.set_xlabel(self.tr('Frequency (Hz)'))
         self.ax_mag.set_title(self.tr('Magnitude'))
         self.ax_phase.set_title(self.tr('Phase'))
 
@@ -222,10 +257,20 @@ class BodeDialog(QDialog):
         """)
 
     # ── Población de combos a partir del circuito ────────────────────────
+    def _update_noise_load(self):
+        self.cb_nf_load.setEnabled(self.chk_noise.isChecked() and self.cb_nf_source.currentData() is not None)
+
     def _populate_sources_and_nodes(self):
         """Refresca las listas de fuentes AC y nodos a partir de la escena.
         Llamado al abrir el diálogo."""
         # Fuentes AC
+        for combo, placeholder in ((self.cb_nf_source, self.tr('Off')),
+                                   (self.cb_nf_load, self.tr('Include all resistors'))):
+            combo.clear()
+            combo.addItem(placeholder, None)
+            for part in self.scene.components:
+                if part.comp_type == 'R':
+                    combo.addItem(part.name, part.name)
         self.cb_input.clear()
         ac_items = [c for c in self.scene.components
                     if c.comp_type in _AC_SOURCE_TYPES]
@@ -317,7 +362,7 @@ class BodeDialog(QDialog):
                 n2 = it.node2.strip() or pin_node.get(f"{it.name}__p2", "0")
                 comps.append(VoltageSourceAC(
                     it.name, n2, n1, amplitude=1.0, frequency=1.0,
-                    phase_deg=0.0, mode='rms'))
+                    phase_deg=0.0, mode='rms', offset=getattr(it, 'spice_dc_bias', getattr(it, 'fgen_offset', 0.0))))
                 continue
             if it.comp_type in _AC_SOURCE_TYPES:
                 # Otras fuentes AC → 0 V (cortocircuito ideal): inyectamos
@@ -326,13 +371,16 @@ class BodeDialog(QDialog):
                 n2 = it.node2.strip() or pin_node.get(f"{it.name}__p2", "0")
                 comps.append(VoltageSourceAC(
                     it.name, n2, n1, amplitude=0.0, frequency=1.0,
-                    phase_deg=0.0, mode='rms'))
+                    phase_deg=0.0, mode='rms', offset=getattr(it, 'spice_dc_bias', getattr(it, 'fgen_offset', 0.0))))
                 continue
             # Resto: el helper centralizado (R, C, L, Z, POT, XFMR, …)
             try:
                 comps.extend(build_engine_components_for_item(it, pin_node))
             except Exception:
-                pass
+                if self.chk_noise.isChecked():
+                    QMessageBox.warning(self, self.tr('Sweep error'),
+                                        self.tr('Could not prepare {component} for noise analysis.').format(component=it.name))
+                    return
 
         if not comps:
             QMessageBox.warning(self, self.tr('Empty circuit'),
@@ -368,15 +416,41 @@ class BodeDialog(QDialog):
                 else np.zeros(points, dtype=complex)
         H = V_out - V_ref   # V_in es 1 V, así que H ≡ V_diff
 
+        noise = None
+        if self.chk_noise.isChecked():
+            try:
+                noise = solver.thermal_noise(comps, freqs, n_out, n_ref, input_item.name,
+                                             self.sb_temperature.value() + 273.15,
+                                             source_resistor=self.cb_nf_source.currentData(),
+                                             noiseless_load=self.cb_nf_load.currentData()
+                                             if self.cb_nf_load.isEnabled() else None)
+            except (ValueError, RuntimeError) as error:
+                QMessageBox.warning(self, self.tr('Sweep error'), str(error))
+                return
         self._freqs = freqs
         self._H = H
+        self._noise = noise
+        self.lbl_noise_band.setVisible(noise is not None)
+        if noise is not None:
+            def microvolts(value):
+                return f'{value * 1e6:.4g} µV RMS' if math.isfinite(value) else '—'
+
+            self.lbl_noise_band.setText(
+                self.tr('Band noise · output: {out}\nInput: {input}').format(
+                    out=microvolts(noise['output_rms']), input=microvolts(noise['input_rms'])))
+        self.btn_csv.setEnabled(True)
         self._plot(freqs, H, scale)
         self._update_notable_points(freqs, H)
 
     def _plot(self, freqs: np.ndarray, H: np.ndarray, scale: str):
         """Dibuja |H| (dB) y ∠H (°) vs frecuencia."""
-        self.ax_mag.cla()
-        self.ax_phase.cla()
+        self.fig.clear()
+        figure = self._noise is not None and self._noise['noise_figure_db'] is not None
+        rows = 4 if figure else 3 if self._noise is not None else 2
+        self.ax_mag = self.fig.add_subplot(rows, 1, 1)
+        self.ax_phase = self.fig.add_subplot(rows, 1, 2, sharex=self.ax_mag)
+        self.ax_noise = self.fig.add_subplot(rows, 1, 3, sharex=self.ax_mag) if rows >= 3 else None
+        self.ax_noise_figure = self.fig.add_subplot(rows, 1, 4, sharex=self.ax_mag) if figure else None
         self._setup_axes()
 
         mag_lin = np.abs(H)
@@ -404,9 +478,47 @@ class BodeDialog(QDialog):
                 self.ax_phase.axhline(ph, linestyle='--', color='#888888',
                                        linewidth=0.6, alpha=0.5)
 
+        if self.ax_noise is not None:
+            for key, color, label in (('output', accent, self.tr('Output-referred')),
+                                      ('input', accent2, self.tr('Input-referred'))):
+                self.ax_noise.plot(freqs, self._noise[key] * 1e9, label=label, color=color)
+            self.ax_noise.set_ylabel('nV/√Hz')
+            self.ax_noise.set_title(self.tr('Small-signal noise'))
+            self.ax_noise.legend(loc='best', fontsize=8)
+        if self.ax_noise_figure is not None:
+            self.ax_noise_figure.plot(freqs, self._noise['noise_figure_db'], color=accent2)
+            self.ax_noise_figure.set_ylabel('dB')
+            self.ax_noise_figure.set_title(self.tr('Noise figure at 290 K'))
+
+
         self.ax_mag.set_xlim(freqs[0], freqs[-1])
         self.ax_phase.set_xlim(freqs[0], freqs[-1])
         self.canvas.draw_idle()
+
+    def _export_csv(self):
+        if self._freqs is None:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, self.tr('Export sweep CSV…'), 'bode.csv',
+                                              self.tr('CSV files (*.csv)'))
+        if not path:
+            return
+        magnitude = 20.0 * np.log10(np.maximum(np.abs(self._H), 1e-30))
+        phase = np.degrees(np.unwrap(np.angle(self._H)))
+        labels = ['frequency_hz', 'gain_db', 'phase_deg']
+        columns = [self._freqs, magnitude, phase]
+        if self._noise is not None:
+            labels.extend(['output_noise_v_sqrt_hz', 'input_noise_v_sqrt_hz'])
+            columns.extend([self._noise['output'], self._noise['input']])
+            if self._noise['noise_figure_db'] is not None:
+                labels.append('noise_figure_db_290k')
+                columns.append(self._noise['noise_figure_db'])
+        try:
+            with open(path, 'w', encoding='utf-8', newline='') as file:
+                writer = csv.writer(file)
+                writer.writerow(labels)
+                writer.writerows(zip(*columns))
+        except OSError as error:
+            QMessageBox.warning(self, self.tr('Sweep error'), str(error))
 
     def _update_notable_points(self, freqs: np.ndarray, H: np.ndarray):
         """Lee la ganancia DC, frecuencia de corte −3 dB y pendiente final."""

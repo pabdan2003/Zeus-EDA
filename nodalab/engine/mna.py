@@ -27,7 +27,7 @@ from .components import (
     FixedRegulator,
 )
 from .components import Resistor as Resistor_cls
-from .native_ac import run_ac_sweep
+from .native_ac import run_ac_sweep, noise_sample, noise_band_rms
 from .native_dc import run_dc, run_ramp
 from .native_netlist import AC, BE, DC, NEWTON, RAMP, TRAP, prepare_netlist
 from .native_sparse import (
@@ -89,9 +89,9 @@ def _component_fingerprint(c) -> tuple:
         if isinstance(v, bool):
             parts.append((k, bool(v)))
         elif isinstance(v, (int, float)):
-            parts.append((k, round(float(v), 12)))
+            parts.append((k, float(v)))
         elif isinstance(v, complex):
-            parts.append((k, round(v.real, 12), round(v.imag, 12)))
+            parts.append((k, v.real, v.imag))
         elif isinstance(v, str):
             parts.append((k, v))
         # Otros tipos (numpy arrays, callables, etc.) se ignoran
@@ -236,6 +236,22 @@ class MNASolver:
             del self._lu_cache[key]
             raise
 
+    def _small_signal_bias(self, components, nodes):
+        if not any(type(part) in {Diode, BJT, MOSFET} for part in components):
+            return None
+        point = self.solve_dc(components)
+        if not point['success'] or point.get('warning'):
+            raise ValueError(point.get('warning') or point['error'] or 'DC operating point failed.')
+        return np.asarray([point['voltages'][node] for node in nodes], dtype=np.float64)
+
+    def _ac_assembly(self, netlist, omega, bias):
+        if bias is not None:
+            solution = np.zeros(netlist.size)
+            solution[:len(bias)] = bias
+        else:
+            solution = None
+        return netlist.assemble(AC, omega, solution=solution)
+
     def solve_ac(self, components: List[Component],
                  freq_start: float, freq_stop: float,
                  points: int = 100,
@@ -270,10 +286,11 @@ class MNASolver:
 
             node_map, branch_map, size = self._build_maps(components)
             netlist = prepare_netlist(components, node_map, branch_map, size, AC)
+            bias = self._small_signal_bias(components, node_map)
             topology = _circuit_fingerprint(components)
 
             def solve_frequency(omega):
-                matrix, rhs = netlist.assemble(AC, omega)
+                matrix, rhs = self._ac_assembly(netlist, omega, bias)
                 return self._solve_ac_matrix(topology, omega, matrix, rhs)
 
             samples = run_ac_sweep(freqs, netlist.size, solve_frequency)
@@ -288,6 +305,67 @@ class MNASolver:
             if netlist is not None:
                 netlist.sync()
 
+
+    def thermal_noise(self, components, frequencies, output, reference, input_source, kelvin,
+                      *, source_resistor=None, noiseless_load=None):
+        """One-sided small-signal voltage noise in V/√Hz, referred to output and input."""
+        supported = {Resistor_cls, Capacitor, Inductor, VoltageSource, VoltageSourceAC,
+                     CurrentSource, Diode, BJT, MOSFET}
+        if any(type(part) not in supported for part in components):
+            raise ValueError('Noise analysis supports linear RLC, diodes, BJT, MOSFET and ideal independent sources.')
+        if not np.isfinite(kelvin) or kelvin <= 0:
+            raise ValueError('Noise temperature must be positive and finite.')
+        frequencies = np.asarray(frequencies, dtype=float)
+        if (frequencies.ndim != 1 or frequencies.size == 0
+                or not np.all(np.isfinite(frequencies) & (frequencies > 0))):
+            raise ValueError('Noise frequencies must be positive and finite.')
+        nodes, branches, size = self._build_maps(components)
+        if any(node not in nodes and node not in {'0', 'gnd', 'GND', 'ground'}
+               for node in (output, reference)):
+            raise ValueError('Noise measurement nodes must be in the circuit.')
+        source = next((part for part in components
+                       if type(part) in {VoltageSource, VoltageSourceAC} and part.name == input_source), None)
+        if source is None:
+            raise ValueError('Select an independent voltage source for input-referred noise.')
+        resistors = {part.name: part for part in components if type(part) is Resistor_cls}
+        ground = {'0', 'gnd', 'GND', 'ground'}
+
+        def terminals(a, b):
+            return {'0' if node in ground else node for node in (a, b)}
+
+        if source_resistor is not None:
+            resistor = resistors.get(source_resistor)
+            if (resistor is None or resistor.R <= 0
+                    or len(terminals(source.n_pos, source.n_neg) & terminals(resistor.n1, resistor.n2)) != 1
+                    or len(terminals(resistor.n1, resistor.n2)) != 2):
+                raise ValueError('Choose a positive source resistor connected to one terminal of the input voltage source.')
+        if noiseless_load is not None:
+            load = resistors.get(noiseless_load)
+            if (source_resistor is None or load is None or noiseless_load == source_resistor
+                    or terminals(load.n1, load.n2) != terminals(output, reference)):
+                raise ValueError('Choose an output load connected across the output and reference nodes.')
+        netlist = prepare_netlist(components, nodes, branches, size, AC)
+        measurement = (nodes.get(output, netlist.size), nodes.get(reference, netlist.size))
+        if measurement[0] == measurement[1]:
+            raise ValueError('Choose different output and reference nodes for noise analysis.')
+        bias = np.zeros(netlist.size)
+        voltage = self._small_signal_bias(components, nodes)
+        if voltage is not None:
+            bias[:len(nodes)] = voltage
+        try:
+            def solve(omega):
+                matrix, _ = netlist.assemble(AC, omega, solution=bias)
+                return noise_sample(matrix, netlist, bias, omega, measurement,
+                                    netlist.branches[input_source], kelvin, source_resistor, noiseless_load)
+
+            spectrum = run_ac_sweep(frequencies, 3, solve).real
+            output, referred = spectrum[:, 0].copy(), spectrum[:, 1].copy()
+            return {'output': output, 'input': referred,
+                    'output_rms': noise_band_rms(frequencies, output),
+                    'input_rms': noise_band_rms(frequencies, referred),
+                    'noise_figure_db': spectrum[:, 2].copy() if source_resistor is not None else None}
+        finally:
+            netlist.sync()
 
     def solve_ac_single(self, components: List[Component],
                         frequency: float) -> Dict:
@@ -318,7 +396,8 @@ class MNASolver:
             ac_branch_idx = {c.name: n_nodes + i for i, c in enumerate(ac_branch)}
 
             netlist = prepare_netlist(components, node_map, branch_map, size, AC)
-            G, I_vec = netlist.assemble(AC, omega)
+            bias = self._small_signal_bias(components, node_map)
+            G, I_vec = self._ac_assembly(netlist, omega, bias)
 
             # Reutilizar LU si está en caché — la huella INCLUYE los valores
             # de los componentes, así que cambiar (p.ej.) el wiper de un
@@ -665,7 +744,7 @@ class MNASolver:
             dt_list: List[float] = []
 
             netlist = prepare_netlist(components, node_map, branch_map, size,
-                                      TRAP, cap_states, ind_states)
+                                      TRAP, cap_states, ind_states, initial_solution=x)
 
             # Fixed-step linear circuits reuse a factor until dt changes.
             factor = None
@@ -750,6 +829,12 @@ class MNASolver:
         v2 = float(x[node_map[n2]]) if n2 in node_map else 0.0
         return v1 - v2
 
+    def transient_voltage_seed(self, components, node, delta):
+        node_map, branches, size = self._build_maps(components)
+        x = self._initial_state_transient(components, node_map, branches, size, 0)
+        x[node_map[node]] += delta
+        return {"t": 0.0, "x": x}
+
     def _initial_state_transient(self, components, node_map, branch_map,
                                  size: int, t_start: float) -> np.ndarray:
         """
@@ -759,13 +844,10 @@ class MNASolver:
         convergencia de NR cuando arrancamos en t=0 con VAC=0.
         """
         from .components import VoltageSource as _VS
-        import math as _m
-
         dc_comps = []
         for c in components:
             if isinstance(c, VoltageSourceAC):
-                v_t = c.Vpeak * _m.sin(2.0 * _m.pi * c.frequency * t_start
-                                       + _m.radians(c.phase_deg))
+                v_t = c.waveform_at(t_start)
                 vs = _VS(c.name, c.n_pos, c.n_neg, v_t)
                 dc_comps.append(vs)
             else:

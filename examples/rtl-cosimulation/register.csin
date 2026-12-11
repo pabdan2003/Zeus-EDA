@@ -1,0 +1,130 @@
+{
+  "version": "2.1",
+  "format": "nodalab-schematic",
+  "sheets": [
+    {
+      "components": [
+        {
+          "type": "LOGIC_STATE",
+          "name": "LS1",
+          "footprint_name": "",
+          "value": 1,
+          "unit": "",
+          "node1": "DIN",
+          "node2": "",
+          "node3": "",
+          "x": 0.0,
+          "y": 0.0,
+          "angle": 0,
+          "flip_x": false,
+          "flip_y": false,
+          "dig_inputs": 2,
+          "dig_bits": 1,
+          "dig_bits_adc": 8,
+          "dig_vref": 3.3,
+          "dig_clk": "CLK",
+          "dig_tpd_ns": 1.0,
+          "dig_analog_node": "",
+          "dig_input_nodes": []
+        },
+        {
+          "type": "NET_LABEL_IN",
+          "name": "NL1",
+          "footprint_name": "",
+          "value": 0.0,
+          "unit": "",
+          "node1": "",
+          "node2": "",
+          "node3": "",
+          "x": 160.0,
+          "y": 160.0,
+          "angle": 0,
+          "flip_x": false,
+          "flip_y": false,
+          "sheet_label": "DOUT"
+        },
+        {
+          "type": "R",
+          "name": "R1",
+          "footprint_name": "R_Axial_P10.16mm",
+          "value": 10000,
+          "unit": "Ω",
+          "node1": "DOUT",
+          "node2": "0",
+          "node3": "",
+          "x": 320.0,
+          "y": 160.0,
+          "angle": 0,
+          "flip_x": false,
+          "flip_y": false
+        },
+        {
+          "type": "GND",
+          "name": "GND1",
+          "footprint_name": "",
+          "value": 1.0,
+          "unit": "",
+          "node1": "",
+          "node2": "",
+          "node3": "",
+          "x": 460.0,
+          "y": 160.0,
+          "angle": 0,
+          "flip_x": false,
+          "flip_y": false
+        },
+        {
+          "type": "NET_LABEL_OUT",
+          "name": "NL2",
+          "footprint_name": "",
+          "value": 0.0,
+          "unit": "",
+          "node1": "",
+          "node2": "",
+          "node3": "",
+          "x": 160.0,
+          "y": 0.0,
+          "angle": 0,
+          "flip_x": false,
+          "flip_y": false,
+          "sheet_label": "DIN"
+        }
+      ],
+      "wires": [
+        {
+          "x1": 175.0,
+          "y1": 160.0,
+          "x2": 280.0,
+          "y2": 160.0
+        },
+        {
+          "x1": 360.0,
+          "y1": 160.0,
+          "x2": 460.0,
+          "y2": 160.0
+        },
+        {
+          "x1": 40.0,
+          "y1": 0.0,
+          "x2": 145.0,
+          "y2": 0.0
+        }
+      ],
+      "paper_format": "A4",
+      "paper_line_width": 2.5,
+      "paper_visible": false,
+      "title_block_visible": false,
+      "title_block": {
+        "title": "",
+        "project": "",
+        "author": "",
+        "date": "",
+        "revision": "",
+        "sheet": "",
+        "logo_data": "",
+        "logo_mode": "color"
+      },
+      "name": "Sheet 1"
+    }
+  ]
+}

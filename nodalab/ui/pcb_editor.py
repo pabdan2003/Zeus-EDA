@@ -2,17 +2,19 @@
 from __future__ import annotations
 
 import math
+import sys
 from copy import deepcopy
 from dataclasses import replace
 from subprocess import TimeoutExpired
 
 from PyQt6.QtCore import (
-    QCoreApplication, QEvent, QIODevice, QLineF, QPointF, QRectF, QSaveFile, Qt, QTimer, pyqtSignal,
+    QCoreApplication, QEvent, QIODevice, QLineF, QMarginsF, QPointF, QRectF, QSaveFile, QSizeF, Qt, QTimer, pyqtSignal,
 )
 from PyQt6.QtGui import (
-    QAction, QBrush, QColor, QFont, QPainter, QPainterPath,
-    QPainterPathStroker, QPen, QTransform,
+    QAction, QBrush, QColor, QPainter, QPainterPath,
+    QPageLayout, QPageSize, QPainterPathStroker, QPen, QTransform,
 )
+from PyQt6.QtPrintSupport import QPrinter
 from PyQt6.QtWidgets import (
     QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem, QGraphicsObject,
     QGraphicsRectItem, QGraphicsPathItem, QGraphicsScene, QGraphicsView,
@@ -20,20 +22,28 @@ from PyQt6.QtWidgets import (
     QColorDialog, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
     QFileDialog, QFrame, QLineEdit, QListWidget, QMenu, QMessageBox, QPlainTextEdit,
     QGridLayout,
-    QStyle, QTabWidget, QToolBar, QVBoxLayout, QWidget,
+    QScrollArea, QStyle, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
 from nodalab.pcb import (
-    PCB_CONNECTOR, PcbBoard, PcbFootprint, PcbPad, PcbText, PcbTrack, PcbVia,
+    PCB_CONNECTOR, PcbBoard, PcbFootprint, PcbNetRule, PcbPad, PcbText, PcbTrack, PcbVia,
     aligned_step_model, build_pcb_board, expanded_path, pad_shape, physical_footprints,
-    stroke_path, subtract_path, via_shape,
+    silk_text_path, stroke_path, subtract_path, via_shape,
     footprint_names_for_type, footprint_pin_map, resolve_footprint, _silk_box,
 )
 from nodalab.pcb_autoroute import route_path
+from nodalab.pcb_fabrication import (COPPER_SIDES, cnc_archive, electrical_test_netlist, fabrication_geometry,
+                                     manufacturing_archive, mechanical_dxf, odb_archive, paint_transfer, step_assembly)
 from nodalab.pcb_model import import_step
-from nodalab.pcb_pair import differential_tracks
+from nodalab.pcb_zones import PcbZone
+from nodalab.pcb_stack import StackLayer, default_stack, via_span
+from nodalab.pcb_routing import BGA_FOOTPRINT, bga_escape, import_bga, shove_tracks
+from nodalab.pcb_pair import differential_tracks, track_lengths
+from nodalab.pcb_high_speed import tuned_points
+from nodalab.ui.pcb_impedance import PcbImpedanceDialog
 from nodalab.ui.canvas_view import CanvasView
 from nodalab.ui.monochrome_icons import line_icon
+from nodalab.ui.printing import print_document
 from nodalab.ui.pcb_preview import PcbPreview, PcbPreviewDialog, pcb_layer_color
 from nodalab.ui.style import COLORS, format_si_value
 
@@ -44,16 +54,6 @@ def _color(name: str, fallback: str) -> QColor:
 
 def _layer_color(layer: str, editor=None) -> QColor:
     return pcb_layer_color(editor.board if editor is not None else None, layer)
-
-
-def _text_path(text, size_mm):
-    font = QFont('Arial')
-    font.setPixelSize(100)
-    path = QPainterPath()
-    path.addText(QPointF(), font, text)
-    height = path.boundingRect().height()
-    return QTransform.fromScale(size_mm / height, size_mm / height).map(path) \
-        if height else path
 
 
 def _paint_copper(painter, path, color, outline=False):
@@ -87,6 +87,14 @@ class PcbScene(QGraphicsScene):
             material = (_layer_color(mask, self.editor).darker(185)
                         if self.editor.is_layer_visible(mask) else QColor('#33332e'))
             painter.fillRect(QRectF(*self.editor.board.outline), material)
+        for island in self.editor._filled_zones:
+            if self.editor.is_layer_visible(island.layer):
+                color = _layer_color(island.layer, self.editor)
+                color.setAlpha(105 if island.layer == self.editor.active_layer else 42)
+                painter.fillPath(island.path(), color)
+        for zone in self.editor.board.zones:
+            if zone.keepout and self.editor.is_layer_visible(zone.layer):
+                painter.fillPath(zone.outline(), QBrush(QColor('#8296a7'), Qt.BrushStyle.BDiagPattern))
         scale = abs(painter.worldTransform().m11())
         if not scale:
             return
@@ -102,7 +110,32 @@ class PcbScene(QGraphicsScene):
             for y in range(math.ceil(rect.top() / step), math.floor(rect.bottom() / step) + 1)
         ])
 
+    def drawForeground(self, painter, rect):
+        if self.editor._zone_config is None:
+            return
+        points = self.editor._zone_points + ([self.editor._zone_hover] if self.editor._zone_hover else [])
+        if not points:
+            return
+        path = QPainterPath(QPointF(*points[0]))
+        for point in points[1:]:
+            path.lineTo(QPointF(*point))
+        if len(points) > 2:
+            path.closeSubpath()
+        painter.strokePath(path, QPen(QColor('#66c5ed'), 0, Qt.PenStyle.DashLine))
+
     def mousePressEvent(self, event):
+        if self.editor._zone_config is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.editor._zone_click(event.scenePos())
+            event.accept()
+            return
+        if self.editor._pending_via is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.editor._place_pending_via(event.scenePos())
+            elif event.button() == Qt.MouseButton.RightButton:
+                self.editor.cancel_via()
+            event.accept()
+            return
         if self.editor._pending_connector is not None:
             if event.button() == Qt.MouseButton.LeftButton:
                 name, nets = self.editor._pending_connector
@@ -131,6 +164,12 @@ class PcbScene(QGraphicsScene):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
+        if self.editor._zone_config is not None:
+            point = self.editor.snap_position(event.scenePos())
+            self.editor._zone_hover = (point.x(), point.y())
+            self.update()
+            event.accept()
+            return
         if self.editor.pair_gap is not None:
             self.editor._show_pair_guide(event.scenePos())
             event.accept()
@@ -146,6 +185,9 @@ class PcbScene(QGraphicsScene):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
+        if self.editor._zone_config is not None:
+            event.accept()
+            return
         if self.editor.pair_gap is not None:
             event.accept()
             return
@@ -159,7 +201,11 @@ class PcbScene(QGraphicsScene):
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):
-        if not self.editor.route_mode and not self.editor.area_mode:
+        if self.editor._zone_config is not None:
+            event.accept()
+            return
+        if (not self.editor.route_mode and not self.editor.area_mode
+                and self.editor._pending_via is None):
             item = next((item for item in self.items(event.scenePos())
                          if isinstance(item, (PcbFootprintItem, PcbPadItem,
                                               PcbTrackItem, PcbViaItem, PcbTextItem))), None)
@@ -170,6 +216,14 @@ class PcbScene(QGraphicsScene):
         super().mouseDoubleClickEvent(event)
 
     def contextMenuEvent(self, event):
+        if self.editor._zone_config is not None:
+            self.editor.finish_zone()
+            event.accept()
+            return
+        if self.editor._pending_via is not None:
+            self.editor.cancel_via()
+            event.accept()
+            return
         if self.editor._pending_connector is not None:
             self.editor.cancel_output_connector()
             event.accept()
@@ -178,18 +232,31 @@ class PcbScene(QGraphicsScene):
             event.ignore()
             return
         item = next((item for item in self.items(event.scenePos())
-                     if isinstance(item, (PcbFootprintItem, PcbPadItem))), None)
+                     if isinstance(item, (PcbFootprintItem, PcbPadItem, PcbTrackItem, PcbViaItem))), None)
         menu = QMenu(self.views()[0] if self.views() else None)
         if item is None:
             pos = QPointF(event.scenePos())
             menu.addAction(self.tr('Add output connector…'),
                            lambda: self.editor.choose_output_connector(pos))
+        elif isinstance(item, PcbTrackItem):
+            if not item.isSelected():
+                self.clearSelection()
+                item.setSelected(True)
+            pos = QPointF(event.scenePos())
+            menu.addAction(self.tr('Tune trace length…'), lambda: self.editor.tune_selected(pos, item.track))
+            if len(self.editor.selected_tracks()) == 2:
+                menu.addAction(self.tr('Match selected trace lengths…'), self.editor.match_selected_lengths)
+        elif isinstance(item, PcbViaItem):
+            menu.addAction(self.tr('Change via span…'), lambda: self.editor.edit_via_span(item.via))
+            menu.addAction(self.tr('Properties…'), lambda: self.editor.edit_properties(item))
         else:
             footprint = item.parentItem() if isinstance(item, PcbPadItem) else item
             self.clearSelection()
             footprint.setSelected(True)
             menu.addAction(self.tr('Properties…'), lambda: self.editor.edit_properties(footprint))
             menu.addAction(self.tr('3D model…') + '\tM', self.editor.edit_model_3d)
+            if len(footprint.footprint.pads) >= 4 and all(pad.pad_type == 'smd' for pad in footprint.footprint.pads):
+                menu.addAction(self.tr('Escape selected BGA…'), self.editor.escape_selected_bga)
         menu.exec(event.screenPos())
         event.accept()
 
@@ -205,7 +272,9 @@ class PcbView(CanvasView):
         self._pan_last = None
 
     def _touch_can_drag(self):
-        return not self.scene().editor.route_mode and self.scene().editor.pair_gap is None
+        editor = self.scene().editor
+        return (not editor.route_mode and editor.pair_gap is None
+                and editor._pending_via is None and editor._zone_config is None)
 
     def _touch_can_double_tap(self):
         return self._touch_can_drag() and not self.scene().editor.area_mode
@@ -270,11 +339,31 @@ class PcbView(CanvasView):
 
     def keyPressEvent(self, event):
         editor = self.scene().editor
+        if editor._zone_config is not None:
+            if event.key() == Qt.Key.Key_Escape:
+                editor.cancel_zone()
+            elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                editor.finish_zone()
+            elif event.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete):
+                if editor._zone_points:
+                    editor._zone_points.pop()
+                    editor.scene.update()
+            else:
+                super().keyPressEvent(event)
+            return
         if event.key() == Qt.Key.Key_Escape and editor._pending_connector is not None:
             editor.cancel_output_connector()
             event.accept()
             return
+        if event.key() == Qt.Key.Key_Escape and editor._pending_via is not None:
+            editor.cancel_via()
+            event.accept()
+            return
         if event.modifiers() == Qt.KeyboardModifier.NoModifier:
+            if event.key() == Qt.Key.Key_V:
+                editor.via_tool()
+                event.accept()
+                return
             if event.key() == Qt.Key.Key_M:
                 editor.edit_model_3d()
                 event.accept()
@@ -283,10 +372,6 @@ class PcbView(CanvasView):
                 editor.show_3d()
                 event.accept()
                 return
-        if editor.route_mode and event.key() == Qt.Key.Key_V:
-            editor.place_via()
-            event.accept()
-            return
         if event.key() == Qt.Key.Key_F and editor.flip_selected():
             event.accept()
             return
@@ -536,7 +621,7 @@ class PcbViaItem(QGraphicsEllipseItem):
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
         self.setZValue(2.5)
         self.setToolTip(f'{via.net} · {" ↔ ".join(via.layers)}\n'
-                        f'Ø {via.diameter_mm:g} / drill {via.drill_mm:g} mm')
+                        f'Ø {via.diameter_mm:g} / drill {via.drill_mm:g} mm · {via.technology}')
         if editor is not None:
             self.setVisible(any(editor.is_layer_visible(layer)
                                 for layer in via.layers))
@@ -546,8 +631,9 @@ class PcbViaItem(QGraphicsEllipseItem):
             painter.setOpacity(self.editor.net_opacity(self.via.net))
         rect = self.rect()
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor('#0d141d'))
-        painter.drawEllipse(rect)
+        if not self.via.copper_filled:
+            painter.setBrush(QColor('#0d141d'))
+            painter.drawEllipse(rect)
         painter.save()
         painter.setClipPath(via_shape(self.via))
         visible = [layer for layer in self.via.layers
@@ -571,15 +657,15 @@ class PcbPadItem(QGraphicsPathItem):
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
         self.setPen(QPen(Qt.PenStyle.NoPen))
         self.setZValue(0.5)
-        self.setToolTip(f'{parent.footprint.reference}.{pad.number} · {pad.net}')
+        self.setToolTip(f'{parent.footprint.reference}.{pad.label or pad.number} · {pad.net}')
         self.sync_visibility()
 
     def copper_layers(self):
-        return self.parentItem().footprint.pad_layers(self.pad)
+        return self.editor.board.pad_layers(self.parentItem().footprint, self.pad)
 
     def sync_visibility(self):
         self.setVisible(any(self.editor.is_layer_visible(layer)
-                            or self.editor.is_layer_visible(layer.replace('.Cu', '.Mask'))
+                            or (layer in COPPER_SIDES and self.editor.is_layer_visible(layer.replace('.Cu', '.Mask')))
                             for layer in self.copper_layers()))
         self.update()
 
@@ -589,13 +675,20 @@ class PcbPadItem(QGraphicsPathItem):
         visible = [layer for layer in self.copper_layers()
                    if self.editor.is_layer_visible(layer)]
         painter.setPen(Qt.PenStyle.NoPen)
+        if self.pad.pad_type == 'npth':
+            radius = self.pad.drill_mm / 2
+            painter.setBrush(QColor('#151917'))
+            if self.isSelected():
+                painter.setPen(QPen(QColor('#f2ce72'), 0.16))
+            painter.drawEllipse(QPointF(self.pad.x_mm, self.pad.y_mm), radius, radius)
+            return
         if visible:
             layer = self.editor.active_layer if self.editor.active_layer in visible else visible[0]
             _paint_copper(painter, pad_shape(self.pad), _layer_color(layer, self.editor),
                           self.editor.outline_copper)
         for layer in self.copper_layers():
             mask = layer.replace('.Cu', '.Mask')
-            if self.editor.is_layer_visible(mask):
+            if layer in COPPER_SIDES and self.editor.is_layer_visible(mask):
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(QPen(_layer_color(mask, self.editor), 0.052))
                 painter.drawPath(self.path())
@@ -619,7 +712,7 @@ class PcbPadItem(QGraphicsPathItem):
         scale = math.hypot(transform.m11(), transform.m12())
         if size * scale < 7:
             return  # Keep unreadable annotations out of the zoomed-out view.
-        path = _text_path(str(self.pad.number), size)
+        path = silk_text_path(self.pad.label or str(self.pad.number), size)
         bounds = path.boundingRect()
         available = (self.pad.drill_mm if self.pad.drill_mm else self.pad.width_mm) * 0.8
         if bounds.width() > available:
@@ -712,7 +805,7 @@ class PcbFootprintItem(QGraphicsObject):
         for text, size, top in (
                 (self.footprint.reference, 1.0, body.top() - 1.65),
                 (self._display_value(), 0.7, body.bottom() + 0.65)):
-            path = _text_path(text, size)
+            path = silk_text_path(text, size)
             rect = path.boundingRect()
             paths.append(QTransform().translate(-rect.center().x(),
                                                 top - rect.top()).map(path))
@@ -783,11 +876,11 @@ class PcbTextItem(QGraphicsObject):
         self.setVisible(editor.is_layer_visible(text.layer))
 
     def boundingRect(self):
-        return _text_path(self.text_object.text, self.text_object.size_mm).boundingRect()
+        return silk_text_path(self.text_object.text, self.text_object.size_mm).boundingRect()
 
     def paint(self, painter, option, widget=None):
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        painter.fillPath(_text_path(self.text_object.text, self.text_object.size_mm),
+        painter.fillPath(silk_text_path(self.text_object.text, self.text_object.size_mm),
                          QColor('#f2ce72') if selected
                          else _layer_color(self.text_object.layer, self.editor))
 
@@ -845,6 +938,11 @@ class PcbEditorWidget(QWidget):
         self._area_start: QPointF | None = None
         self._area_preview: QGraphicsRectItem | None = None
         self._pending_connector = None
+        self._pending_via = None
+        self._zone_config = None
+        self._zone_points = []
+        self._zone_hover = None
+        self._filled_zones = []
         self.unit = 'mm'
         self._undo_stack: list[dict] = []
         self._redo_stack: list[dict] = []
@@ -870,6 +968,8 @@ class PcbEditorWidget(QWidget):
         self._route_points = []
         self._route_cursor = None
         self._route_preview = None
+        self._shove_preview = []
+        self._route_displacement = {}
         self._drc_markers = []
         self.violations = []
 
@@ -938,26 +1038,11 @@ class PcbEditorWidget(QWidget):
         self.layer_combo.addItems([layer.name for layer in self.board.layers])
         self.layer_combo.currentTextChanged.connect(self.set_active_layer)
         controls.addWidget(self.layer_combo)
-        self.layer_checks = {}
-        self.layer_color_buttons = {}
-        for layer in self.board.layers:
-            row = QHBoxLayout()
-            check = QCheckBox(layer.name)
-            check.setChecked(layer.enabled)
-            check.toggled.connect(lambda visible, name=layer.name:
-                                  self.set_layer_visible(name, visible))
-            self.layer_checks[layer.name] = check
-            row.addWidget(check, 1)
-            color = QPushButton()
-            color.setFixedSize(25, 20)
-            color.setToolTip(self.tr('Layer color: ') + layer.name)
-            color.setAccessibleName(color.toolTip())
-            color.clicked.connect(lambda checked=False, name=layer.name:
-                                  self.choose_layer_color(name))
-            self.layer_color_buttons[layer.name] = color
-            row.addWidget(color)
-            controls.addLayout(row)
-        controls.addStretch()
+        layer_scroll = QScrollArea()
+        layer_scroll.setWidgetResizable(True)
+        controls.addWidget(layer_scroll)
+        self._layer_rows = layer_scroll
+        self._rebuild_layer_controls()
         controls = QVBoxLayout(view_page)
         units = QComboBox()
         units.addItems(['mm', 'in'])
@@ -1018,16 +1103,31 @@ class PcbEditorWidget(QWidget):
         regenerate.setEnabled(self.source_scene is not None)
         regenerate.clicked.connect(lambda: self._regenerate())
         board_controls.addWidget(regenerate)
+        net_rules = QPushButton(self.tr('Net rules…'))
+        net_rules.clicked.connect(self.edit_net_rules)
+        board_controls.addWidget(net_rules)
+        self.shove_enabled = QCheckBox(self.tr('Push and shove while routing'))
+        self.shove_enabled.toggled.connect(lambda _: self._update_route_preview(self._route_cursor)
+                                          if self._route_cursor is not None else None)
+        board_controls.addWidget(self.shove_enabled)
+        for title, method in ((self.tr('Physical stackup…'), self.edit_stackup),
+                              (self.tr('Trace impedance…'), self.show_impedance),
+                              (self.tr('Place laser microvia…'), lambda: self.via_tool('laser')),
+                              (self.tr('Place laser stack…'), self.place_laser_stack_tool),
+                              (self.tr('Import BGA footprint…'), self.import_bga_footprint),
+                              (self.tr('Escape selected BGA…'), self.escape_selected_bga),
+                              (self.tr('Tune trace length…'), self.tune_selected),
+                              (self.tr('Add copper zone…'), self.start_zone),
+                              (self.tr('Manage copper zones…'), self.manage_zones)):
+            button = QPushButton(title)
+            button.clicked.connect(lambda checked=False, action=method: action())
+            board_controls.addWidget(button)
         add_text = QPushButton(self.tr('Add silkscreen text'))
         add_text.clicked.connect(self.add_silkscreen_text)
         board_controls.addWidget(add_text)
         add_connector = QPushButton(self.tr('Add output connector…'))
         add_connector.clicked.connect(lambda: self.choose_output_connector())
         board_controls.addWidget(add_connector)
-        board_controls.addSpacing(10)
-        export_bom = QPushButton(self.tr('Export BOM…'))
-        export_bom.clicked.connect(self.export_bom)
-        board_controls.addWidget(export_bom)
         board_controls.addStretch()
         canvas.addWidget(panel)
         root.addLayout(canvas, 1)
@@ -1045,7 +1145,8 @@ class PcbEditorWidget(QWidget):
             for title, callback in (
                     ('Rotate', self.rotate_selected), ('Flip', self.flip_selected),
                     ('Duplicate', self.duplicate_selected), ('Delete', self.delete_selected),
-                    ('Differential pair', self.start_pair), ('Autoroute', self.autoroute), ('Fit board', self.fit_board),
+                    ('Differential pair', self.start_pair), ('Place Via', self.via_tool),
+                    ('Autoroute', self.autoroute_from_toolbar), ('Fit board', self.fit_board),
                     ('3D View', self.show_3d)):
                 action = toolbar.addAction(self.tr(title))
                 action.triggered.connect(lambda checked=False, fn=callback: fn())
@@ -1176,6 +1277,579 @@ class PcbEditorWidget(QWidget):
             footprint.model_3d = model
             self.board_changed.emit(self.board)
 
+    def print_copper(self):
+        try:
+            geometry = fabrication_geometry(self.board, finished=True)
+        except ValueError as error:
+            QMessageBox.warning(self, self.tr('Could not print PCB'), self.tr(str(error)))
+            return
+        bounds = geometry[0]
+        options = int(self.active_layer == 'B.Cu')
+        if sys.platform != 'darwin':
+            options = self._copper_print_options(options)
+            if options is None:
+                return
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setPageOrientation(QPageLayout.Orientation.Landscape
+                                   if bounds.width() > bounds.height()
+                                   else QPageLayout.Orientation.Portrait)
+        printer.setColorMode(QPrinter.ColorMode.GrayScale)
+        artwork = QPageSize(QSizeF(bounds.width() + 2, bounds.height() + 2),
+                            QPageSize.Unit.Millimeter, '', QPageSize.SizeMatchPolicy.ExactMatch)
+        pdf_layout = QPageLayout(artwork, QPageLayout.Orientation.Portrait, QMarginsF())
+        def render_copper(target, selection):
+            self._render_copper(target, geometry, COPPER_SIDES[selection & 1],
+                                bool(selection & 2), bool(selection & 4))
+
+        print_document(self, printer, render_copper, self.tr('Print PCB'),
+                       actual_size=True, pdf_layout=pdf_layout, copper_options=options)
+
+    def _copper_print_options(self, options):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr('Print PCB'))
+        form = QFormLayout(dialog)
+        layer = QComboBox()
+        layer.addItems(list(COPPER_SIDES))
+        layer.setCurrentIndex(options & 1)
+        mirror = QCheckBox(self.tr('Mirror horizontally'))
+        include_outline = QCheckBox(self.tr('Include board outline'))
+        form.addRow(self.tr('Copper layer'), layer)
+        form.addRow(mirror)
+        form.addRow(include_outline)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        buttons.addButton(self.tr('Continue'), QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return (layer.currentIndex() | (2 if mirror.isChecked() else 0)
+                | (4 if include_outline.isChecked() else 0))
+
+    def _render_copper(self, printer, geometry, layer, mirror, include_outline):
+        bounds = geometry[0]
+        scale = printer.resolution() / 25.4
+        page = printer.pageLayout().paintRectPixels(printer.resolution())
+        if bounds.width() * scale > page.width() or bounds.height() * scale > page.height():
+            raise ValueError(self.tr('The PCB does not fit at 1:1. Choose a larger paper size.'))
+        painter = QPainter()
+        if not painter.begin(printer):
+            raise RuntimeError(self.tr('Could not start printing'))
+        try:
+            # The native paint device origin is already at the printable margin.
+            painter.translate(page.width() / 2, page.height() / 2)
+            painter.scale(scale, scale)
+            painter.translate(-bounds.center())
+            paint_transfer(painter, geometry, layer, mirror, include_outline)
+        finally:
+            painter.end()
+
+    def _zone_settings(self, zone=None):
+        nets = sorted(self.board.pads_by_net().keys() | {item.net for item in
+                      (*self.board.tracks, *self.board.vias, *self.board.zones)
+                      if item.net not in ('', '?')})
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr('Copper zone'))
+        form = QFormLayout(dialog)
+        net = QComboBox()
+        net.addItems(nets)
+        if zone:
+            net.setCurrentText(zone.net)
+        elif self.highlight_net in nets:
+            net.setCurrentText(self.highlight_net)
+        layer = QComboBox()
+        layer.addItems(self.board.copper_layers)
+        layer.setCurrentText(zone.layer if zone else self.active_layer)
+        gap = QDoubleSpinBox()
+        spoke = QDoubleSpinBox()
+        priority = QDoubleSpinBox()
+        for field, minimum, maximum, value in (
+            (gap, 0, 100, zone.gap if zone else .25),
+            (spoke, .01, 100, zone.spoke_width if zone else .35),
+        ):
+            field.setDecimals(3)
+            field.setRange(minimum, maximum)
+            field.setValue(value)
+            field.setSuffix(' mm')
+        priority.setDecimals(0)
+        priority.setRange(-999, 999)
+        priority.setValue(zone.priority if zone else 0)
+        thermal = QCheckBox(self.tr('Thermal relief'))
+        thermal.setChecked(zone.thermal if zone else True)
+        islands = QCheckBox(self.tr('Remove copper without same-net contact'))
+        islands.setChecked(zone.remove_islands if zone else False)
+        keepout = QCheckBox(self.tr('Copper keepout'))
+        keepout.setChecked(zone.keepout if zone else not nets)
+        keepout.setEnabled(bool(nets))
+        for widget in (net, gap, spoke, priority, thermal, islands):
+            widget.setEnabled(not keepout.isChecked())
+            keepout.toggled.connect(lambda enabled, field=widget: field.setEnabled(not enabled))
+        form.addRow(keepout)
+        for title, widget in ((self.tr('Net'), net), (self.tr('Copper layer'), layer),
+                              (self.tr('Clearance'), gap), (self.tr('Spoke width'), spoke),
+                              (self.tr('Priority'), priority)):
+            form.addRow(title, widget)
+        form.addRow(thermal)
+        form.addRow(islands)
+        delete = QCheckBox(self.tr('Delete this zone'))
+        if zone is not None:
+            form.addRow(delete)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
+                                   QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return {
+            'net': '?' if keepout.isChecked() else net.currentText(),
+            'keepout': keepout.isChecked(), 'layer': layer.currentText(), 'gap': gap.value(),
+            'spoke_width': spoke.value(), 'priority': int(priority.value()),
+            'thermal': thermal.isChecked(), 'remove_islands': islands.isChecked(),
+            'delete': delete.isChecked(),
+        }
+
+    def start_zone(self):
+        if self.board.outline is None:
+            self.route_status.emit(self.tr('Define the PCB area first.'))
+            return
+        settings = self._zone_settings()
+        if settings is None:
+            return
+        settings.pop('delete')
+        self.set_route_mode(False)
+        self.set_area_mode(False)
+        self.cancel_pair()
+        self._pending_connector = None
+        self.cancel_zone()
+        self.set_active_layer(settings['layer'])
+        self._zone_config = settings
+        self.view.set_touch_pan(False)
+        self.view.setMouseTracking(True)
+        self.view.setFocus()
+        self.route_status.emit(self.tr('Click zone vertices. Enter or right-click closes it. Esc cancels.'))
+
+    def _zone_click(self, position):
+        point = self.snap_position(position)
+        xy = (point.x(), point.y())
+        if not self._zone_points or self._zone_points[-1] != xy:
+            self._zone_points.append(xy)
+            self.scene.update()
+
+    def finish_zone(self):
+        if self._zone_config is None:
+            return False
+        try:
+            zone = PcbZone(points=tuple(self._zone_points), **self._zone_config)
+            if zone.outline().simplified().boundingRect().isEmpty():
+                raise ValueError(self.tr('Draw a zone with a nonzero area.'))
+            self.board.zones.append(zone)
+            try:
+                self.board.zone_islands()
+            finally:
+                self.board.zones.pop()
+        except ValueError as error:
+            self.route_status.emit(str(error))
+            return False
+        self._push_undo()
+        self.board.zones.append(zone)
+        self.cancel_zone()
+        self.refresh_ratsnest()
+        self.board_changed.emit(self.board)
+        return True
+
+    def cancel_zone(self):
+        if self._zone_config is not None:
+            self._zone_config = None
+            self._zone_points.clear()
+            self._zone_hover = None
+            self.view.setMouseTracking(self.route_mode)
+            self.scene.update()
+
+    def manage_zones(self):
+        if not self.board.zones:
+            self.route_status.emit(self.tr('There are no copper zones to edit'))
+            return
+        names = [f'{index + 1}. {self.tr("Copper keepout") if zone.keepout else zone.net} · {zone.layer}'
+                 for index, zone in enumerate(self.board.zones)]
+        name, accepted = QInputDialog.getItem(self, self.tr('Manage copper zones'),
+                                             self.tr('Zone'), names, 0, False)
+        if not accepted:
+            return
+        index = names.index(name)
+        old = self.board.zones[index]
+        changes = self._zone_settings(old)
+        if changes is None:
+            return
+        self._push_undo()
+        if changes.pop('delete'):
+            self.board.zones.pop(index)
+        else:
+            self.board.zones[index] = replace(old, **changes)
+        self.refresh_ratsnest()
+        self.board_changed.emit(self.board)
+
+    def selected_tracks(self):
+        return [item.track for item in self.scene.selectedItems() if isinstance(item, PcbTrackItem)]
+
+    def show_impedance(self):
+        tracks = self.selected_tracks()
+        layer = tracks[0].layer if len(tracks) == 1 else self.active_layer
+        width = tracks[0].width_mm if len(tracks) == 1 else self.track_width_mm
+        PcbImpedanceDialog(self.board, layer, width, self).exec()
+
+    def edit_via_span(self, via):
+        if via.copper_filled:
+            self.route_status.emit(self.tr('Replace the filled stack to change its layer span.'))
+            return
+        endpoints = self._choose_via_span(technology=via.technology)
+        if endpoints is None:
+            return
+        span, _ = via_span(self.board.copper_layers, *endpoints)
+        try:
+            self.apply_properties(via, {'layers': span})
+        except ValueError as error:
+            QMessageBox.warning(self, self.tr('Via span'), self.tr(str(error)))
+
+    def import_bga_footprint(self):
+        title = self.tr('Import BGA footprint')
+        if self.board.outline is None:
+            self.route_status.emit(self.tr('Define the PCB area first.'))
+            return
+        filename, _ = QFileDialog.getOpenFileName(
+            self, self.tr('Import ball mapping (ball, x_mm, y_mm, net)'), '', 'CSV (*.csv)')
+        if not filename:
+            return
+        reference, accepted = QInputDialog.getText(self, title, self.tr('PCB reference'))
+        if not accepted:
+            return
+        reference = reference.strip().upper()
+        if not reference.isascii() or not reference.isalnum() or len(reference) > 6 or any(
+                fp.reference == reference for fp in self.board.footprints):
+            QMessageBox.warning(self, title, self.tr('Use a unique reference of up to six ASCII letters or digits.'))
+            return
+        diameter, accepted = QInputDialog.getDouble(
+            self, title, self.tr('Land diameter (mm)'), .40, .05, 2., 3)
+        if not accepted:
+            return
+        try:
+            with open(filename, encoding='utf-8-sig', newline='') as mapping:
+                footprint = import_bga(mapping, reference, diameter, QRectF(*self.board.outline).center())
+        except (OSError, UnicodeError, ValueError) as error:
+            QMessageBox.warning(self, title, self.tr(str(error)))
+            return
+        self._push_undo()
+        self.board.footprints.append(footprint)
+        self._draw_board(fit=False)
+        self._footprint_items[reference].setSelected(True)
+        self.board_changed.emit(self.board)
+
+    def escape_selected_bga(self):
+        selected = self._selected_objects()
+        item = selected[0] if len(selected) == 1 else None
+        if isinstance(item, PcbPadItem):
+            item = item.parentItem()
+        if not isinstance(item, PcbFootprintItem):
+            self.route_status.emit(self.tr('Select one BGA footprint.'))
+            return
+        footprint = item.footprint
+        title = self.tr('Escape selected BGA')
+        destinations = [layer for layer in self.board.copper_layers if layer != footprint.side]
+        destination, accepted = QInputDialog.getItem(
+            self, title, self.tr('Escape layer'), destinations, 0, False)
+        if not accepted:
+            return
+        technologies = [self.tr('Dogbone with mechanical via'), self.tr('Dogbone with laser microvia')]
+        if destination not in (self.board.copper_layers[0], self.board.copper_layers[-1]):
+            technologies.append(self.tr('Filled and capped laser via in pad'))
+        choice, accepted = QInputDialog.getItem(
+            self, title, self.tr('Via technology'), technologies, 0, False)
+        if not accepted:
+            return
+        technique = technologies.index(choice)
+        technology = 'mechanical' if technique == 0 else 'laser'
+        in_pad = technique == 2
+        try:
+            tracks, vias, failures = bga_escape(self.board, footprint, destination, technology,
+                                                 self.track_width_mm, in_pad=in_pad)
+        except ValueError as error:
+            QMessageBox.warning(self, title, self.tr(str(error)))
+            return
+        if tracks:
+            count = len(tracks) if in_pad else len(tracks) // 2
+            summary = self.tr('Routed {count} balls to the edge of the footprint.').format(count=count)
+        else:
+            summary = self.tr('No new BGA routes fit the current rules.')
+        if failures:
+            summary += '\n' + self.tr('Unrouted balls: {balls}').format(balls=', '.join(failures))
+        if not tracks:
+            QMessageBox.information(self, title, summary)
+            return
+        if failures and QMessageBox.question(self, title, summary + '\n' +
+                self.tr('Keep the successful routes?')) != QMessageBox.StandardButton.Yes:
+            return
+        self._push_undo()
+        self.board.tracks.extend(tracks)
+        self.board.vias.extend(vias)
+        self._draw_board(fit=False)
+        self.board_changed.emit(self.board)
+        self.route_status.emit(summary)
+
+    def match_selected_lengths(self):
+        tracks = self.selected_tracks()
+        if len(tracks) != 2 or tracks[0].net == tracks[1].net:
+            self.route_status.emit(self.tr('Select two traces on different nets.'))
+            return
+        lengths = track_lengths(tracks)
+        shorter = 0 if lengths[0] < lengths[1] else 1
+        if abs(lengths[0] - lengths[1]) < .001:
+            self.route_status.emit(self.tr('Selected trace lengths already match.'))
+            return
+        self.tune_selected(track=tracks[shorter], target=max(lengths))
+
+    def tune_selected(self, position=None, track=None, target=None):
+        if track is None:
+            tracks = self.selected_tracks()
+            if len(tracks) != 1:
+                self.route_status.emit(self.tr('Select one trace to tune its length.'))
+                return
+            track = tracks[0]
+        segment = None
+        if position is not None:
+            p = (position.x(), position.y())
+
+            def distance(line):
+                a, b = line
+                x, y = b[0] - a[0], b[1] - a[1]
+                square = x * x + y * y
+                fraction = max(0., min(1., ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / square)) if square else 0.
+                return math.dist(p, (a[0] + fraction * x, a[1] + fraction * y))
+
+            segments = tuple(zip(track.points, track.points[1:]))
+            segment = min(range(len(segments)), key=lambda i: distance(segments[i]))
+        length, = track_lengths([track])
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr('Tune trace length'))
+        form = QFormLayout(dialog)
+        form.addRow(self.tr('Current length'), QLabel(f'{length:.3f} mm'))
+        desired = QDoubleSpinBox()
+        desired.setDecimals(6)
+        desired.setRange(length, max(10000., length + 100.))
+        desired.setSuffix(' mm')
+        desired.setValue(length + 1. if target is None else target)
+        amplitude = QDoubleSpinBox()
+        amplitude.setDecimals(3)
+        amplitude.setRange(.001, 500.)
+        amplitude.setValue(2.)
+        amplitude.setSuffix(' mm')
+        form.addRow(self.tr('Target length'), desired)
+        form.addRow(self.tr('Maximum excursion'), amplitude)
+        status = QLabel()
+        status.setWordWrap(True)
+        form.addRow(status)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
+                                   QDialogButtonBox.StandardButton.Cancel)
+        form.addRow(buttons)
+
+        def apply():
+            try:
+                points = tuned_points(self.board, track, desired.value(), amplitude.value(), segment)
+                self.apply_properties(track, {'points': points})
+            except ValueError as error:
+                status.setText(self.tr(str(error)))
+                return
+            actual, = track_lengths([track])
+            self.route_status.emit(self.tr('Trace length: {value:.3f} mm').format(value=actual))
+            dialog.accept()
+
+        buttons.accepted.connect(apply)
+        buttons.rejected.connect(dialog.reject)
+        dialog.exec()
+
+    def edit_stackup(self):
+        count, accepted = QInputDialog.getInt(
+            self, self.tr('Physical stackup'), self.tr('Copper layers'),
+            len(self.board.copper_layers), 2, 16)
+        if not accepted:
+            return
+        existing = {layer.name: layer for layer in self.board.stackup}
+        spec = (self.board.stackup if count == len(self.board.copper_layers) else
+                tuple(layer if index % 2 else existing.get(layer.name, layer)
+                      for index, layer in enumerate(default_stack(count))))
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr('Physical stackup'))
+        body = QVBoxLayout(dialog)
+        fields = QFormLayout()
+        scroll = QScrollArea()
+        rows = QWidget()
+        rows.setLayout(fields)
+        scroll.setWidget(rows)
+        scroll.setWidgetResizable(True)
+        body.addWidget(scroll)
+        entries = []
+        for layer in spec:
+            row = QHBoxLayout()
+            material = QLineEdit(layer.material)
+            material.setAccessibleName(self.tr('Material'))
+            thickness = QDoubleSpinBox()
+            thickness.setAccessibleName(self.tr('Thickness'))
+            thickness.setDecimals(6)
+            thickness.setRange(.001, 100)
+            thickness.setValue(layer.thickness)
+            thickness.setSuffix(' mm')
+            row.addWidget(material, 1)
+            row.addWidget(thickness)
+            fields.addRow(layer.name, row)
+            permittivity = None
+            if not layer.name.endswith('.Cu'):
+                permittivity = QDoubleSpinBox()
+                permittivity.setRange(0, 100)
+                permittivity.setDecimals(3)
+                permittivity.setSpecialValueText(self.tr('Unknown'))
+                permittivity.setPrefix('εr ')
+                permittivity.setAccessibleName(self.tr('Relative permittivity'))
+                permittivity.setValue(layer.relative_permittivity or 0)
+                row.addWidget(permittivity)
+            entries.append((layer.name, material, thickness, permittivity))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
+                                   QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        body.addWidget(buttons)
+        dialog.resize(450, 460)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        stack = tuple(StackLayer(name, material.text().strip(), thickness.value(),
+                                 (permittivity.value() or None) if permittivity else None)
+                      for name, material, thickness, permittivity in entries)
+        snapshot = self.board.to_dict()
+        try:
+            self.board.set_stackup(stack)
+        except ValueError as error:
+            QMessageBox.warning(self, dialog.windowTitle(), self.tr(str(error)))
+            return
+        self._push_undo(snapshot)
+        self.set_route_mode(False)
+        self.cancel_pair()
+        self.layer_visibility = {layer.name: layer.enabled for layer in self.board.layers}
+        self._rebuild_layer_controls()
+        self._draw_board(fit=False)
+        self.board_changed.emit(self.board)
+
+    def edit_net_rules(self):
+        rules = self.board.rules
+        nets = sorted(rules.net_rules.keys() | self.board.pads_by_net().keys() | {
+            item.net for item in (*self.board.tracks, *self.board.vias) if item.net not in ('', '?')})
+        if not nets:
+            self.route_status.emit(self.tr('Define a net before editing its rules'))
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr('Net rules'))
+        form = QFormLayout(dialog)
+        net = QComboBox()
+        net.addItems(nets)
+        if self.highlight_net in nets:
+            net.setCurrentText(self.highlight_net)
+        form.addRow(self.tr('Net'), net)
+        override = QCheckBox(self.tr('Use rules for this net'))
+        form.addRow(override)
+        fields = []
+        for title, minimum in ((self.tr('Copper clearance'), rules.clearance_mm),
+                               (self.tr('Minimum track width'), rules.min_track_width_mm),
+                               (self.tr('Minimum drill'), rules.min_drill_mm)):
+            field = QDoubleSpinBox()
+            field.setDecimals(4)
+            field.setRange(max(.0001, minimum), 10000)
+            field.setSuffix(' mm')
+            form.addRow(title, field)
+            fields.append(field)
+
+        def load():
+            values = rules.for_net(net.currentText())
+            override.setChecked(net.currentText() in rules.net_rules)
+            for field, value in zip(fields, values):
+                field.setValue(value)
+                field.setEnabled(override.isChecked())
+
+        net.currentTextChanged.connect(load)
+        for field in fields:
+            override.toggled.connect(field.setEnabled)
+        load()
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
+                                   QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        name = net.currentText()
+        rule = PcbNetRule(*(field.value() for field in fields)) if override.isChecked() else None
+        if rule == rules.net_rules.get(name):
+            return
+        self._push_undo()
+        if rule is None:
+            del rules.net_rules[name]
+        else:
+            rules.net_rules[name] = rule
+        self.refresh_ratsnest()
+        self.board_changed.emit(self.board)
+
+    def export_cnc(self):
+        self._export_fabrication(self.tr('Export for CNC…'), 'pcb-cnc.zip',
+                                 lambda: cnc_archive(fabrication_geometry(self.board)))
+
+    def export_gerber(self):
+        self._export_fabrication(self.tr('Export Gerber and Excellon…'), 'pcb-fabrication.zip',
+                                 lambda: manufacturing_archive(self.board))
+
+    def export_ipc356(self):
+        self._export_fabrication(self.tr('Export IPC-D-356A…'), 'pcb-test.d356',
+                                 lambda: electrical_test_netlist(self.board), suffix='d356')
+
+    def export_step(self):
+        missing = [fp.reference for fp in self.board.footprints if fp.model_3d is None]
+        if missing:
+            message = self.tr('The STEP includes the board and assigned models. '
+                              'These footprints have no model: {refs}. Continue?')
+            if QMessageBox.question(self, self.tr('Export STEP assembly…'),
+                                    message.format(refs=', '.join(missing))) != QMessageBox.StandardButton.Yes:
+                return
+        self._export_fabrication(self.tr('Export STEP assembly…'), 'pcb-assembly.step',
+                                 lambda: step_assembly(self.board), suffix='step')
+
+    def export_odb(self):
+        self._export_fabrication(self.tr('Export ODB++…'), 'pcb-odb.tgz',
+                                 lambda: odb_archive(self.board), suffix='tgz')
+
+    def export_dxf(self):
+        self._export_fabrication(self.tr('Export mechanical DXF…'), 'pcb-mechanical.dxf',
+                                 lambda: mechanical_dxf(self.board), suffix='dxf')
+
+    def _export_fabrication(self, title, default_name, build_file, suffix='zip'):
+        dialog = QFileDialog(self, title)
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.setNameFilter({
+            'tgz': self.tr('ODB++ archive (*.tgz)'),
+            'd356': self.tr('IPC-D-356A netlist (*.d356)'),
+            'step': self.tr('STEP assembly (*.step)'),
+            'dxf': self.tr('DXF drawing (*.dxf)'),
+            'zip': self.tr('CAM archive (*.zip)'),
+        }[suffix])
+        dialog.setDefaultSuffix(suffix)
+        dialog.selectFile(default_name)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        path = dialog.selectedFiles()[0]
+        try:
+            data = build_file()
+        except (ValueError, RuntimeError) as error:
+            QMessageBox.warning(self, title, self.tr(str(error)))
+            return
+        output = QSaveFile(path)
+        if (not output.open(QIODevice.OpenModeFlag.WriteOnly)
+                or output.write(data) != len(data) or not output.commit()):
+            QMessageBox.warning(self, title, output.errorString())
+
     def export_bom(self):
         path, _ = QFileDialog.getSaveFileName(
             self, self.tr('Export BOM…'), 'bom.csv', self.tr('CSV files (*.csv)'))
@@ -1235,6 +1909,9 @@ class PcbEditorWidget(QWidget):
             if 'net' not in self.property_names(obj):
                 raise ValueError('The net comes from the schematic')
             values = dict(values, net=values['net'].strip())
+        if isinstance(obj, PcbVia) and obj.copper_filled and any(
+                getattr(obj, name) != value for name, value in values.items() if hasattr(obj, name)):
+            raise ValueError(self.tr('Replace the filled stack to change its geometry.'))
         footprint_changed = (isinstance(obj, PcbFootprint)
                              and values.get('footprint_name', obj.footprint_name) != obj.footprint_name)
         if footprint_changed:
@@ -1267,13 +1944,13 @@ class PcbEditorWidget(QWidget):
         for name in ('width_mm', 'height_mm', 'diameter_mm', 'size_mm'):
             if hasattr(candidate, name) and getattr(candidate, name) <= 0:
                 raise ValueError('Dimensions must be positive')
-        if isinstance(candidate, PcbFootprint) and candidate.side not in ('F.Cu', 'B.Cu'):
+        if isinstance(candidate, PcbFootprint) and candidate.side not in COPPER_SIDES:
             raise ValueError('Invalid footprint side')
         if isinstance(candidate, PcbPad):
             if (candidate.drill_mm < 0
                     or candidate.drill_mm >= min(candidate.width_mm, candidate.height_mm)
                     or (candidate.pad_type == 'tht'
-                        and candidate.drill_mm < self.board.rules.min_drill_mm)
+                        and candidate.drill_mm < self.board.rules.drill_for(candidate.net))
                     or (candidate.pad_type == 'smd' and candidate.drill_mm != 0)):
                 raise ValueError('Invalid pad drill / annular ring')
         if isinstance(candidate, PcbTrack):
@@ -1283,7 +1960,9 @@ class PcbEditorWidget(QWidget):
                     or stroke_path(candidate.points, candidate.width_mm).isEmpty()):
                 raise ValueError('A track needs at least two distinct finite vertices')
         if isinstance(candidate, (PcbTrack, PcbVia)):
-            error = self.board.routing_error(candidate)
+            copper = [entry for entry in self.board.copper_items(include_zones=False) if entry[0] is not obj]
+            drills = [entry for entry in self.board.drill_holes() if entry[0] is not obj]
+            error = self.board.routing_error(candidate, copper, drills=drills)
             if error:
                 raise ValueError(error)
         replacements = physical_footprints(candidate) if footprint_changed else [candidate]
@@ -1318,7 +1997,7 @@ class PcbEditorWidget(QWidget):
             return ('footprint_name', 'x_mm', 'y_mm', 'angle', 'value', 'side')
         if isinstance(obj, PcbPad):
             editable = ('x_mm', 'y_mm', 'width_mm', 'height_mm', 'drill_mm', 'shape')
-            if any(fp.component_type == PCB_CONNECTOR and any(pad is obj for pad in fp.pads)
+            if any(fp.component_type in (PCB_CONNECTOR, BGA_FOOTPRINT) and any(pad is obj for pad in fp.pads)
                    for fp in self.board.footprints):
                 return ('net', *editable)
             return editable
@@ -1337,7 +2016,8 @@ class PcbEditorWidget(QWidget):
             field.addItems(list(footprint_names_for_type(obj.component_type))
                            if name == 'footprint_name' else
                            ['circle', 'rect', 'oval', 'roundrect'] if name == 'shape'
-                           else ['F.Cu', 'B.Cu'] if name == 'side' or isinstance(obj, PcbTrack)
+                           else list(COPPER_SIDES) if name == 'side'
+                           else self.board.copper_layers if isinstance(obj, PcbTrack)
                            else list(self.layer_visibility))
             if field.findText(value) < 0:
                 field.addItem(value)
@@ -1464,6 +2144,7 @@ class PcbEditorWidget(QWidget):
         }
         self.layer_visibility.setdefault('F.Cu', True)
         self.layer_visibility.setdefault('B.Cu', True)
+        self._rebuild_layer_controls()
         self.board_changed.emit(self.board)
         self._draw_board()
         return True
@@ -1535,8 +2216,13 @@ class PcbEditorWidget(QWidget):
                       if isinstance(item, PcbFootprintItem)]
         tracks = {id(item.track) for item in selected
                   if isinstance(item, PcbTrackItem)}
-        vias = {id(item.via) for item in selected
-                if isinstance(item, PcbViaItem)}
+        selected_vias = [item.via for item in selected if isinstance(item, PcbViaItem)]
+        vias = {id(via) for via in selected_vias}
+        for via in selected_vias:
+            for neighbor in self.board.vias:
+                if id(neighbor) not in vias and self.board._shared_stack_interface(via, neighbor):
+                    vias.add(id(neighbor))
+                    selected_vias.append(neighbor)
         texts = {id(item.text_object) for item in selected
                  if isinstance(item, PcbTextItem)}
         footprint_ids = {id(footprint) for footprint in footprints}
@@ -1749,7 +2435,7 @@ class PcbEditorWidget(QWidget):
             self._sync_layer_controls()
             return False
         if layer in self.layer_visibility and layer != self.active_layer:
-            if self.route_mode and layer not in ('F.Cu', 'B.Cu'):
+            if self.route_mode and layer not in self.board.copper_layers:
                 self.set_route_mode(False)
             self.active_layer = layer
             self.layer_changed.emit(layer)
@@ -1787,9 +2473,9 @@ class PcbEditorWidget(QWidget):
                 item.setVisible(
                     self.is_layer_visible(item.silk_layer())
                     or any(self.is_layer_visible(layer)
-                           or self.is_layer_visible(layer.replace('.Cu', '.Mask'))
+                           or (layer in COPPER_SIDES and self.is_layer_visible(layer.replace('.Cu', '.Mask')))
                            for pad in item.footprint.pads
-                           for layer in item.footprint.pad_layers(pad)))
+                           for layer in self.board.pad_layers(item.footprint, pad)))
                 item.update()
             elif isinstance(item, PcbPadItem):
                 item.sync_visibility()
@@ -1798,6 +2484,40 @@ class PcbEditorWidget(QWidget):
             elif isinstance(item, PcbBoardAreaItem):
                 item.setVisible(self.is_layer_visible('Edge.Cuts'))
         self.refresh_ratsnest()
+
+    def _rebuild_layer_controls(self):
+        names = [layer.name for layer in self.board.layers]
+        self.layer_combo.blockSignals(True)
+        self.layer_combo.clear()
+        self.layer_combo.addItems(names)
+        if self.active_layer not in names:
+            self.active_layer = 'F.Cu'
+        self.layer_combo.setCurrentText(self.active_layer)
+        self.layer_combo.blockSignals(False)
+        rows = QWidget()
+        controls = QVBoxLayout(rows)
+        controls.setContentsMargins(0, 0, 0, 0)
+        self.layer_checks = {}
+        self.layer_color_buttons = {}
+        for layer in self.board.layers:
+            row = QHBoxLayout()
+            check = QCheckBox(layer.name)
+            check.setChecked(layer.enabled)
+            check.toggled.connect(lambda visible, name=layer.name:
+                                  self.set_layer_visible(name, visible))
+            self.layer_checks[layer.name] = check
+            row.addWidget(check, 1)
+            color = QPushButton()
+            color.setFixedSize(25, 20)
+            color.setToolTip(self.tr('Layer color: ') + layer.name)
+            color.setAccessibleName(color.toolTip())
+            color.clicked.connect(lambda checked=False, name=layer.name:
+                                  self.choose_layer_color(name))
+            self.layer_color_buttons[layer.name] = color
+            row.addWidget(color)
+            controls.addLayout(row)
+        controls.addStretch()
+        self._layer_rows.setWidget(rows)
 
     def _sync_layer_controls(self):
         self.layer_combo.blockSignals(True)
@@ -1846,38 +2566,45 @@ class PcbEditorWidget(QWidget):
         self.route_status.emit(self.tr('Selected footprint side changed'))
         return True
 
+    def selected_track_width(self):
+        widths = {item.track.width_mm for item in self.scene.selectedItems()
+                  if isinstance(item, PcbTrackItem)}
+        return next(iter(widths)) if len(widths) == 1 else self.track_width_mm
+
     def set_track_width(self, width_mm: float):
         width_mm = float(width_mm)
         if not math.isfinite(width_mm) or width_mm < self.board.rules.min_track_width_mm:
             self.route_status.emit(self.tr('Track width is below the board rule'))
             return False
-        selected = [item.track for item in self.scene.selectedItems()
-                    if isinstance(item, PcbTrackItem)]
-        if selected and any(track.width_mm != width_mm for track in selected):
-            for track in selected:
-                candidate = deepcopy(track)
-                candidate.width_mm = width_mm
-                error = self.board.routing_error(candidate)
+        selected = [item for item in self.scene.selectedItems() if isinstance(item, PcbTrackItem)]
+        changed = [item for item in selected if item.track.width_mm != width_mm]
+        if changed:
+            replacements = {id(item.track): replace(item.track, width_mm=width_mm)
+                            for item in changed}
+            copper = [(replacements[id(obj)], stroke_path(obj.points, width_mm), layers)
+                      if id(obj) in replacements else (obj, shape, layers)
+                      for obj, shape, layers in self.board.copper_items(include_zones=False)]
+            for candidate in replacements.values():
+                error = self.board.routing_error(candidate, copper)
                 if error:
                     self.route_status.emit(error)
                     return False
             self._push_undo()
-            for item in self.scene.items():
-                if isinstance(item, PcbTrackItem):
-                    item.prepareGeometryChange()
-            for track in selected:
-                track.width_mm = width_mm
-            for item in self.scene.items():
-                if isinstance(item, PcbTrackItem):
-                    pen = item.pen()
-                    pen.setWidthF(item.track.width_mm)
-                    item.setPen(pen)
-                    item.update()
+            for item in changed:
+                item.prepareGeometryChange()
+                item.track.width_mm = width_mm
+                item.setToolTip(f'{item.track.net} · {item.track.layer} · {width_mm:g} mm')
+                pen = item.pen()
+                pen.setWidthF(width_mm)
+                item.setPen(pen)
             self.update_scene_rect()
             self.refresh_ratsnest()
             self._update_info()
-            self.board_changed.emit(self.board)
         self.track_width_mm = width_mm
+        if changed:
+            self.board_changed.emit(self.board)
+        if self._route_cursor is not None:
+            self._update_route_preview(self._route_cursor)
         return True
 
     def set_ratsnest_visible(self, visible: bool):
@@ -1888,18 +2615,21 @@ class PcbEditorWidget(QWidget):
         self.refresh_ratsnest()
 
     def toggle_route_layer(self):
-        self.set_active_layer('B.Cu' if self.active_layer == 'F.Cu'
-                              else 'F.Cu')
+        copper = self.board.copper_layers
+        index = copper.index(self.active_layer) if self.active_layer in copper else -1
+        self.set_active_layer(copper[(index + 1) % len(copper)])
         self.route_status.emit(
             self.tr('Switched to layer {layer}').format(
                 layer=self.active_layer))
 
     def set_route_mode(self, enabled: bool):
+        self.cancel_zone()
+        self.cancel_via(announce=False)
         enabled = bool(enabled)
         if enabled:
             self.cancel_pair()
             self.set_area_mode(False)
-            if self.active_layer not in ('F.Cu', 'B.Cu'):
+            if self.active_layer not in self.board.copper_layers:
                 self.set_active_layer('F.Cu')
             if not self.is_layer_visible(self.active_layer):
                 self.set_layer_visible(self.active_layer, True)
@@ -1912,8 +2642,8 @@ class PcbEditorWidget(QWidget):
         self.view.setDragMode(QGraphicsView.DragMode.NoDrag if enabled
                               else QGraphicsView.DragMode.RubberBandDrag)
         if enabled:
-            message = (self.tr('Route: tap a pad to start. Choose Select to cancel.')
-                       if self.view.touch_mode else self.tr('Route track: click a pad to start'))
+            message = (self.tr('Route: tap a pad or via to start. Choose Select to cancel.')
+                       if self.view.touch_mode else self.tr('Route track: click a pad or via to start'))
         else:
             message = self.tr('Track routing cancelled')
         self.route_status.emit(message)
@@ -1934,7 +2664,7 @@ class PcbEditorWidget(QWidget):
         self.cancel_pair()
         self.set_route_mode(False)
         self.set_area_mode(False)
-        if self.active_layer not in ('F.Cu', 'B.Cu'):
+        if self.active_layer not in self.board.copper_layers:
             self.set_active_layer('F.Cu')
         self.set_layer_visible(self.active_layer, True)
         self.view.set_touch_pan(False)
@@ -2034,8 +2764,7 @@ class PcbEditorWidget(QWidget):
         except ValueError as error:
             self.route_status.emit(str(error))
             return
-        lengths = [sum(math.dist(a, b) for a, b in zip(track.points, track.points[1:]))
-                   for track in tracks]
+        lengths = track_lengths(tracks)
         self._push_undo()
         self.board.tracks.extend(tracks)
         self._draw_board(fit=False)
@@ -2044,7 +2773,7 @@ class PcbEditorWidget(QWidget):
             skew=abs(lengths[0] - lengths[1])))
 
     def _pad_supports_active_layer(self, pad):
-        return any(self.active_layer in footprint.pad_layers(pad)
+        return any(self.active_layer in self.board.pad_layers(footprint, pad)
                    for footprint in self.board.footprints
                    if any(candidate is pad for candidate in footprint.pads))
 
@@ -2056,8 +2785,10 @@ class PcbEditorWidget(QWidget):
             if not item.isVisible():
                 continue
             for pad in item.footprint.pads:
+                if pad.pad_type == 'npth':
+                    continue
                 if not any(self.is_layer_visible(layer)
-                           for layer in item.footprint.pad_layers(pad)):
+                           for layer in self.board.pad_layers(item.footprint, pad)):
                     continue
                 pad_position = item.mapToScene(QPointF(pad.x_mm, pad.y_mm))
                 distance = math.hypot(
@@ -2081,22 +2812,45 @@ class PcbEditorWidget(QWidget):
         offset = QPointF(math.copysign(diagonal, dx), math.copysign(diagonal, dy))
         return start + offset, end - offset
 
+    def _routing_width(self, net):
+        return max(self.track_width_mm, self.board.rules.width_for(net))
+
     def _route_leg(self, end):
         start = self._route_points[-1]
         last_error = None
+        blocked = []
+        self._route_displacement = {}
         for corner in self._route_corners(start, end):
             points = list(self._route_points)
             for point in (corner, end):
                 if point != points[-1]:
                     points.append(point)
-            track = PcbTrack(self._route_net, self.active_layer, self.track_width_mm,
+            track = PcbTrack(self._route_net, self.active_layer, self._routing_width(self._route_net),
                              [(point.x(), point.y()) for point in points])
             last_error = self.board.routing_error(track)
             if last_error is None:
                 return points, None
+            if last_error.startswith('Copper clearance'):
+                blocked.append((points, track))
+        if self.shove_enabled.isChecked():
+            for candidate_points, track in blocked:
+                plan = shove_tracks(self.board, track)
+                if plan:
+                    self._route_displacement = plan
+                    return candidate_points, None
         return points, last_error
 
+    def _displaced_copper(self):
+        objects = [*self.board.tracks, *self.board.vias]
+        for index, obj in self._route_displacement.items():
+            objects[index] = obj
+        split = len(self.board.tracks)
+        return objects[:split], objects[split:]
+
     def _clear_route_preview(self):
+        for item in self._shove_preview:
+            self.scene.removeItem(item)
+        self._shove_preview.clear()
         if self._route_preview is not None:
             self.scene.removeItem(self._route_preview)
             self._route_preview = None
@@ -2104,9 +2858,9 @@ class PcbEditorWidget(QWidget):
     def _update_route_preview(self, position):
         if self._route_net is None or not self._route_points:
             return
-        pad_hit = self._pad_at(position)
-        if pad_hit is not None and pad_hit[1].net == self._route_net:
-            cursor = pad_hit[2]
+        terminal = self._route_terminal_at(position)
+        if terminal is not None and terminal[0] == self._route_net:
+            cursor = terminal[1]
         else:
             cursor = self.snap_position(position)
         self._route_cursor = cursor
@@ -2116,7 +2870,7 @@ class PcbEditorWidget(QWidget):
         for point in points[1:]:
             path.lineTo(point)
         preview = QGraphicsPathItem(path)
-        pen = QPen(QColor('#ff5470') if error else _layer_color(self.active_layer, self), self.track_width_mm,
+        pen = QPen(QColor('#ff5470') if error else _layer_color(self.active_layer, self), self._routing_width(self._route_net),
                    Qt.PenStyle.DashLine)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
@@ -2125,46 +2879,83 @@ class PcbEditorWidget(QWidget):
         preview.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.scene.addItem(preview)
         self._route_preview = preview
+        for moved in self._route_displacement.values():
+            if isinstance(moved, PcbTrack) and moved.layer != self.active_layer:
+                continue
+            shape = stroke_path(moved.points, moved.width_mm) if isinstance(moved, PcbTrack) else via_shape(moved)
+            item = QGraphicsPathItem(shape)
+            tint = QColor('#76e3c6')
+            tint.setAlpha(155)
+            item.setBrush(QBrush(tint))
+            item.setPen(QPen(Qt.PenStyle.NoPen))
+            item.setZValue(4)
+            item.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+            self.scene.addItem(item)
+            self._shove_preview.append(item)
+
+    def _route_terminal_at(self, position):
+        fallback = None
+        if (hit := self._pad_at(position)) is not None:
+            item, pad, center = hit
+            layers = self.board.pad_layers(item.footprint, pad)
+            fallback = (pad.net, center, layers)
+            if self.active_layer in layers:
+                return fallback
+        for via in self.board.vias:
+            center = QPointF(via.x_mm, via.y_mm)
+            if (any(self.is_layer_visible(layer) for layer in via.layers)
+                    and math.hypot(position.x() - via.x_mm, position.y() - via.y_mm)
+                    <= via.diameter_mm / 2 + 0.15):
+                terminal = (via.net, center, via.layers)
+                if self.active_layer in via.layers:
+                    return terminal
+                fallback = fallback or terminal
+        for trace in self.board.tracks:
+            if trace.layer == self.active_layer and trace.points:
+                for endpoint in (trace.points[0], trace.points[-1]):
+                    if math.hypot(position.x() - endpoint[0], position.y() - endpoint[1]) <= max(.12, trace.width_mm):
+                        return trace.net, QPointF(*endpoint), (trace.layer,)
+        return fallback
 
     def _route_click(self, position):
-        pad_hit = self._pad_at(position)
+        terminal = self._route_terminal_at(position)
         if self._route_net is None:
-            if pad_hit is None:
-                self.route_status.emit(self.tr('Start a track on a pad'))
+            if terminal is None:
+                self.route_status.emit(self.tr('Start a track on a pad or via'))
                 return
-            _, pad, pad_position = pad_hit
-            if not pad.net or pad.net == '?':
+            net, center, layers = terminal
+            if not net or net == '?':
                 self.route_status.emit(
-                    self.tr('This pad has no known net to route'))
+                    self.tr('This terminal has no known net to route'))
                 return
-            if not self._pad_supports_active_layer(pad):
+            if self.active_layer not in layers:
                 self.route_status.emit(
-                    self.tr('This pad is not available on {layer}').format(
+                    self.tr('This terminal is not available on {layer}').format(
                         layer=self.active_layer))
                 return
-            self._route_net = pad.net
-            self._route_points = [pad_position]
-            self._route_cursor = pad_position
+            self._route_net = net
+            self._route_points = [center]
+            self._route_cursor = center
             self._update_route_preview(position)
             self.route_status.emit(
-                self.tr('Routing net {net}; click corners or the target pad').format(
-                    net=pad.net))
+                self.tr('Routing net {net}; click corners or the target pad or via').format(
+                    net=net))
             return
 
-        if pad_hit is not None:
-            _, pad, pad_position = pad_hit
-            if pad.net != self._route_net:
+        if terminal is not None:
+            net, center, layers = terminal
+            if net != self._route_net:
                 self.route_status.emit(
-                    self.tr('Target pad belongs to another net'))
+                    self.tr('Target pad or via belongs to another net'))
                 return
-            if not self._pad_supports_active_layer(pad):
+            if self.active_layer not in layers:
                 self.route_status.emit(
-                    self.tr('This pad is not available on {layer}').format(
+                    self.tr('This terminal is not available on {layer}').format(
                         layer=self.active_layer))
                 return
-            if pad_position == self._route_points[0]:
+            if center == self._route_points[0]:
                 return
-            points, error = self._route_leg(pad_position)
+            points, error = self._route_leg(center)
             if error:
                 self.route_status.emit(error)
                 return
@@ -2172,10 +2963,11 @@ class PcbEditorWidget(QWidget):
             if len(self._route_points) >= 2:
                 self._clear_route_preview()
                 self._push_undo()
+                self.board.tracks, self.board.vias = self._displaced_copper()
                 self.board.tracks.append(PcbTrack(
                     net=self._route_net,
                     layer=self.active_layer,
-                    width_mm=self.track_width_mm,
+                    width_mm=self._routing_width(self._route_net),
                     points=[(point.x(), point.y())
                             for point in self._route_points],
                 ))
@@ -2195,13 +2987,129 @@ class PcbEditorWidget(QWidget):
         self._route_points = points
         self._update_route_preview(point)
 
-    def place_via(self):
+    def via_tool(self, technology="mechanical"):
+        if self._route_net is not None:
+            return self.place_via(technology)
+        nets = sorted(self.board.pads_by_net().keys() | {
+            obj.net for obj in (*self.board.tracks, *self.board.vias) if obj.net not in ('', '?')})
+        if not nets:
+            self.route_status.emit(self.tr('Define a net before placing a via'))
+            return False
+        current = nets.index(self.highlight_net) if self.highlight_net in nets else 0
+        net, accepted = QInputDialog.getItem(self, self.tr('Place Via'), self.tr('Net'),
+                                             nets, current, False)
+        if not accepted:
+            return False
+        endpoints = self._choose_via_span(technology=technology)
+        if endpoints is None:
+            return False
+        self.set_route_mode(False)
+        self.set_area_mode(False)
+        self.cancel_pair()
+        self._pending_connector = None
+        self._pending_via = (net, endpoints, technology)
+        self.view.set_touch_pan(False)
+        self.view.setFocus()
+        self.route_status.emit(self.tr('Click to place the via. Esc cancels.'))
+        return True
+
+    def place_laser_stack_tool(self):
+        if self._route_net is not None:
+            return self.place_via("stacked")
+        copper = self.board.copper_layers
+        if len(copper) < 4:
+            self.route_status.emit(self.tr('A stacked microvia needs at least two adjacent transitions into the PCB.'))
+            return
+        title = self.tr('Place laser stack')
+        outer = [copper[0], copper[-1]]
+        start, accepted = QInputDialog.getItem(self, title, self.tr('Entry layer'), outer,
+                                               int(self.active_layer == outer[1]), False)
+        if not accepted:
+            return
+        options = [layer for layer in copper[1:-1] if abs(copper.index(layer) - copper.index(start)) > 1]
+        end, accepted = QInputDialog.getItem(self, title, self.tr('Destination layer'), options, 0, False)
+        if not accepted:
+            return
+        nets = sorted(self.board.pads_by_net().keys() |
+                      {obj.net for obj in (*self.board.tracks, *self.board.vias) if obj.net not in ('', '?')})
+        if not nets:
+            self.route_status.emit(self.tr('Define a net before placing a via'))
+            return
+        net, accepted = QInputDialog.getItem(self, title, self.tr('Net'), nets, 0, False)
+        if not accepted:
+            return
+        try:
+            for stage in self.board.new_laser_stack(0, 0, net, start, end):
+                if error := self.board.via_size_error(stage):
+                    raise ValueError(error)
+        except ValueError as error:
+            QMessageBox.warning(self, title, self.tr(str(error)))
+            return
+        self.set_route_mode(False)
+        self.set_area_mode(False)
+        self.cancel_pair()
+        self.set_active_layer(start)
+        self._pending_connector = None
+        self._pending_via = (net, (start, end), 'stacked')
+        self.view.set_touch_pan(False)
+        self.view.setFocus()
+        self.route_status.emit(self.tr('Click to place the laser stack. Esc cancels.'))
+
+    def _choose_via_span(self, transition=None, technology="mechanical"):
+        copper = self.board.copper_layers
+        full = copper[0], copper[-1]
+        if len(copper) == 2 and technology == 'mechanical':
+            return full
+        if transition:
+            spans = [full, tuple(sorted(transition, key=copper.index))]
+        else:
+            spans = [full] + [(a, b) for i, a in enumerate(copper) for b in copper[i + 1:]
+                              if (a, b) != full]
+        if technology == 'laser':
+            spans = [(a, b) for a, b in spans if copper.index(b) - copper.index(a) == 1 and (a, b) != full]
+            if not spans:
+                self.route_status.emit(self.tr('A laser microvia needs adjacent layers in a multilayer stack.'))
+                return None
+        spans = list(dict.fromkeys(spans))
+        names = []
+        for first, last in spans:
+            _, kind = via_span(copper, first, last)
+            kind = {'through': self.tr('Through'), 'blind': self.tr('Blind'), 'buried': self.tr('Buried')}[kind]
+            names.append(f'{first} → {last} · {kind}')
+        if len(spans) == 1:
+            return spans[0]
+        picked, accepted = QInputDialog.getItem(
+            self, self.tr('Via span'), self.tr('Copper layers drilled'), names, 0, False)
+        return spans[names.index(picked)] if accepted else None
+
+    def cancel_via(self, announce=True):
+        if self._pending_via is not None:
+            self._pending_via = None
+            if announce:
+                self.route_status.emit(self.tr('Via placement cancelled'))
+
+    def _place_pending_via(self, position):
+        point = self.snap_position(position)
+        net, endpoints, technology = self._pending_via
+        stages = (self.board.new_laser_stack(point.x(), point.y(), net, *endpoints)
+                  if technology == 'stacked' else [self.board.new_via(point.x(), point.y(), net, endpoints, technology)])
+        drills = self.board.drill_holes()
+        for via in stages:
+            if error := self.board.routing_error(via, drills=drills):
+                self.route_status.emit(self.tr(str(error)))
+                return False
+            drills.append((via, via.x_mm, via.y_mm, via.drill_mm))
+        self._push_undo()
+        self.board.vias.extend(stages)
+        self._draw_board(fit=False)
+        self.board_changed.emit(self.board)
+        self.route_status.emit(self.tr('Via placed on {net}').format(net=via.net))
+        return True
+
+    def place_via(self, technology="mechanical"):
         if not self.route_mode or self._route_net is None:
             return False
-        if self._route_cursor is not None and self._route_cursor != self._route_points[-1]:
-            points, error = self._route_leg(self._route_cursor)
-        else:
-            points, error = self._route_points, None
+        points, error = self._route_leg(self._route_cursor or self._route_points[-1])
         if error:
             self.route_status.emit(error)
             return False
@@ -2209,61 +3117,95 @@ class PcbEditorWidget(QWidget):
             self.route_status.emit(
                 self.tr('Add a track segment before placing a via'))
             return False
-        point = points[-1]
-        via = PcbVia(point.x(), point.y(), self._route_net,
-                     drill_mm=max(0.3, self.board.rules.min_drill_mm),
-                     diameter_mm=max(0.7, self.board.rules.min_drill_mm + 0.4))
-        error = self.board.routing_error(via)
-        if error:
-            self.route_status.emit(error)
+        copper = self.board.copper_layers
+        destinations = [layer for layer in copper if layer != self.active_layer]
+        if technology == 'laser':
+            destinations = [layer for layer in destinations
+                            if abs(copper.index(layer) - copper.index(self.active_layer)) == 1]
+        if technology == 'stacked':
+            destinations = [layer for layer in copper[1:-1]
+                            if self.active_layer in (copper[0], copper[-1])
+                            and abs(copper.index(layer) - copper.index(self.active_layer)) > 1]
+            if not destinations:
+                self.route_status.emit(self.tr('Start the stack on an outer layer with at least two inner transitions.'))
+                return False
+        destination = destinations[0]
+        if len(destinations) > 1:
+            destination, accepted = QInputDialog.getItem(
+                self, self.tr('Change copper layer'), self.tr('Destination layer'),
+                destinations, 0, False)
+            if not accepted:
+                return False
+        endpoints = ((self.active_layer, destination) if technology == 'stacked' else
+                     self._choose_via_span((self.active_layer, destination), technology))
+        if endpoints is None:
             return False
+        point = points[-1]
+        stages = (self.board.new_laser_stack(point.x(), point.y(), self._route_net, *endpoints)
+                  if technology == 'stacked' else
+                  [self.board.new_via(point.x(), point.y(), self._route_net, endpoints, technology)])
+        tracks, vias = self._displaced_copper()
+        proposed_board = replace(self.board, tracks=tracks, vias=vias) if self._route_displacement else self.board
+        drills = proposed_board.drill_holes()
+        for via in stages:
+            if error := proposed_board.routing_error(via, drills=drills):
+                self.route_status.emit(self.tr(str(error)))
+                return False
+            drills.append((via, via.x_mm, via.y_mm, via.drill_mm))
         self._push_undo()
+        self.board.tracks, self.board.vias = tracks, vias
         self.board.tracks.append(PcbTrack(
             net=self._route_net,
             layer=self.active_layer,
-            width_mm=self.track_width_mm,
+            width_mm=self._routing_width(self._route_net),
             points=[(route_point.x(), route_point.y())
                     for route_point in points],
         ))
-        self.board.vias.append(via)
+        self.board.vias.extend(stages)
         self._route_points = [point]
         self._clear_route_preview()
         self._draw_board(fit=False)
         self.board_changed.emit(self.board)
         net = self._route_net
         self._route_net = None
-        self.toggle_route_layer()
+        self.set_active_layer(destination)
         self._route_net = net
         if not self.is_layer_visible(self.active_layer):
             self.set_layer_visible(self.active_layer, True)
         self._update_route_preview(point)
         return True
 
-    def _autoroute_path(self, start, end, start_layers, end_layers, net, layers, direct_only):
-        return route_path(self.board, self.track_width_mm, start, end, start_layers,
-                          end_layers, net, layers, direct_only)
+    def _autoroute_path(self, start, end, start_layers, end_layers, net, layers, direct_only, span=None):
+        return route_path(self.board, self._routing_width(net), start, end, start_layers,
+                          end_layers, net, layers, direct_only, span)
 
-    def _commit_autoroute(self, path, net, group_count):
+    def _commit_autoroute(self, path, net, group_count, span=None):
         tracks, vias = [], []
+        existing = {}
+        for via in self.board.vias:
+            if via.net == net:
+                existing.setdefault((via.x_mm, via.y_mm), []).append(via.layers)
         current_layer = path[0][2]
         points = [path[0][:2]]
         for x, y, layer in path[1:]:
             if layer != current_layer:
                 if len(points) >= 2:
-                    tracks.append(PcbTrack(net, current_layer, self.track_width_mm, points))
-                vias.append(PcbVia(
-                    x, y, net, drill_mm=max(0.3, self.board.rules.min_drill_mm),
-                    diameter_mm=max(0.7, self.board.rules.min_drill_mm + 0.4)))
+                    tracks.append(PcbTrack(net, current_layer, self._routing_width(net), points))
+                if not any(current_layer in span and layer in span
+                           for span in existing.get((x, y), ())):
+                    via = self.board.new_via(x, y, net, span)
+                    vias.append(via)
+                    existing.setdefault((x, y), []).append(via.layers)
                 current_layer, points = layer, [(x, y)]
             elif (x, y) != points[-1]:
                 points.append((x, y))
         if len(points) >= 2:
-            tracks.append(PcbTrack(net, current_layer, self.track_width_mm, points))
+            tracks.append(PcbTrack(net, current_layer, self._routing_width(net), points))
         if any(math.hypot(via.x_mm - prior.x_mm, via.y_mm - prior.y_mm)
-               < (via.drill_mm + prior.drill_mm) / 2 + self.board.rules.clearance_mm
+               < (via.drill_mm + prior.drill_mm) / 2 + self.board.rules.clearance_between(net, net)
                for index, via in enumerate(vias) for prior in vias[:index]):
             return False
-        copper = self.board.copper_items()
+        copper = self.board.copper_items(include_zones=False)
         if any(self.board.routing_error(obj, copper) for obj in (*tracks, *vias)):
             return False
         track_count, via_count = len(self.board.tracks), len(self.board.vias)
@@ -2275,26 +3217,37 @@ class PcbEditorWidget(QWidget):
         del self.board.vias[via_count:]
         return False
 
-    def autoroute(self):
+    def autoroute_from_toolbar(self):
+        if self.board.unrouted_connections():
+            span = self._choose_via_span()
+            if span is not None:
+                return self.autoroute(span)
+            return False
+        return self.autoroute()
+
+    def autoroute(self, span=None):
+        self.cancel_zone()
+        self.cancel_via(announce=False)
         self.cancel_route(announce=False)
         if not self.board.unrouted_connections():
             self.route_status.emit(self.tr('No unrouted connections'))
             return False
         snapshot = self.board.to_dict()
-        preferred = self.active_layer if self.active_layer in ('F.Cu', 'B.Cu') else 'F.Cu'
-        other = 'B.Cu' if preferred == 'F.Cu' else 'F.Cu'
+        copper = self.board.copper_layers
+        preferred = self.active_layer if self.active_layer in copper else copper[0]
+        ordered = (preferred, *(layer for layer in copper if layer != preferred))
         nets = [net for net, pads in self.board.pads_by_net().items() if len(pads) > 1]
         routed = 0
-        passes = (((preferred,), True), ((preferred,), False),
-                  ((other,), True), ((other,), False), ((preferred, other), False))
+        passes = [((layer,), direct) for layer in ordered for direct in (True, False)]
+        passes.append((ordered, False))
 
         for layers, direct_only in passes:
             for net in nets:
                 groups = self.board._routing_groups(net)
                 while len(groups) > 1:
                     endpoints = [
-                        [(fp.pad_position(pad), fp.pad_layers(pad)) for fp, pad in group
-                         if set(fp.pad_layers(pad)).intersection(layers)]
+                        [(fp.pad_position(pad), self.board.pad_layers(fp, pad)) for fp, pad in group
+                         if set(self.board.pad_layers(fp, pad)).intersection(layers)]
                         for group in groups
                     ]
                     candidates = sorted(
@@ -2305,9 +3258,9 @@ class PcbEditorWidget(QWidget):
                         key=lambda candidate: candidate[0],
                     )
                     for _, (start, start_layers), (end, end_layers) in candidates:
-                        path = self._autoroute_path(
-                            start, end, start_layers, end_layers, net, layers, direct_only)
-                        if path and self._commit_autoroute(path, net, len(groups)):
+                        args = (start, end, start_layers, end_layers, net, layers, direct_only)
+                        path = self._autoroute_path(*args) if span is None else self._autoroute_path(*args, span)
+                        if path and self._commit_autoroute(path, net, len(groups), span):
                             updated = self.board._routing_groups(net)
                             routed += len(groups) - len(updated)
                             groups = updated
@@ -2327,6 +3280,7 @@ class PcbEditorWidget(QWidget):
 
     def cancel_route(self, announce=True):
         had_route = bool(self._route_points)
+        self._route_displacement = {}
         self._clear_route_preview()
         self._route_net = None
         self._route_points = []
@@ -2337,6 +3291,8 @@ class PcbEditorWidget(QWidget):
     def _draw_board(self, fit=True):
         self._move_refresh_timer.stop()
         self._pending_connector = None
+        self.cancel_zone()
+        self.cancel_via(announce=False)
         self.cancel_pair()
         self._clear_route_preview()
         self._invalidate_drc()
@@ -2423,6 +3379,8 @@ class PcbEditorWidget(QWidget):
             self.scene.setSceneRect(scene_rect)
 
     def refresh_ratsnest(self):
+        self._filled_zones = self.board.zone_islands()
+        self.scene.update()
         for line in self._ratsnest:
             self.scene.removeItem(line)
         self._ratsnest.clear()
@@ -2524,6 +3482,9 @@ class PcbEditorWidget(QWidget):
 
     def set_area_mode(self, enabled: bool):
         if enabled:
+            self.cancel_zone()
+            self.cancel_via(announce=False)
+        if enabled:
             self.cancel_pair()
         if enabled and self.route_mode:
             self.set_route_mode(False)
@@ -2582,6 +3543,7 @@ class PcbEditorWidget(QWidget):
         self.scene.update()
         self._update_info()
         if emit:
+            self.refresh_ratsnest()
             self.board_changed.emit(self.board)
 
     def _regenerate(self):
@@ -2596,7 +3558,7 @@ class PcbEditorWidget(QWidget):
                 footprint.x_mm, footprint.y_mm,
                 footprint.angle, footprint.side,
             )
-            for footprint in self.board.footprints if footprint.component_type != PCB_CONNECTOR
+            for footprint in self.board.footprints if footprint.component_type not in (PCB_CONNECTOR, BGA_FOOTPRINT)
         }
         self.board = build_pcb_board(self.source_scene)
         self.board.outline = outline
@@ -2604,6 +3566,8 @@ class PcbEditorWidget(QWidget):
         self.board.tracks = previous.tracks
         self.board.vias = previous.vias
         self.board.texts = previous.texts
+        self.board.zones = previous.zones
+        self.board.stackup = previous.stackup
         self.board.layers = previous.layers
         self.board.rules = previous.rules
         old_footprints = {fp.reference: fp for fp in previous.footprints}
@@ -2629,7 +3593,7 @@ class PcbEditorWidget(QWidget):
                 self.board.warnings.append(warning)
         references = {fp.reference for fp in self.board.footprints}
         for connector in previous.footprints:
-            if connector.component_type == PCB_CONNECTOR:
+            if connector.component_type in (PCB_CONNECTOR, BGA_FOOTPRINT):
                 if connector.reference in references:
                     connector.reference = self._connector_reference(references)
                 references.add(connector.reference)

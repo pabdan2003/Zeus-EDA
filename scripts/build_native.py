@@ -56,12 +56,15 @@ def main():
               'lib.nodalab_solve_sparse_c64_v1; lib.nodalab_free_sparse_c64_v1; '
              'lib.nodalab_solve_dense_f64_v1; lib.nodalab_factor_dense_f64_v1; '
              'lib.nodalab_solve_dense_factor_f64_v1; lib.nodalab_free_dense_f64_v1; '
-              'lib.nodalab_assemble_netlist_v2; lib.nodalab_run_ramp_v1; lib.nodalab_run_ac_sweep_v1; '
+              'lib.nodalab_assemble_netlist_v2; lib.nodalab_run_ramp_v1; lib.nodalab_run_dc_sweep_v1; lib.nodalab_run_ac_sweep_v1; lib.nodalab_noise_sample_v2; lib.nodalab_mosfet_point_v1; lib.nodalab_noise_band_rms_v1; '
              'lib.nodalab_digital_new_v1; lib.nodalab_digital_run_v1; lib.nodalab_digital_settle_v1; '
              'lib.nodalab_mixed_digital_inputs_v1; lib.nodalab_mixed_quantize_v1; '
              'lib.nodalab_mixed_adc_v1; lib.nodalab_mixed_dac_v1; lib.nodalab_mixed_compare_v1; '
              'lib.nodalab_mixed_pwm_new_v1; lib.nodalab_mixed_pwm_free_v1; lib.nodalab_mixed_pwm_v1; '
-             'lib.nodalab_mixed_hold_v1; lib.nodalab_mixed_run_v1; lib.nodalab_pcb_raster_v1'),
+             'lib.nodalab_mixed_hold_v1; lib.nodalab_mixed_run_v1; lib.nodalab_pcb_raster_v1; '
+             'lib.nodalab_pcb_gerber_v1; lib.nodalab_pcb_excellon_v1; lib.nodalab_pcb_net_rules_v1; '
+             'lib.nodalab_spice_import_v1; lib.nodalab_spice_import_free_v1; lib.nodalab_spice_params_new_v1; lib.nodalab_spice_params_define_v1; '
+             'lib.nodalab_spice_params_evaluate_v1; lib.nodalab_spice_params_free_v1; lib.nodalab_spice_diode_model_v1; lib.nodalab_fourier_v1; lib.nodalab_decode_uart_v1; lib.nodalab_serial_bus_v1; lib.nodalab_spi_full_v1; lib.nodalab_firmware_clock_v1; lib.nodalab_inspect_exchange_v1; lib.nodalab_run_eda_job_v1; lib.nodalab_eda_reply_free_v1; lib.nodalab_rtl_open_v1; lib.nodalab_rtl_step_v1; lib.nodalab_rtl_edge_v1; lib.nodalab_rtl_next_v1; lib.nodalab_firmware_picoseconds_v1; lib.nodalab_rtl_free_v1; lib.nodalab_pcb_zone_fill_v1; lib.nodalab_pcb_odb_v1; lib.nodalab_pcb_dxf_v1; lib.nodalab_pcb_ipc356_v1; lib.nodalab_pcb_stack_v1; lib.nodalab_pcb_step_v1; lib.nodalab_pcb_pair_v1; lib.nodalab_pcb_lengths_v1; lib.nodalab_pcb_via_span_v1; lib.nodalab_pcb_tune_v1; lib.nodalab_pcb_impedance_v1; lib.nodalab_pcb_microvia_v1; lib.nodalab_pcb_bga_v1; lib.nodalab_pcb_shove_v1; lib.nodalab_pcb_move_end_v1; lib.nodalab_pcb_laser_stack_v1; lib.nodalab_pcb_stack_interface_v1'),
             str(output),
         ], check=True)
         output.replace(destination)

@@ -1,42 +1,62 @@
-# NODALAB RP2040 backend
+# Nodalab RP2040 backend
 
-Backend instalable para registrar una placa de desarrollo RP2040 en NODALAB.
+Plugin separado para la Raspberry Pi Pico original (RP2040). Incluye el
+símbolo de 40 pines en el esquemático, GPIO virtuales y un adaptador de un
+subconjunto de MicroPython. No incluye huella PCB ni acceso por USB, ni emula
+la CPU ARM. No es un producto oficial del fabricante de la placa.
 
-El paquete publica la definición verificable del pinout de 40 pines y el
-símbolo del componente para el esquemático. El símbolo solo aparece después
-de instalar el backend; no forma parte del catálogo base y todavía no tiene
-footprint.
+## Instalar y probar
 
-Instalación local durante el desarrollo:
+Desde el checkout de Nodalab, con el entorno Python de la aplicación:
 
 ```bash
-./.venv/bin/python -m pip install --target ~/.nodalab/libraries ./backends/nodalab-rp2040-backend
+./.venv/bin/python -m pip install --upgrade --target ~/.nodalab/libraries ./backends/nodalab-rp2040-backend
 ```
 
-El backend no es un producto oficial del fabricante de la placa.
+Reiniciá Nodalab. Insertá **RP2040 Dev Board** desde **External boards**.
+En el panel de la placa, **Set HIGH** y **Set LOW** sirven para comprobar un
+GPIO conectado a un nodo del esquema. Con **Load firmware…** podés
+seleccionar un archivo local `.py` de confianza, por ejemplo:
+
+```python
+from machine import Pin
+from time import sleep_ms
+
+led = Pin(11, Pin.OUT, value=0)
+while True:
+    led.toggle()
+    sleep_ms(100)
+```
+
+El botón global **SIMULATE** inicia o detiene el script. La selección explícita
+del archivo habilita su ejecución en la sesión; al reabrir un esquema,
+volvé a seleccionar el script antes de ejecutarlo. Los scripts se ejecutan
+sobre CPython: **no están aislados por un sandbox de seguridad**. No cargues
+archivos de origen desconocido. La frecuencia y los tiempos no reproducen
+ciclos de reloj del RP2040.
+
+La API virtual incluye `machine.Pin`, `PWM` (incluyendo los argumentos
+`freq` y `duty_u16`) y `ADC`, además de `time.sleep_ms`. No todos los
+periféricos o métodos de MicroPython están implementados. También se pueden
+cargar y validar imágenes `.uf2` de la familia RP2040, pero no ejecutarlas.
 
 ## Runtime por eventos
 
-El paquete también publica `create_runtime()` y el comando
-`nodalab-rp2040-runtime`. Esta primera versión mantiene GPIO virtuales y usa
-JSON Lines por stdin/stdout; no ejecuta firmware, no accede a hardware real y
-no implementa hardware-in-the-loop.
-
-Mensajes básicos:
+El paquete publica `create_runtime()` y el comando
+`nodalab-rp2040-runtime` (JSON Lines por stdin/stdout) con la definición de
+la placa. Ejemplo:
 
 ```json
 {"type":"ping"}
-{"type":"configure","gpio_nets":{"25":"LED_NET"}}
-{"type":"set_gpio","gpio":25,"value":1,"time_us":1000}
+{"type":"configure","gpio_nets":{"11":"LED_NET"}}
+{"type":"pin_mode","gpio":11,"mode":"OUTPUT"}
+{"type":"set_gpio","gpio":11,"value":1,"time_us":1000}
 {"type":"snapshot"}
+{"type":"stop"}
 ```
 
-## Archivos de firmware
-
-El backend acepta archivos `.py` y `.uf2`. Los `.py` se validan como UTF-8 y
-se comprueba su sintaxis; los `.uf2` se validan como imágenes de la familia
-RP2040 y se conservan sus bloques. Desde el panel del componente, los `.py`
-quedan asociados a la placa y se ejecutan o detienen con el botón global
-`SIMULATE`. El runner cooperativo de MicroPython expone sobre el runtime
-virtual `machine.Pin`, `PWM`, `ADC` y `time.sleep_ms`. No ejecuta UF2 ni
-emula todavía el CPU ARM.
+Cada mensaje `configure` reemplaza el mapa anterior. Al entrar en modo
+`OUTPUT`, el evento de modo incluye el nivel de salida guardado (0 tras
+reset); el primer valor explícito se emite aunque sea 0. Al cambiar a
+`INPUT`, la salida se libera. `LED` identifica el LED integrado de GP25;
+una señal de ese pin no equivale a una salida del conector de 40 pines.

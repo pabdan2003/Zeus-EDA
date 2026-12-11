@@ -123,11 +123,12 @@ class VoltageSource(Component):
     Requiere variable de rama (corriente de la fuente).
     Estampa en las filas/columnas extra de la matriz MNA.
     """
-    def __init__(self, name: str, n_pos: str, n_neg: str, voltage: float):
+    def __init__(self, name: str, n_pos: str, n_neg: str, voltage: float, *, ac_voltage=None):
         super().__init__(name)
         self.n_pos = n_pos
         self.n_neg = n_neg
         self.V = voltage
+        self.ac_voltage = voltage if ac_voltage is None else ac_voltage
 
     def needs_branch(self) -> bool:
         return True
@@ -158,11 +159,12 @@ class CurrentSource(Component):
 
     Es la misma convención que usa SPICE para la directiva "Iname n+ n-".
     """
-    def __init__(self, name: str, n_pos: str, n_neg: str, current: float):
+    def __init__(self, name: str, n_pos: str, n_neg: str, current: float, *, ac_current=None):
         super().__init__(name)
         self.n_pos = n_pos
         self.n_neg = n_neg
         self.I_val = current
+        self.ac_current = current if ac_current is None else ac_current
 
 
 # ──────────────────────────────────────────────
@@ -422,7 +424,8 @@ class BJT(Component):
     def __init__(self, name: str, n_c: str, n_b: str, n_e: str,
                  type_: str = 'NPN',
                  Is: float = 1e-15, Bf: float = 100.0,
-                 Br: float = 1.0,   Vt: float = 0.02585):
+                 Br: float = 1.0, Vt: float = 0.02585, *, Nf=1.0, Nr=1.0, Vaf=0.0, Kf=0.0, Af=1.0,
+                 Cje=0.0, Cjc=0.0, Vje=.75, Vjc=.75, Mje=.33, Mjc=.33, Fc=.5, Tf=0.0):
         super().__init__(name)
         self.n_c   = n_c
         self.n_b   = n_b
@@ -430,6 +433,10 @@ class BJT(Component):
         self.type_ = type_.upper()
         self.Is    = Is
         self.Bf    = Bf
+        self.Nf, self.Nr, self.Vaf = Nf, Nr, Vaf
+        self.Kf, self.Af = Kf, Af
+        self.Cje, self.Cjc, self.Vje, self.Vjc = Cje, Cjc, Vje, Vjc
+        self.Mje, self.Mjc, self.Fc, self.Tf = Mje, Mjc, Fc, Tf
         self.Br    = Br
         self.Vt    = Vt
         self.af    = Bf / (Bf + 1.0)   # ganancia de corriente en base común (directa)
@@ -448,10 +455,11 @@ class BJT(Component):
         s    = self._sign()
         Vbe_c = min(self._Vbe, 0.85)
         Vbc_c = min(self._Vbc, 0.85)
-        Ibe   = (self.Is / self.Bf) * (np.exp(Vbe_c / self.Vt) - 1.0)
-        Ibc   = (self.Is / self.Br) * (np.exp(Vbc_c / self.Vt) - 1.0)
-        Ic_ctrl = self.Is * (np.exp(Vbe_c / self.Vt) - np.exp(Vbc_c / self.Vt))
-        Ic = s * (Ic_ctrl - Ibc)
+        Ibe   = (self.Is / self.Bf) * (np.exp(Vbe_c / (self.Vt * self.Nf)) - 1.0)
+        Ibc   = (self.Is / self.Br) * (np.exp(Vbc_c / (self.Vt * self.Nr)) - 1.0)
+        Ic_ctrl = self.Is * (np.exp(Vbe_c / (self.Vt * self.Nf)) - np.exp(Vbc_c / (self.Vt * self.Nr)))
+        early = max(0.0, 1 - self._Vbc / self.Vaf) if self.Vaf else 1.0
+        Ic = s * (early * Ic_ctrl - Ibc)
         Ib = s * (Ibe + Ibc)
         Ie = -(Ic + Ib)
         Vce = s * (self._Vbe - self._Vbc)  # Vce = Vbe - Vbc para NPN
@@ -468,19 +476,21 @@ class BJT(Component):
 # ──────────────────────────────────────────────
 class MOSFET(Component):
     """
-    MOSFET de enriquecimiento con modelo cuadrático nivel 1.
+    MOSFET de enriquecimiento nivel 1 y subconjunto de nivel 3 con cuerpo unido a la fuente.
 
     Terminales: n_d (drain), n_g (gate), n_s (source)
     type_: 'NMOS' o 'PMOS'
 
     Parámetros:
         Vth:  voltaje de umbral (default 1.0 V para NMOS, -1.0 para PMOS)
-        Kn:   parámetro de transconductancia W/L*μCox/2 (default 1e-3 A/V²)
+        Kn:   parámetro de transconductancia W/L*μCox (default 1e-3 A/V²)
         lam:  modulación de canal λ (default 0 = sin modulación)
     """
     def __init__(self, name: str, n_d: str, n_g: str, n_s: str,
                  type_: str = 'NMOS',
-                 Vth: float = None, Kn: float = 1e-3, lam: float = 0.0):
+                 Vth: float = None, Kn: float = 1e-3, lam: float = 0.0, *,
+                 Kf=0.0, Af=1.0, length=100e-6, tox=100e-9, width=100e-6,
+                 Cgso=0.0, Cgdo=0.0, Cgbo=0.0, Cbd=0.0, Pb=.8, Mj=.5, Fc=.5, level=1, theta=0.0, vmax=0.0, u0=600.0):
         super().__init__(name)
         self.n_d   = n_d
         self.n_g   = n_g
@@ -488,6 +498,10 @@ class MOSFET(Component):
         self.type_ = type_.upper()
         self.Kn    = Kn
         self.lam   = lam
+        self.Kf, self.Af, self.length, self.tox = Kf, Af, length, tox
+        self.width, self.Cgso, self.Cgdo, self.Cgbo = width, Cgso, Cgdo, Cgbo
+        self.Cbd, self.Pb, self.Mj, self.Fc = Cbd, Pb, Mj, Fc
+        self.level, self.theta, self.vmax, self.u0 = level, theta, vmax, u0
         self._sign = 1.0 if self.type_ == 'NMOS' else -1.0
         if Vth is None:
             self.Vth = 1.0 if self.type_ == 'NMOS' else -1.0
@@ -496,33 +510,22 @@ class MOSFET(Component):
         self._Vgs = 0.0
         self._Vds = 0.0
 
-    def _ids_and_gm_gds(self, Vgs: float, Vds: float):
-        """
-        Retorna (Ids, gm, gds) según región de operación.
-        Todo en magnitudes positivas para NMOS; PMOS maneja signo externo.
-        """
-        Vov = Vgs - self.Vth
-        if Vov <= 0:
-            # Corte
-            return 0.0, 0.0, 0.0
-        elif Vds < Vov:
-            # Triodo (lineal)
-            Ids = self.Kn * ((Vov * Vds) - 0.5 * Vds**2) * (1 + self.lam * Vds)
-            gm  = self.Kn * Vds * (1 + self.lam * Vds)
-            gds = self.Kn * (Vov - Vds) * (1 + self.lam * Vds) + self.Kn * ((Vov * Vds) - 0.5 * Vds**2) * self.lam
-        else:
-            # Saturación
-            Ids = 0.5 * self.Kn * Vov**2 * (1 + self.lam * Vds)
-            gm  = self.Kn * Vov * (1 + self.lam * Vds)
-            gds = 0.5 * self.Kn * Vov**2 * self.lam
-        return Ids, gm, gds
+    def _native_parameters(self):
+        return (self._sign, self._sign * self.Vth, self.Kn, self.lam,
+                self.level, self.theta, self.length * self.vmax / (self.u0 * 1e-4))
 
+    def _ids_and_gm_gds(self, Vgs: float, Vds: float):
+        from .native_ac import mosfet_point
+
+        return mosfet_point(self._native_parameters(), Vgs, Vds)
 
     @property
     def operating_point(self):
-        Ids, _, _ = self._ids_and_gm_gds(self._Vgs, self._Vds)
-        Vov = self._Vgs - self.Vth
-        region = 'corte' if Vov <= 0 else ('triodo' if self._Vds < Vov else 'saturacion')
+        Vov = self._Vgs - min(0.0, self._Vds) - self._sign * self.Vth
+        Ids, gm, gds = self._ids_and_gm_gds(self._Vgs, self._Vds)
+        forward_gds = gds + gm if self._Vds < 0.0 else gds
+        linear = forward_gds > 0.0 if self.level == 3 else abs(self._Vds) < Vov
+        region = 'corte' if Vov <= 0 else ('triodo' if linear else 'saturacion')
         return {'Vgs': self._sign * self._Vgs, 'Vds': self._sign * self._Vds,
                 'Ids': self._sign * Ids, 'region': region}
 

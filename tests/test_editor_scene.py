@@ -1,5 +1,6 @@
 """Regresiones de las acciones básicas del editor esquemático."""
 import os
+import pytest
 import re
 import time
 from types import SimpleNamespace
@@ -262,6 +263,7 @@ def test_rp2040_firmware_gpio_drives_a_connected_led():
 
 
 def test_rp2040_firmware_stays_with_component_and_simulate_runs_it():
+    from PyQt6.QtTest import QTest
     window = MainWindow()
     try:
         scene = window.scene
@@ -289,15 +291,24 @@ def test_rp2040_firmware_stays_with_component_and_simulate_runs_it():
         window._on_component_selected(pico)
         assert window._external_component_controller.firmware is image
 
+        # A loaded association doesn't authorize execution after reopening a file.
+        window._toggle_simulation(True)
+        assert not pico.external_firmware_runner.running
+        assert 'Select the trusted script' in pico.external_firmware_error
+        window._toggle_simulation(False)
+
+        # Simulate the user's explicit trust decision made by Load firmware.
+        pico.external_firmware_approved = True
         window._toggle_simulation(True)
         runner = pico.external_firmware_runner
         assert runner is not None
         assert runner.wait(1)
-        QApplication.processEvents()
+        QTest.qWait(50)
         assert runner.error is None
         assert led.led_on
-        assert not window.simulation._sim_timer.isActive()
+        assert window.simulation._sim_timer.isActive()
         window._toggle_simulation(False)
+        assert not window.simulation._sim_timer.isActive()
     finally:
         window.close()
 
@@ -1424,3 +1435,101 @@ def test_toolbar_icons_are_drawn_and_simulation_updates_both_bars():
         assert window.run_btn.icon().pixmap(16, 16).toImage() == play
     finally:
         window.close()
+
+
+def test_pcb_toolbar_accepts_custom_width():
+    from PyQt6.QtTest import QTest
+
+    window = MainWindow()
+    try:
+        window._open_pcb_editor()
+        editor = window._active_pcb_editor()
+        field = window._pcb_width_field
+        field.lineEdit().selectAll()
+        QTest.keyClicks(field.lineEdit(), '0.375')
+        QTest.keyClick(field.lineEdit(), Qt.Key.Key_Return)
+        assert editor.track_width_mm == .375
+        assert field.value() == .375
+    finally:
+        window.close()
+
+
+def test_manual_via_tool_places_and_routes_to_an_existing_via(monkeypatch):
+    from PyQt6.QtTest import QTest
+
+    board = PcbBoard(outline=(0, 0, 25, 15), footprints=[
+        PcbFootprint('R1', 'R', '', '', 4, 6, 0, 2, 2, [PcbPad(1, 0, 0, 'N1')]),
+        PcbFootprint('R2', 'R', '', '', 20, 6, 0, 2, 2, [PcbPad(1, 0, 0, 'N1')]),
+    ])
+    editor = PcbEditorWidget(board=board)
+    editor.show()
+    _APP.processEvents()
+    try:
+        monkeypatch.setattr(QInputDialog, 'getItem', lambda *args: ('N1', True))
+        QTest.keyClick(editor.view, Qt.Key.Key_V)
+        assert not editor._place_pending_via(QPointF(4, 6))  # Same-net pad drill.
+        point = QPointF(11, 6)
+        pos = editor.view.mapFromScene(point)
+        QTest.mouseClick(editor.view.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+        via, = board.vias
+        assert (via.x_mm, via.y_mm, via.net) == (11, 6, 'N1')
+        assert editor._pending_via is None
+        editor.set_route_mode(True)
+        editor._route_click(QPointF(4, 6))
+        editor._route_click(point)
+        editor.set_active_layer('B.Cu')
+        editor._route_click(point)
+        editor._route_click(QPointF(20, 6))
+        assert [track.layer for track in board.tracks] == ['F.Cu', 'B.Cu']
+        assert not board.unrouted_connections()
+        editor.apply_properties(via, {'diameter_mm': 0.9})
+        assert via.diameter_mm == 0.9
+        assert not board.check_drc()
+    finally:
+        editor.close()
+
+
+@pytest.mark.parametrize('existing', [False, True])
+def test_autorouter_uses_a_via_for_opposite_layers_with_custom_width(existing):
+    board = PcbBoard(outline=(0, 0, 24, 12), footprints=[
+        PcbFootprint(ref, 'R', '', '', x, 6, 0, 2, 2, [
+            PcbPad(1, 0, 0, 'N1', drill_mm=0, pad_type='smd', layers=('F.Cu',))],
+            side=layer)
+        for ref, x, layer in (('R1', 4, 'F.Cu'), ('R2', 20, 'B.Cu'))
+    ])
+    board.rules.min_drill_mm = .45
+    if existing:
+        board.vias.append(board.new_via(12, 6, 'N1'))
+    editor = PcbEditorWidget(board=board)
+    try:
+        assert editor.set_track_width(.375)
+        assert editor.autoroute()
+        via, = board.vias
+        assert via.drill_mm == .45 and via.diameter_mm == pytest.approx(.85)
+        assert {track.layer for track in board.tracks} == {'F.Cu', 'B.Cu'}
+        assert {track.width_mm for track in board.tracks} == {.375}
+        assert not board.check_drc()
+        restored = PcbBoard.from_dict(board.to_dict())
+        assert restored.vias == board.vias and restored.tracks == board.tracks
+        assert editor.undo() and not editor.board.tracks
+        assert len(editor.board.vias) == int(existing)
+    finally:
+        editor.close()
+
+
+def test_pcb_width_batch_checks_clearance_with_both_tracks_widened():
+    board = PcbBoard(outline=(0, 0, 20, 12), tracks=[
+        PcbTrack(net, 'F.Cu', .25, [(3, y), (17, y)])
+        for net, y in (('A', 4), ('B', 5))
+    ])
+    editor = PcbEditorWidget(board=board)
+    try:
+        for item in editor.scene.items():
+            if isinstance(item, PcbTrackItem):
+                item.setSelected(True)
+        assert not editor.set_track_width(0.9)
+        assert [track.width_mm for track in board.tracks] == [.25, .25]
+        assert editor.set_track_width(.375)
+        assert [track.width_mm for track in board.tracks] == [.375, .375]
+    finally:
+        editor.close()

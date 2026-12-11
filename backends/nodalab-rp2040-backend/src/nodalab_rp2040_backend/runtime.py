@@ -78,14 +78,18 @@ class Rp2040Runtime:
             net = str(raw_net).strip()
             if not net:
                 raise RuntimeProtocolError("net names cannot be empty")
-            self.gpio_nets[gpio] = net
+            if gpio not in self.gpio_values:
+                raise RuntimeProtocolError(f"gpio {gpio} is not available on this board")
             configured[str(gpio)] = net
+        self.gpio_nets = {int(gpio): net for gpio, net in configured.items()}
         return {"gpio_nets": configured}
 
     def reset(self) -> None:
         self.gpio_values = {gpio: 0 for gpio in self._available_gpios()}
         self.gpio_modes = {gpio: "INPUT" for gpio in self.gpio_values}
         self.pwm_values = {}
+        self._output_latch = dict.fromkeys(self.gpio_values, 0)
+        self._initial_output_write = set()
         self.adc_values = {gpio: 0 for gpio in self.gpio_values}
 
     def pin_mode(self, gpio, mode) -> dict:
@@ -93,13 +97,27 @@ class Rp2040Runtime:
         if gpio not in self.gpio_values:
             raise RuntimeProtocolError(f"gpio {gpio} is not available on this board")
         mode = _as_mode(mode)
+        old_mode = self.gpio_modes[gpio]
         self.gpio_modes[gpio] = mode
+        if mode == "OUTPUT":
+            if old_mode != mode:
+                self._initial_output_write.add(gpio)
+                self.gpio_values[gpio] = self._output_latch[gpio]
+        else:
+            self._initial_output_write.discard(gpio)
+            self.pwm_values.pop(gpio, None)
+            if old_mode != mode:
+                self.gpio_values[gpio] = int(mode == "INPUT_PULLUP")
         event = {
             "type": "gpio_mode",
             "protocol": PROTOCOL_VERSION,
             "gpio": gpio,
             "mode": mode,
         }
+        if mode == "OUTPUT":
+            event["value"] = self._output_latch[gpio]
+        if gpio in self.gpio_nets:
+            event["net"] = self.gpio_nets[gpio]
         for listener in tuple(self._listeners):
             listener(event)
         return event
@@ -215,9 +233,15 @@ class Rp2040Runtime:
         if gpio not in self.gpio_values:
             raise RuntimeProtocolError(f"gpio {gpio} is not available on this board")
         value = _as_logic(value)
+        if source == "schematic" and self.gpio_modes[gpio] == "OUTPUT":
+            return None
         previous = self.gpio_values[gpio]
         self.gpio_values[gpio] = value
-        if previous == value:
+        first_output = source == "firmware" and gpio in self._initial_output_write
+        if source == "firmware":
+            self._output_latch[gpio] = value
+            self._initial_output_write.discard(gpio)
+        if previous == value and not first_output:
             return None
         event = {
             "type": "gpio",
@@ -302,7 +326,9 @@ def serve(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout,
 
 
 def main() -> None:
-    serve()
+    from . import load_board_definition
+
+    serve(board_definition=load_board_definition())
 
 
 if __name__ == "__main__":

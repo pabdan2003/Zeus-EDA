@@ -1,0 +1,12 @@
+{
+  "top": "nodalab_register",
+  "sources": ["register.sv"],
+  "clock": "clk",
+  "half_period_ns": 5,
+  "voltage": 3.3,
+  "threshold": 1.65,
+  "ports": [
+    {"name": "data_in", "direction": "input", "nets": ["DIN"]},
+    {"name": "data_out", "direction": "output", "nets": ["DOUT"]}
+  ]
+}

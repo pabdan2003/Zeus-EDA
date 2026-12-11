@@ -6,7 +6,7 @@ from typing import Dict, List
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget, QTextEdit, QComboBox,
     QApplication, QPushButton, QSplitter, QStackedWidget, QTabWidget,
-    QToolBar, QToolButton, QCheckBox, QMenu,
+    QToolBar, QToolButton, QCheckBox, QDoubleSpinBox, QMenu,
 )
 from PyQt6.QtGui import QAction, QFont, QKeySequence
 from PyQt6.QtCore import QSettings, QSize, Qt
@@ -39,7 +39,8 @@ class MainWindowUI:
         btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         menu = QMenu(btn)
-        for key in ('clk_frequency', 'analyze', 'bode', 'resistor_calc'):
+        for key in ('clk_frequency', 'analyze', 'bode', 'dc_sweep', 'rtl_testbench', 'rtl_schematic',
+                    'vcd_trace', 'rtl_synth', 'asic_route', 'asic_verify', 'asic_power', 'gds_inspect', 'resistor_calc'):
             menu.addAction(self._shared_actions[key])
         menu.addSeparator()
         menu.addAction(self._shared_actions['erc'])
@@ -224,6 +225,15 @@ class MainWindowUI:
             ('clk_frequency', 'CLK Frequency…', self._set_clk_frequency, None),
             ('analyze', 'Analyze Circuit…', self._open_circuit_analyzer, None),
             ('bode', 'Bode / Transfer Analysis…', self._open_bode_analyzer, None),
+            ('dc_sweep', 'DC source sweep…', self._open_dc_sweep, None),
+            ('rtl_testbench', 'Run SystemVerilog testbench…', lambda: self._open_eda_job('testbench'), None),
+            ('rtl_schematic', 'RTL schematic co-simulation…', lambda: self._open_eda_job('rtl'), None),
+            ('rtl_synth', 'Run RTL synthesis…', lambda: self._open_eda_job('synthesis'), None),
+            ('asic_route', 'Run ASIC placement and routing…', lambda: self._open_eda_job('physical'), None),
+            ('asic_power', 'Analyze power-grid reliability…', lambda: self._open_eda_job('power'), None),
+            ('asic_verify', 'Run ASIC verification…', lambda: self._open_eda_job('asic'), None),
+            ('vcd_trace', 'Open VCD trace…', lambda: self._inspect_exchange('vcd'), None),
+            ('gds_inspect', 'Inspect GDSII hierarchy…', lambda: self._inspect_exchange('gds'), None),
             ('resistor_calc', 'Resistor Color Code…', self._open_resistor_calculator, None),
             ('erc', 'Check Circuit (ERC)', self._run_erc, None),
             ('about', 'About NODALAB', self._show_about, None),
@@ -317,6 +327,17 @@ class MainWindowUI:
         file_menu.addSeparator()
         for key in ('export_spice', 'open_pcb', 'add_sheet'):
             file_menu.addAction(self._shared_actions[key])
+        self._pcb_file_actions = []
+        for title, operation in (('Export Gerber and Excellon…', 'export_gerber'),
+                                 ('Export ODB++…', 'export_odb'), ('Export IPC-D-356A…', 'export_ipc356'),
+                                 ('Export mechanical DXF…', 'export_dxf'),
+                                 ('Export STEP assembly…', 'export_step'),
+                                 ('Export for CNC…', 'export_cnc'),
+                                 ('Export BOM…', 'export_bom')):
+            action = file_menu.addAction(self.tr(title))
+            action.triggered.connect(
+                lambda checked=False, method=operation: self._touch_edit(method))
+            self._pcb_file_actions.append(action)
 
         edit_menu = menu_bar.addMenu(self.tr("Edit"))
         for key in ('undo', 'redo'):
@@ -384,7 +405,8 @@ class MainWindowUI:
         self._update_paper_actions()
 
         tools_menu = menu_bar.addMenu(self.tr("Tools"))
-        for key in ('clk_frequency', 'analyze', 'bode', 'resistor_calc'):
+        for key in ('clk_frequency', 'analyze', 'bode', 'dc_sweep', 'rtl_testbench', 'rtl_schematic',
+                    'vcd_trace', 'rtl_synth', 'asic_route', 'asic_verify', 'asic_power', 'gds_inspect', 'resistor_calc'):
             tools_menu.addAction(self._shared_actions[key])
         tools_menu.addSeparator()
         tools_menu.addAction(self._shared_actions['erc'])
@@ -570,11 +592,15 @@ class MainWindowUI:
         self._pcb_route_button = tb.widgetForAction(route)
         self._pcb_autoroute_action = tb.addAction(self.tr('Autoroute'))
         self._pcb_autoroute_action.triggered.connect(
-            lambda: self._touch_edit('autoroute'))
+            lambda: self._touch_edit('autoroute_from_toolbar'))
         self._pcb_pair_action = tb.addAction(self.tr('Pair'))
         self._pcb_pair_action.setCheckable(True)
         self._pcb_pair_action.setToolTip(self.tr('Route a differential pair'))
         self._pcb_pair_action.triggered.connect(lambda: self._touch_edit('start_pair'))
+        self._pcb_via_action = tb.addAction(line_icon('via'), self.tr('Place Via'))
+        self._pcb_via_action.setToolTip(self.tr('Place Via (V)'))
+        self._pcb_via_action.triggered.connect(lambda: self._touch_edit('via_tool'))
+        tb.widgetForAction(self._pcb_via_action).setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
 
         layer_label = QLabel(self.tr('Layer'))
         tb.addWidget(layer_label)
@@ -585,14 +611,17 @@ class MainWindowUI:
         tb.addWidget(self._pcb_layer_combo)
         width_label = QLabel(self.tr('Width'))
         tb.addWidget(width_label)
-        self._pcb_width_combo = QComboBox()
-        width_label.setBuddy(self._pcb_width_combo)
-        self._pcb_width_combo.setAccessibleName(self.tr('Track width'))
-        for width in (0.20, 0.25, 0.50, 1.00):
-            self._pcb_width_combo.addItem(f'{width:.2f} mm', width)
-        self._pcb_width_combo.currentIndexChanged.connect(
-            lambda index: self._set_pcb_track_width(self._pcb_width_combo.itemData(index)))
-        tb.addWidget(self._pcb_width_combo)
+        self._pcb_width_field = QDoubleSpinBox()
+        width_label.setBuddy(self._pcb_width_field)
+        self._pcb_width_field.setAccessibleName(self.tr('Track width'))
+        self._pcb_width_field.setDecimals(4)
+        self._pcb_width_field.setRange(0.0001, 100000)
+        self._pcb_width_field.setSingleStep(0.05)
+        self._pcb_width_field.setSuffix(' mm')
+        self._pcb_width_field.setKeyboardTracking(False)
+        self._pcb_width_field.setFixedWidth(100)
+        self._pcb_width_field.valueChanged.connect(self._set_pcb_track_width)
+        tb.addWidget(self._pcb_width_field)
         tb.addSeparator()
 
         self._pcb_fit_action = QAction(line_icon('fit'), self.tr('Fit board'), self)
@@ -630,7 +659,7 @@ class MainWindowUI:
             self.tr("Route"), self._shared_actions['pcb_route'].trigger)
         self._touch_route.setCheckable(True)
         self._touch_autoroute = toolbar.addAction(
-            self.tr('Autoroute'), lambda: self._touch_edit('autoroute'))
+            self.tr('Autoroute'), lambda: self._touch_edit('autoroute_from_toolbar'))
         self._touch_pair = toolbar.addAction(self.tr('Pair'), lambda: self._touch_edit('start_pair'))
         self._touch_pair.setCheckable(True)
         self._touch_pan_action = toolbar.addAction(self.tr("Pan"))
@@ -646,8 +675,6 @@ class MainWindowUI:
         tools.addSeparator()
         tools.addActions([self._shared_actions[key]
                           for key in ('undo', 'redo', 'copy', 'paste', 'duplicate')])
-        self._touch_via = tools.addAction(
-            self.tr("Place Via"), lambda: self._active_pcb_editor().place_via())
         tools.addAction(self._shared_actions['reset'])
 
         self._touch_run = toolbar.addAction(self.tr("SIMULATE"), self.run_btn.click)
@@ -737,23 +764,22 @@ class MainWindowUI:
         self._touch_autoroute.setVisible(pcb_active)
         self._shared_actions['pcb_route'].setVisible(not touch)
         for control in self._pcb_toolbar.findChildren(QWidget):
-            if isinstance(control, (QComboBox, QToolButton)):
+            if isinstance(control, (QComboBox, QDoubleSpinBox, QToolButton)):
                 control.setFixedHeight(44 if touch else _EDITOR_CONTROL_HEIGHT)
         self._touch_run.setVisible(not pcb_active)
-        self._touch_via.setVisible(pcb_active)
         if self.view is not None:
             self.view.touch_mode = touch
             if not touch:
                 self.view.set_touch_pan(False)
         self._sync_touch_pan()
-        for action in self._pcb_edit_actions:
+        for action in (*self._pcb_edit_actions, *self._pcb_file_actions):
             action.setVisible(pcb_active)
 
         schematic_only = (
-            'import_spice', 'print', 'export_spice', 'clear', 'select', 'wire',
+            'import_spice', 'export_spice', 'clear', 'select', 'wire',
             'align_left', 'align_right', 'align_top', 'align_bottom',
             'distribute_horizontal', 'distribute_vertical', 'clk_frequency',
-            'analyze', 'bode', 'erc', 'open_pcb',
+            'analyze', 'bode', 'dc_sweep', 'erc', 'open_pcb',
         )
         for key in schematic_only:
             action = self._shared_actions.get(key)
@@ -790,20 +816,19 @@ class MainWindowUI:
         route_action.blockSignals(False)
         self._pcb_route_button.setChecked(route_action.isChecked())
         self._touch_route.setChecked(route_action.isChecked())
-        self._touch_via.setEnabled(route_action.isChecked())
         pair_active = editor is not None and editor.pair_gap is not None
         self._pcb_pair_action.setChecked(pair_active)
         self._touch_pair.setChecked(pair_active)
         if pcb_active and active is not None:
             self._pcb_layer_combo.blockSignals(True)
-            self._pcb_layer_combo.setCurrentText(active['widget'].active_layer)
+            combo = self._pcb_layer_combo
+            names = [layer.name for layer in active['widget'].board.layers]
+            if names != [combo.itemText(i) for i in range(combo.count())]:
+                combo.clear()
+                combo.addItems(names)
+            combo.setCurrentText(active['widget'].active_layer)
             self._pcb_layer_combo.blockSignals(False)
-            self._pcb_width_combo.blockSignals(True)
-            width_index = self._pcb_width_combo.findData(
-                active['widget'].track_width_mm)
-            if width_index >= 0:
-                self._pcb_width_combo.setCurrentIndex(width_index)
-            self._pcb_width_combo.blockSignals(False)
+            self._sync_pcb_track_width()
 
         if hasattr(self, '_snap_action'):
             self._snap_action.setVisible(True)

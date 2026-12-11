@@ -35,8 +35,6 @@ def _rasterizer():
 
 
 class PcbPreview(QWidget):
-    THICKNESS_MM = 1.6
-
     def __init__(self, board, parent=None, *, show_unmodelled=True):
         super().__init__(parent)
         self.board = board
@@ -53,18 +51,36 @@ class PcbPreview(QWidget):
         self._tracks = [(track.layer, stroke_path(track.points, track.width_mm))
                         for track in board.tracks]
         self._vias = [(via.layers, via_shape(via)) for via in board.vias]
-        holes = QPainterPath()
-        holes.setFillRule(Qt.FillRule.WindingFill)
-        for diameter, point in [
-            *((pad.drill_mm, fp.pad_position(pad)) for fp, pad, _ in self._pads),
-            *((via.drill_mm, (via.x_mm, via.y_mm)) for via in board.vias),
-        ]:
-            if diameter > 0:
-                holes.addEllipse(QPointF(*point), diameter / 2, diameter / 2)
         self._bounds = QRectF(*board.outline) if board.outline else QRectF()
         surface = QPainterPath()
         surface.addRect(self._bounds)
-        self._surface = subtract_path(surface, holes)
+        self._surfaces = {}
+        through = QPainterPath()
+        through.setFillRule(Qt.FillRule.WindingFill)
+        openings = {layer: QPainterPath() for layer in ('F.Cu', 'B.Cu')}
+        self._blind_floors = {layer: [] for layer in openings}
+        for path in openings.values():
+            path.setFillRule(Qt.FillRule.WindingFill)
+        for obj, x, y, diameter in board.drill_holes():
+            if getattr(obj, "copper_filled", False):
+                continue
+            layers = board.drill_layers(obj)
+            radius = diameter / 2
+            if layers == board.copper_layers:
+                through.addEllipse(QPointF(x, y), radius, radius)
+            else:
+                for layer, path in openings.items():
+                    if layer in layers:
+                        hole = QPainterPath()
+                        hole.addEllipse(QPointF(x, y), radius, radius)
+                        path.addPath(hole)
+                        bottom, top = board.drill_depth(obj)
+                        self._blind_floors[layer].append((bottom if layer == 'F.Cu' else top, hole))
+        self._surface = subtract_path(surface, through)
+        for layer, path in openings.items():
+            self._surfaces[layer] = subtract_path(self._surface, path)
+        self._tracks[:0] = [(island.layer, island.path().intersected(self._surface))
+                            for island in board.zone_islands()]
         self.reset_view()
 
     def refresh_models(self):
@@ -85,7 +101,7 @@ class PcbPreview(QWidget):
                 [placement.m21(), placement.m22()],
             ] + [fp.x_mm, fp.y_mm]
             side = 1 if fp.side == 'F.Cu' else -1
-            xyz[:, 2] = (xyz[:, 2] + self.THICKNESS_MM / 2) * side
+            xyz[:, 2] = (xyz[:, 2] + self.board.thickness_mm / 2) * side
             indices = np.asarray(model.faces)
             geometry = xyz[indices]
             normals = np.cross(geometry[:, 1] - geometry[:, 0], geometry[:, 2] - geometry[:, 0])
@@ -262,7 +278,7 @@ class PcbPreview(QWidget):
         yaw, pitch = math.radians(self.yaw), math.radians(self.pitch)
         cy, sy = math.cos(yaw), math.sin(yaw)
         cp, sp = math.cos(pitch), math.sin(pitch)
-        half = self.THICKNESS_MM / 2
+        half = self.board.thickness_mm / 2
         side = 1 if cp >= 0 else -1
         center = bounds.center()
         diameter = math.hypot(bounds.width(), bounds.height())
@@ -295,13 +311,13 @@ class PcbPreview(QWidget):
 
         corners = (bounds.topLeft(), bounds.topRight(), bounds.bottomRight(), bounds.bottomLeft())
         front = plane(side * half)
-        face = front.map(self._surface)
         layer = 'F.Cu' if side == 1 else 'B.Cu'
+        face = front.map(self._surfaces[layer])
         back_layer = 'B' if side == 1 else 'F'
         silk_layer = layer.replace('.Cu', '.SilkS')
         mask = pcb_layer_color(self.board, layer.replace('.Cu', '.Mask'))
         silk = pcb_layer_color(self.board, silk_layer)
-        back = plane(-side * half).map(self._surface)
+        back = plane(-side * half).map(self._surfaces[f'{back_layer}.Cu'])
         painter.fillPath(back, pcb_layer_color(self.board, f'{back_layer}.Mask'))
         occluders = [(2, -side * half, back)]
         for index, (axis, value, sign) in enumerate((
@@ -323,6 +339,10 @@ class PcbPreview(QWidget):
         painter.setBrush(QColor('#211f19'))
         painter.drawPolygon(QPolygonF(front.map(point) for point in corners))
         painter.fillPath(face, mask)
+        for z, hole in self._blind_floors[layer]:
+            floor = plane(z).map(hole).intersected(front.map(hole))
+            painter.fillPath(floor, mask.darker(240))
+            occluders.append((2, z, floor))
         painter.save()
         painter.setClipPath(face)
         for track_layer, track in self._tracks:

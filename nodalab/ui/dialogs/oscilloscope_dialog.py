@@ -14,17 +14,22 @@ Controles:
 from __future__ import annotations
 
 import collections
+import csv
 import math
 from typing import Optional, Deque, Tuple, TYPE_CHECKING
 
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QGridLayout, QFormLayout,
     QGroupBox, QLabel, QPushButton, QComboBox, QDoubleSpinBox,
-    QCheckBox, QWidget, QSizePolicy,
+    QCheckBox, QWidget, QSizePolicy, QSpinBox, QDialogButtonBox,
+    QAbstractItemView, QHeaderView, QTableWidget, QTableWidgetItem, QFileDialog,
 )
 from PyQt6.QtGui import QPainter, QPen, QColor, QBrush, QPainterPath, QFont
 from PyQt6.QtCore import Qt, QRectF, QPointF, QTimer, pyqtSignal
 
+from nodalab.engine.native_fourier import analyze_fourier
+from nodalab.engine.native_uart import decode_uart
+from nodalab.engine.native_serial_bus import decode_serial_bus
 from nodalab.ui.style import COLORS, _qfont
 
 if TYPE_CHECKING:
@@ -665,6 +670,20 @@ class OscilloscopeDialog(QDialog):
         self.lbl_measure_b.setFont(_qfont('Menlo', 8))
         measure_layout.addWidget(self.lbl_measure_a)
         measure_layout.addWidget(self.lbl_measure_b)
+        fourier = QPushButton(self.tr('Fourier…'))
+        fourier.clicked.connect(self._show_fourier)
+        analysis_row = QHBoxLayout()
+        analysis_row.addWidget(fourier)
+        uart = QPushButton(self.tr('Decode UART…'))
+        uart.clicked.connect(self._show_uart)
+        analysis_row.addWidget(uart)
+        serial = QPushButton(self.tr('Decode I²C / SPI…'))
+        serial.clicked.connect(self._show_serial_bus)
+        analysis_row.addWidget(serial)
+        full_spi = QPushButton(self.tr('SPI · 4 signals…'))
+        full_spi.clicked.connect(self._show_full_spi)
+        analysis_row.addWidget(full_spi)
+        measure_layout.addLayout(analysis_row)
         cursor_row = QHBoxLayout()
         self.ck_cursors = QCheckBox(self.tr("Cursors"))
         self.ck_cursors.setToolTip(self.tr("Drag the two vertical cursors on the screen."))
@@ -924,6 +943,288 @@ class OscilloscopeDialog(QDialog):
         self.screen.set_paused(paused)
         self.btn_pause.setText(self.tr("Resume") if paused else self.tr("Pause"))
 
+    def _show_fourier(self):
+        captures = {channel: list(self.screen.visible_samples(channel)) for channel in ('A', 'B')}
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr('Fourier analysis'))
+        dialog.resize(520, 380)
+        layout = QVBoxLayout(dialog)
+        form = QFormLayout()
+        channel = QComboBox()
+        channel.addItems(['A', 'B'])
+        frequency = QDoubleSpinBox()
+        frequency.setDecimals(6)
+        frequency.setRange(.000001, 1e9)
+        frequency.setSuffix(' Hz')
+        order = QSpinBox()
+        order.setRange(1, 64)
+        order.setValue(5)
+        form.addRow(self.tr('Channel'), channel)
+        form.addRow(self.tr('Fundamental frequency'), frequency)
+        form.addRow(self.tr('Harmonics'), order)
+        layout.addLayout(form)
+        summary = QLabel()
+        summary.setWordWrap(True)
+        layout.addWidget(summary)
+        table = QTableWidget(0, 4)
+        table.setHorizontalHeaderLabels([
+            self.tr('Harmonic'), self.tr('Frequency (Hz)'), self.tr('RMS (V)'), self.tr('Phase (°)')])
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        table.verticalHeader().hide()
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        layout.addWidget(table)
+
+        def suggest():
+            samples = captures[channel.currentText()]
+            period = _estimate_period(samples)
+            frequency.setValue(1 / period if period else 1000)
+
+        def calculate():
+            table.setRowCount(0)
+            hz = frequency.value()
+            try:
+                dc, results, thd = analyze_fourier(captures[channel.currentText()], hz, order.value())
+            except (RuntimeError, ValueError) as error:
+                summary.setText(self.tr(str(error)))
+                return
+            distortion = self.tr('Undefined') if thd is None else f'{thd * 100:.4g}%'
+            summary.setText(self.tr('DC {dc:.6g} V · THD {thd}').format(dc=dc, thd=distortion))
+            table.setRowCount(len(results))
+            for row, (rms, phase) in enumerate(results):
+                columns = (str(row + 1), f'{hz * (row + 1):.6g}', f'{rms:.6g}', f'{phase:.5g}')
+                for col, text in enumerate(columns):
+                    table.setItem(row, col, QTableWidgetItem(text))
+
+        channel.currentTextChanged.connect(suggest)
+        suggest()
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        calculate_button = buttons.addButton(self.tr('Calculate'), QDialogButtonBox.ButtonRole.ActionRole)
+        calculate_button.clicked.connect(calculate)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        calculate()
+        dialog.exec()
+
+    def _show_uart(self):
+        captures = {channel: list(self.screen.visible_samples(channel)) for channel in ('A', 'B')}
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr('Decode UART capture'))
+        dialog.resize(545, 440)
+        layout = QVBoxLayout(dialog)
+        form = QFormLayout()
+        channel = QComboBox()
+        channel.addItems(['A', 'B'])
+        baud = QSpinBox()
+        baud.setRange(1, 100_000_000)
+        baud.setValue(9600)
+        threshold = QDoubleSpinBox()
+        threshold.setRange(-1000, 1000)
+        threshold.setDecimals(3)
+        threshold.setSuffix(' V')
+        threshold.setValue(1.65)
+        bits = QSpinBox()
+        bits.setRange(5, 9)
+        bits.setValue(8)
+        parity = QComboBox()
+        for label, key in ((self.tr('None'), 'none'), (self.tr('Even'), 'even'), (self.tr('Odd'), 'odd')):
+            parity.addItem(label, key)
+        stops = QSpinBox()
+        stops.setRange(1, 2)
+        inverted = QCheckBox(self.tr('Inverted signal'))
+        for label, field in ((self.tr('Channel'), channel), (self.tr('Baud rate'), baud),
+                             (self.tr('Threshold'), threshold), (self.tr('Data bits'), bits),
+                             (self.tr('Parity'), parity), (self.tr('Stop bits'), stops)):
+            form.addRow(label, field)
+        form.addRow(inverted)
+        layout.addLayout(form)
+        status = QLabel()
+        status.setWordWrap(True)
+        layout.addWidget(status)
+        table = QTableWidget(0, 4)
+        table.setHorizontalHeaderLabels([self.tr('Start (s)'), self.tr('Hex'), 'ASCII', self.tr('Status')])
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        table.verticalHeader().hide()
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        layout.addWidget(table)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        calculate_button = buttons.addButton(self.tr('Decode'), QDialogButtonBox.ButtonRole.ActionRole)
+        export_button = buttons.addButton(self.tr('Export CSV…'), QDialogButtonBox.ButtonRole.ActionRole)
+        export_button.setEnabled(False)
+        frames = []
+
+        def calculate():
+            frames.clear()
+            table.setRowCount(0)
+            export_button.setEnabled(False)
+            try:
+                frames.extend(decode_uart(captures[channel.currentText()], baud.value(), threshold.value(),
+                                          bits.value(), parity.currentData(), stops.value(), inverted.isChecked()))
+            except (ValueError, RuntimeError) as error:
+                status.setText(self.tr(str(error)))
+                return
+            table.setRowCount(len(frames))
+            for row, (start, value, flags) in enumerate(frames):
+                error_labels = [text for flag, text in (
+                    (1, self.tr('Parity error')), (2, self.tr('Framing error')), (4, self.tr('Incomplete frame')),
+                ) if flags & flag]
+                columns = (f'{start:.9g}', f'{value:02X}' if value is not None else '—',
+                           chr(value) if value is not None and 32 <= value <= 126 else '—',
+                           ', '.join(error_labels) if error_labels else self.tr('OK'))
+                for col, text in enumerate(columns):
+                    table.setItem(row, col, QTableWidgetItem(text))
+            status.setText(self.tr('Frames: {total} · With errors: {errors}').format(
+                total=len(frames), errors=sum(bool(flags) for _, _, flags in frames)))
+            export_button.setEnabled(bool(frames))
+
+        def export():
+            path, _ = QFileDialog.getSaveFileName(dialog, self.tr('Export CSV…'), 'uart.csv',
+                                                  self.tr('CSV files (*.csv)'))
+            if not path:
+                return
+            try:
+                with open(path, 'w', encoding='utf-8', newline='') as file:
+                    writer = csv.writer(file)
+                    writer.writerow(['start_s', 'value', 'parity_error', 'framing_error', 'incomplete'])
+                    writer.writerows((start, value, int(bool(flags & 1)), int(bool(flags & 2)),
+                                      int(bool(flags & 4))) for start, value, flags in frames)
+            except OSError as error:
+                status.setText(str(error))
+
+        def clear_frames():
+            frames.clear()
+            table.setRowCount(0)
+            status.clear()
+            export_button.setEnabled(False)
+
+        for control in (channel.currentIndexChanged, baud.valueChanged, threshold.valueChanged,
+                        bits.valueChanged, parity.currentIndexChanged, stops.valueChanged, inverted.toggled):
+            control.connect(clear_frames)
+        calculate_button.clicked.connect(calculate)
+        export_button.clicked.connect(export)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        calculate()
+        dialog.exec()
+
+    def _show_full_spi(self):
+        from nodalab.ui.dialogs.spi_capture_dialog import SpiCaptureDialog
+
+        if getattr(self, '_spi_dialog', None) is None:
+            self._spi_dialog = SpiCaptureDialog(self)
+        self._spi_dialog.set_available(getattr(self, '_available_sim_nets', ()))
+        self._spi_dialog.show()
+        self._spi_dialog.raise_()
+        self._spi_dialog.activateWindow()
+
+    def _show_serial_bus(self):
+        captures = {channel: list(self.screen.visible_samples(channel)) for channel in ('A', 'B')}
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr('Decode I²C / SPI…'))
+        dialog.resize(600, 450)
+        layout = QVBoxLayout(dialog)
+        form = QFormLayout()
+        protocol = QComboBox()
+        protocol.addItem('I²C', 'i2c')
+        protocol.addItem('SPI', 'spi')
+        clock = QComboBox()
+        clock.addItems(['A', 'B'])
+        threshold = QDoubleSpinBox()
+        threshold.setRange(-1000, 1000)
+        threshold.setDecimals(3)
+        threshold.setValue(1.65)
+        threshold.setSuffix(' V')
+        mode = QComboBox()
+        for number in range(4):
+            mode.addItem(f'{number}  (CPOL={number // 2}, CPHA={number % 2})', number)
+        width = QSpinBox()
+        width.setRange(4, 32)
+        width.setValue(8)
+        lsb = QCheckBox(self.tr('Least significant bit first'))
+        for label, field in ((self.tr('Protocol'), protocol), (self.tr('Clock channel'), clock),
+                             (self.tr('Threshold'), threshold), (self.tr('SPI mode'), mode),
+                             (self.tr('Bits per word'), width)):
+            form.addRow(label, field)
+        form.addRow(lsb)
+        layout.addLayout(form)
+        status = QLabel()
+        status.setWordWrap(True)
+        layout.addWidget(status)
+        table = QTableWidget(0, 4)
+        table.setHorizontalHeaderLabels([self.tr('Time (s)'), self.tr('Event'),
+                                         self.tr('Value'), self.tr('Status')])
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        table.verticalHeader().hide()
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        layout.addWidget(table)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        decode = buttons.addButton(self.tr('Decode'), QDialogButtonBox.ButtonRole.ActionRole)
+        save = buttons.addButton(self.tr('Export CSV…'), QDialogButtonBox.ButtonRole.ActionRole)
+        layout.addWidget(buttons)
+        events = []
+        kinds = ['start', 'repeated_start', 'stop', 'address_write', 'address_read',
+                 'address_10bit_header', 'data', 'incomplete', 'coincident_edges', 'no_stop', 'word']
+        labels = [self.tr('START'), self.tr('Repeated START'), self.tr('STOP'),
+                  self.tr('Write address'), self.tr('Read address'), self.tr('10-bit address header'),
+                  self.tr('Data byte'), self.tr('Incomplete word'), self.tr('Coincident edges'),
+                  self.tr('Stop not captured'), self.tr('SPI word')]
+
+        def clear():
+            events.clear()
+            table.setRowCount(0)
+            save.setEnabled(False)
+            spi = protocol.currentData() == 'spi'
+            for field in (mode, width, lsb):
+                form.setRowVisible(field, spi)
+            status.setText(self.tr('SPI uses the first captured clock edge to align words.')
+                           if spi else self.tr('Data uses the other channel.'))
+
+        def calculate():
+            clear()
+            channel = clock.currentText()
+            try:
+                events.extend(decode_serial_bus(captures[channel], captures['B' if channel == 'A' else 'A'],
+                                                threshold.value(), protocol.currentData(),
+                                                mode=mode.currentData(), width=width.value(),
+                                                lsb_first=lsb.isChecked()))
+            except (ValueError, RuntimeError) as error:
+                status.setText(self.tr(str(error)))
+                return
+            table.setRowCount(len(events))
+            for row, (time, value, kind, flags) in enumerate(events):
+                flag_text = ('ACK' if flags == 1 else 'NACK' if flags == 2 else '') if kind in (3, 4, 5, 6) else ''
+                if kind == 10 and flags:
+                    flag_text = self.tr('Coincident edges')
+                value_text = f'0x{value:X}' if kind in (3, 4, 5, 6, 10) else str(value) if kind == 7 else '—'
+                for column, value in enumerate((f'{time:.9g}', labels[kind], value_text, flag_text)):
+                    table.setItem(row, column, QTableWidgetItem(value))
+            save.setEnabled(bool(events))
+
+        def export():
+            path, _ = QFileDialog.getSaveFileName(dialog, self.tr('Export CSV…'), 'serial-bus.csv',
+                                                  self.tr('CSV files (*.csv)'))
+            if not path:
+                return
+            try:
+                with open(path, 'w', encoding='utf-8', newline='') as file:
+                    writer = csv.writer(file)
+                    writer.writerow(['time_s', 'event', 'value', 'status'])
+                    for time, value, kind, flags in events:
+                        flag = {0: '', 1: 'ack', 2: 'nack'}[flags] if kind in (3, 4, 5, 6) else (
+                            'coincident_edges' if kind == 10 and flags else '')
+                        writer.writerow((time, kinds[kind], value if kind in (3, 4, 5, 6, 7, 10) else '', flag))
+            except OSError as error:
+                status.setText(str(error))
+
+        for control in (protocol.currentIndexChanged, clock.currentIndexChanged, threshold.valueChanged,
+                        mode.currentIndexChanged, width.valueChanged, lsb.toggled):
+            control.connect(clear)
+        decode.clicked.connect(calculate)
+        save.clicked.connect(export)
+        buttons.rejected.connect(dialog.reject)
+        calculate()
+        dialog.exec()
+
     def _on_autoscale(self):
         s = self.screen
         changed = (self.cb_time, self.cb_va, self.cb_vb,
@@ -1018,6 +1319,11 @@ class OscilloscopeDialog(QDialog):
         v_dict = tr.get('voltages', {})
         if t_arr is None or not v_dict:
             return
+
+        self._available_sim_nets = tuple(v_dict)
+        spi_dialog = getattr(self, '_spi_dialog', None)
+        if spi_dialog is not None and spi_dialog.isVisible():
+            spi_dialog.push(t_arr, v_dict)
 
         n_ap = self.item.node1.strip() or pin_node.get(f"{self.item.name}__p1", "")
         n_am = self.item.node2.strip() or pin_node.get(f"{self.item.name}__p2", "")

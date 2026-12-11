@@ -127,6 +127,16 @@ class ExternalLibraryManager:
         except Exception:
             return None
 
+    def create_firmware_runner(self, name: str, runtime=None):
+        """Generic optional runner, falling back to existing Pico plugins."""
+        try:
+            backend = self.load_backend(name)()
+            creator = (getattr(backend, "create_firmware_runner", None)
+                       or getattr(backend, "create_micropython_runner", None))
+            return creator(runtime) if callable(creator) else None
+        except Exception:
+            return None
+
     def create_component_controller(self, component, context: dict):
         """Crea el panel/controlador publicado por el backend del componente."""
         backend_name = getattr(component, "external_backend", "")

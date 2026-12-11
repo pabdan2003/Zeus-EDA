@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nodalab-avr-backend"
+version = "0.1.0"
+description = "AVR development board simulation backend for NODALAB"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+
+[project.entry-points."nodalab.backends"]
+avr-328p-standard = "nodalab_avr_backend:create_standard"
+avr-328p-compact = "nodalab_avr_backend:create_compact"
+avr-2560-extended = "nodalab_avr_backend:create_extended"
+avr-32u4-usb = "nodalab_avr_backend:create_usb"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+nodalab_avr_backend = ["data/*.json"]

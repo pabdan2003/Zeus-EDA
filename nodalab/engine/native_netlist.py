@@ -26,21 +26,38 @@ def load_netlist_kernel():
 
 
 class NativeNetlist:
-    def __init__(self, kernel, components, nodes, branches, size, caps, inds):
+    def __init__(self, kernel, components, nodes, branches, size, caps, inds, initial_solution):
         self.kernel = kernel
         self.size = size
+        self.branches = branches
+        self.resistor_commands = {}
         self.zero = np.zeros(size)
         self._state_work = np.empty(0)
         self._sync = []
-        commands, parameters, states = [], [], []
+        commands, parameters, states, noise = [], [], [], []
         pin = lambda name: nodes.get(name, -1)
 
-        def command(opcode, pins, values, k=-1, owner=None, fields=None, state=(0, 0)):
+        def command(opcode, pins, values, k=-1, owner=None, fields=None, state=(0, 0), spectrum=(0, 1, 1)):
             commands.append((opcode, *pins, *([-1] * (8 - len(pins))), k))
             parameters.append((*values, *((0.0,) * (8 - len(values)))))
             states.append(state)
+            noise.append(spectrum)
             if owner is not None:
                 self._sync.append((len(states) - 1, owner, fields))
+
+        def parasitic(name, first, second, values, junction=False):
+            if first == second or (not values[0] and (not junction or not values[5])):
+                return
+            a, b = pin(first), pin(second)
+            if min(values[0], values[5] if junction else 0) < 0 or (junction and
+                    (values[1] <= 0 or not 0 <= values[2] <= 1 or not 0 <= values[3] < 1 or values[6] <= 0)):
+                raise ValueError(f'Invalid parasitic capacitance for {name[0]}')
+            if caps is not None and initial_solution is not None and name not in caps:
+                left = initial_solution[a] if a >= 0 else 0.0
+                right = initial_solution[b] if b >= 0 else 0.0
+                caps[name] = (left - right, 0.0)
+            state = caps.get(name, (0, 0)) if caps is not None else (0, 0)
+            command(19 if junction else 3, (a, b), values, owner=caps, fields=name, state=state)
 
         def switch(a, b, closed):
             command(14, (pin(a), pin(b)), (int(closed),))
@@ -51,6 +68,7 @@ class NativeNetlist:
             if kind is model.Resistor:
                 if c.R == 0:
                     raise ZeroDivisionError
+                self.resistor_commands[c.name] = len(commands)
                 command(12, (pin(c.n1), pin(c.n2)), (c.R,))
             elif kind is model.Potentiometer:
                 if max(c.R_min, c.R_total * c.wiper) == 0:
@@ -81,7 +99,7 @@ class NativeNetlist:
             elif kind in (model.VoltageSource, model.CurrentSource):
                 voltage = kind is model.VoltageSource
                 command(1 if voltage else 2, (pin(c.n_pos), pin(c.n_neg)),
-                        (c.V if voltage else c.I_val,), k if voltage else -1)
+                        (c.V, c.ac_voltage) if voltage else (c.I_val, c.ac_current), k if voltage else -1)
             elif kind in (model.Capacitor, model.Inductor):
                 capacitor = kind is model.Capacitor
                 memory = caps if capacitor else inds
@@ -103,16 +121,26 @@ class NativeNetlist:
                 command(7, tuple(map(pin, (c.gnd, c.trig, c.out, c.reset, c.ctrl, c.thresh, c.disch, c.vcc))),
                         (), owner=c, fields=('q',), state=(c.q, 0))
             elif kind is model.BJT:
-                if c.Is < 0 or min(c.Bf, c.Br, c.Vt) <= 0:
+                if c.Is < 0 or min(c.Bf, c.Br, c.Vt, c.Nf, c.Nr) <= 0 or c.Vaf < 0:
                     raise ValueError('Invalid BJT model parameters')
-                critical = c.Vt * math.log(c.Vt / (math.sqrt(2) * max(c.Is, 1e-30)))
                 command(8, tuple(map(pin, (c.n_c, c.n_b, c.n_e))),
-                        (c._sign(), c.Is, c.Bf, c.Br, c.Vt, critical),
-                        owner=c, fields=('_Vbe', '_Vbc'), state=(c._Vbe, c._Vbc))
+                        (c._sign(), c.Is, c.Bf, c.Br, c.Vt, c.Nf, c.Nr, c.Vaf),
+                        owner=c, fields=('_Vbe', '_Vbc'), state=(c._Vbe, c._Vbc), spectrum=(c.Kf, c.Af, 1.0))
+                parasitic((c.name, 'be'), c.n_b, c.n_e,
+                          (c.Cje, c.Vje, c.Mje, c.Fc, c._sign(), c.Tf * c.Is, c.Vt * c.Nf), junction=True)
+                parasitic((c.name, 'bc'), c.n_b, c.n_c,
+                          (c.Cjc, c.Vjc, c.Mjc, c.Fc, c._sign(), 0.0, c.Vt * c.Nr), junction=True)
             elif kind is model.MOSFET:
+                if c.level not in (1, 3) or c.u0 <= 0 or c.theta < 0 or c.vmax < 0 or c.length <= 0:
+                    raise ValueError('Invalid MOSFET channel model parameters')
                 command(9, tuple(map(pin, (c.n_d, c.n_g, c.n_s))),
-                        (c._sign, c.Vth, c.Kn, c.lam), owner=c,
-                        fields=('_Vgs', '_Vds'), state=(c._Vgs, c._Vds))
+                        c._native_parameters(), owner=c,
+                        fields=('_Vgs', '_Vds'), state=(c._Vgs, c._Vds),
+                        spectrum=(c.Kf, c.Af, c.length**2 * (3.9 * 8.8541878128e-12 / c.tox)))
+                parasitic((c.name, 'gs'), c.n_g, c.n_s, (c.Cgso * c.width + c.Cgbo * c.length,))
+                parasitic((c.name, 'gd'), c.n_g, c.n_d, (c.Cgdo * c.width,))
+                parasitic((c.name, 'bd'), c.n_s, c.n_d,
+                          (c.Cbd, c.Pb, c.Mj, c.Fc, c._sign, 0.0, .02585), junction=True)
             elif kind is model.Diode:
                 thermal = c.n * c.Vt
                 critical = thermal * math.log(thermal / (math.sqrt(2) * max(c.Is, 1e-30)))
@@ -130,6 +158,7 @@ class NativeNetlist:
         self.commands = np.asarray(commands, dtype=np.intp).reshape(-1, 10)
         self.parameters = np.asarray(parameters, dtype=np.float64).reshape(-1, 8)
         self.state = np.asarray(states, dtype=np.float64).reshape(-1, 2)
+        self.noise = np.asarray(noise, dtype=np.float64).reshape(-1, 3)
         self._buffers = (self.commands.ctypes.data, self.parameters.ctypes.data, self.state.ctypes.data)
         if not np.all(np.isfinite(self.parameters)) or not np.all(np.isfinite(self.state)):
             raise ValueError('A native component has nonfinite parameters')
@@ -166,7 +195,7 @@ class NativeNetlist:
                     setattr(owner, field, float(value))
 
 
-def prepare_netlist(components, nodes, branches, size, mode, caps=None, inds=None):
+def prepare_netlist(components, nodes, branches, size, mode, caps=None, inds=None, initial_solution=None):
     custom_methods = {'stamp', 'stamp_ac', 'stamp_transient', 'stamp_linear',
                       'prepare_transient_step', 'needs_branch', 'waveform_at',
                       '_response', '_vd_limit', '_ids_and_gm_gds', '_sign'}
@@ -183,4 +212,4 @@ def prepare_netlist(components, nodes, branches, size, mode, caps=None, inds=Non
         ac_branches = [c for c in components if c.needs_branch() and type(c) is not model.Inductor]
         branches = {c.name: len(nodes) + i for i, c in enumerate(ac_branches)}
         size = len(nodes) + len(ac_branches)
-    return NativeNetlist(kernel, components, nodes, branches, size, caps, inds)
+    return NativeNetlist(kernel, components, nodes, branches, size, caps, inds, initial_solution)

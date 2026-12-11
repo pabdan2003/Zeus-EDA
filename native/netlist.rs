@@ -1,4 +1,8 @@
-use crate::{bjt::{limit, stamp_bjt}, mosfet::stamp_mosfet, stamp::Stamp};
+use crate::{
+    bjt::{limit, stamp_bjt},
+    mosfet::stamp_mosfet,
+    stamp::Stamp,
+};
 use std::slice;
 
 const RAMP: u8 = 1;
@@ -14,7 +18,13 @@ fn omega_real(z: f64) -> f64 {
     if z < -36.0 {
         return z.exp();
     }
-    let mut y = if z <= 0.0 { z } else if z <= 1.0 { 0.0 } else { z.ln() };
+    let mut y = if z <= 0.0 {
+        z
+    } else if z <= 1.0 {
+        0.0
+    } else {
+        z.ln()
+    };
     for _ in 0..32 {
         let w = y.exp();
         let step = ((w - z) + y) / (w + 1.0);
@@ -26,7 +36,7 @@ fn omega_real(z: f64) -> f64 {
     y.exp()
 }
 
-fn diode_response(p: &[f64], v: f64) -> (f64, f64) {
+pub(crate) fn diode_response(p: &[f64], v: f64) -> (f64, f64) {
     let (isat, thermal, vt, limit, rs, knee, rr) = (p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
     let (mut current, mut conductance) = if rs != 0.0 {
         let scale = isat * rs / thermal;
@@ -57,27 +67,47 @@ fn diode_response(p: &[f64], v: f64) -> (f64, f64) {
 /// ten integer fields, eight parameters and two mutable state values.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nodalab_assemble_netlist_v2(
-    count: usize, size: usize, mode: u8, value: f64, dt: f64,
-    commands: *const isize, params: *const f64, states: *mut f64,
-    solution: *const f64, matrix: *mut f64, rhs: *mut f64,
+    count: usize,
+    size: usize,
+    mode: u8,
+    value: f64,
+    dt: f64,
+    commands: *const isize,
+    params: *const f64,
+    states: *mut f64,
+    solution: *const f64,
+    matrix: *mut f64,
+    rhs: *mut f64,
 ) {
     let stride = if mode == AC { 2 } else { 1 };
     let (commands, params, states, solution, matrix, rhs) = unsafe {
-        (slice::from_raw_parts(commands, 10 * count),
-         slice::from_raw_parts(params, 8 * count),
-         slice::from_raw_parts_mut(states, 2 * count),
-         slice::from_raw_parts(solution, size),
-         slice::from_raw_parts_mut(matrix, if mode >= PREPARE { 0 } else { stride * size * size }),
-         slice::from_raw_parts_mut(rhs, if mode >= PREPARE { 0 } else { stride * size }))
+        (
+            slice::from_raw_parts(commands, 10 * count),
+            slice::from_raw_parts(params, 8 * count),
+            slice::from_raw_parts_mut(states, 2 * count),
+            slice::from_raw_parts(solution, size),
+            slice::from_raw_parts_mut(
+                matrix,
+                if mode >= PREPARE {
+                    0
+                } else {
+                    stride * size * size
+                },
+            ),
+            slice::from_raw_parts_mut(rhs, if mode >= PREPARE { 0 } else { stride * size }),
+        )
     };
     let mut out = Stamp::new(matrix, rhs, size, stride);
     let voltage = |node: Option<usize>| node.map_or(0.0, |n| solution[n]);
-    for ((cmd, p), state) in commands.chunks_exact(10).zip(params.chunks_exact(8))
+    for ((cmd, p), state) in commands
+        .chunks_exact(10)
+        .zip(params.chunks_exact(8))
         .zip(states.chunks_exact_mut(2))
     {
-        let [a, b, c, d, e, f, g, h, k] =
-            [cmd[1], cmd[2], cmd[3], cmd[4], cmd[5], cmd[6], cmd[7], cmd[8], cmd[9]]
-                .map(|pin| usize::try_from(pin).ok());
+        let [a, b, c, d, e, f, g, h, k] = [
+            cmd[1], cmd[2], cmd[3], cmd[4], cmd[5], cmd[6], cmd[7], cmd[8], cmd[9],
+        ]
+        .map(|pin| usize::try_from(pin).ok());
         let opcode = cmd[0];
         if mode == PREPARE || mode == DC_NEWTON {
             if opcode == 6 && (mode == PREPARE || value != 0.0) {
@@ -93,7 +123,11 @@ pub unsafe extern "C" fn nodalab_assemble_netlist_v2(
                     let ground = voltage(a);
                     let span = (voltage(h) - ground).max(0.0);
                     let control = voltage(e);
-                    let threshold = if control > ground + 0.1 { control } else { ground + 2.0 * span / 3.0 };
+                    let threshold = if control > ground + 0.1 {
+                        control
+                    } else {
+                        ground + 2.0 * span / 3.0
+                    };
                     let trigger = ground + (threshold - ground) / 2.0;
                     if voltage(d) < ground + 0.7 || voltage(f) >= threshold {
                         state[0] = 0.0;
@@ -104,9 +138,32 @@ pub unsafe extern "C" fn nodalab_assemble_netlist_v2(
                 continue;
             }
         }
+        if opcode == 19 {
+            let v = voltage(a) - voltage(b);
+            if mode == AC {
+                out.admittance(a, b, 0.0, value * crate::junction::charge(p, v).1);
+            } else if mode == COMMIT {
+                let q = crate::junction::charge(p, v).0;
+                let previous = crate::junction::charge(p, state[0]).0;
+                state[1] = 2.0 * (q - previous) / dt - state[1];
+                state[0] = v;
+            } else if mode == TRAP || mode == BE {
+                let (q, cap) = crate::junction::charge(p, v);
+                let previous = crate::junction::charge(p, state[0]).0;
+                let rate = if mode == BE { 1.0 / dt } else { 2.0 / dt };
+                let history = if mode == TRAP { state[1] } else { 0.0 };
+                let g = rate * cap;
+                out.diode(a, b, g, rate * (q - previous) - history - g * v);
+            }
+            continue;
+        }
         if mode == COMMIT {
             if opcode == 3 || (opcode == 4 && k.is_some()) {
-                let next = if opcode == 3 { voltage(a) - voltage(b) } else { voltage(k) };
+                let next = if opcode == 3 {
+                    voltage(a) - voltage(b)
+                } else {
+                    voltage(k)
+                };
                 state[1] = -state[1] + (2.0 * p[0] / dt) * (next - state[0]);
                 state[0] = next;
             }
@@ -117,7 +174,11 @@ pub unsafe extern "C" fn nodalab_assemble_netlist_v2(
         let actual_bias = transient || mode == RAMP || mode == DC_NEWTON;
         match opcode {
             1 | 2 => {
-                let amplitude = p[0] * if mode == RAMP { value } else { 1.0 };
+                let amplitude = match (mode, opcode) {
+                    (AC, _) => p[1],
+                    (RAMP, _) => p[0] * value,
+                    _ => p[0],
+                };
                 if opcode == 1 {
                     out.branch(a, b, k);
                     out.current(k, amplitude);
@@ -128,15 +189,26 @@ pub unsafe extern "C" fn nodalab_assemble_netlist_v2(
             }
             3 | 4 => {
                 if mode == AC {
-                    let imaginary = if opcode == 3 { value * p[0] }
-                        else if value == 0.0 { 0.0 } else { -1.0 / (value * p[0]) };
+                    let imaginary = if opcode == 3 {
+                        value * p[0]
+                    } else if value == 0.0 {
+                        0.0
+                    } else {
+                        -1.0 / (value * p[0])
+                    };
                     out.admittance(a, b, 0.0, imaginary);
                 } else if opcode == 4 || transient {
                     let y = if transient {
                         (if mode == BE { 1.0 } else { 2.0 }) * p[0] / dt
-                    } else { 0.0 };
+                    } else {
+                        0.0
+                    };
                     let history = if mode == TRAP { state[1] } else { 0.0 };
-                    let injection = if transient { y * state[0] + history } else { 0.0 };
+                    let injection = if transient {
+                        y * state[0] + history
+                    } else {
+                        0.0
+                    };
                     if opcode == 3 {
                         out.diode(a, b, y, -injection);
                     } else {
@@ -147,11 +219,19 @@ pub unsafe extern "C" fn nodalab_assemble_netlist_v2(
                 }
             }
             5 => {
-                let peak = if p[6] != 0.0 { p[0] * 2.0_f64.sqrt() } else { p[0] };
+                let peak = if p[6] != 0.0 {
+                    p[0] * 2.0_f64.sqrt()
+                } else {
+                    p[0]
+                };
                 let phase = p[2].to_radians();
                 out.branch(a, b, k);
                 if mode == AC {
-                    let rms = if p[6] != 0.0 { p[0] } else { p[0] / 2.0_f64.sqrt() };
+                    let rms = if p[6] != 0.0 {
+                        p[0]
+                    } else {
+                        p[0] / 2.0_f64.sqrt()
+                    };
                     let (sin, cos) = phase.sin_cos();
                     out.injection(k, rms * cos, rms * sin);
                 } else if transient {
@@ -159,13 +239,23 @@ pub unsafe extern "C" fn nodalab_assemble_netlist_v2(
                     let frac = theta / (2.0 * std::f64::consts::PI);
                     let frac = frac - frac.floor();
                     let waveform = match p[5] as u8 {
-                        1 => if frac < p[4] { 1.0 } else { -1.0 },
+                        1 => {
+                            if frac < p[4] {
+                                1.0
+                            } else {
+                                -1.0
+                            }
+                        }
                         2 => 1.0 - 4.0 * (frac - 0.5).abs(),
                         _ => theta.sin(),
                     };
                     out.current(k, p[3] + peak * waveform);
                 } else {
-                    let average = if p[5] == 1.0 { peak * (2.0 * p[4] - 1.0) } else { 0.0 };
+                    let average = if p[5] == 1.0 {
+                        peak * (2.0 * p[4] - 1.0)
+                    } else {
+                        0.0
+                    };
                     out.current(k, p[3] + average);
                 }
             }
@@ -177,7 +267,9 @@ pub unsafe extern "C" fn nodalab_assemble_netlist_v2(
             7 => {
                 let target = if transient || mode == DC_NEWTON {
                     voltage(if state[0] != 0.0 { h } else { a })
-                } else { 0.0 };
+                } else {
+                    0.0
+                };
                 out.term(c, c, 0.02);
                 out.current(c, 0.02 * target);
                 let discharge = if state[0] == 0.0 { 0.1 } else { 1e-12 };
@@ -189,41 +281,69 @@ pub unsafe extern "C" fn nodalab_assemble_netlist_v2(
                 }
             }
             8 | 9 => {
-                let dummy = |node: Option<usize>| {
-                    if node.is_none() { 0.0 }
-                    else if node == a { p[0] * 5.0 }
-                    else if node == b { p[0] * if opcode == 8 { 0.65 } else { 2.5 } }
-                    else { 0.0 }
-                };
-                let sample = |node| if actual_bias { voltage(node) } else { dummy(node) };
-                if opcode == 8 { stamp_bjt(&cmd[1..4], p, state, sample, &mut out); }
-                else { stamp_mosfet(&cmd[1..4], p, state, sample, &mut out); }
+                if opcode == 8 {
+                    stamp_bjt(&cmd[1..4], p, state, voltage, mode == AC, &mut out);
+                } else {
+                    stamp_mosfet(&cmd[1..4], p, state, voltage, mode == AC, &mut out);
+                }
             }
             10 => {
-                let trial = if actual_bias { voltage(a) - voltage(b) }
-                    else if a.is_some() && a != b { state[0] } else { 0.0 };
-                let v = limit(trial, state[0], p[1], p[7]);
-                state[0] = v;
-                let (current, conductance) = diode_response(p, v);
-                out.diode(a, b, conductance, current - conductance * v);
+                let trial = voltage(a) - voltage(b);
+                if mode == AC {
+                    let (_, conductance) = diode_response(p, trial);
+                    out.admittance(a, b, conductance, 0.0);
+                } else {
+                    let v = limit(
+                        if actual_bias {
+                            trial
+                        } else if a.is_some() && a != b {
+                            state[0]
+                        } else {
+                            0.0
+                        },
+                        state[0],
+                        p[1],
+                        p[7],
+                    );
+                    state[0] = v;
+                    let (current, conductance) = diode_response(p, v);
+                    out.diode(a, b, conductance, current - conductance * v);
+                }
             }
             11 => {
                 let supply = voltage(c) - voltage(b);
-                let desired = p[1] + if p[0] != 0.0 {
-                    supply / 2.0 + p[0] * (voltage(d) - voltage(e))
-                } else { 0.0 };
+                let desired = p[1]
+                    + if p[0] != 0.0 {
+                        supply / 2.0 + p[0] * (voltage(d) - voltage(e))
+                    } else {
+                        0.0
+                    };
                 let clipped = transient || mode == DC_NEWTON;
                 let conductance = if clipped && (supply <= 0.0 || supply < p[2].max(p[3] + p[4])) {
                     1e-9
-                } else { 1.0 };
-                let (gain, rail, offset) = if mode == AC { (p[0], 0.0, 0.0) }
-                    else if conductance < 1.0 { (0.0, 0.0, 0.0) }
-                    else if clipped && desired < p[3] { (0.0, 0.0, p[3]) }
-                    else if clipped && desired > supply - p[4] { (0.0, 1.0, -p[4]) }
-                    else { (p[0], if p[0] != 0.0 { 0.5 } else { 0.0 }, p[1]) };
+                } else {
+                    1.0
+                };
+                let (gain, rail, offset) = if mode == AC {
+                    (p[0], 0.0, 0.0)
+                } else if conductance < 1.0 {
+                    (0.0, 0.0, 0.0)
+                } else if clipped && desired < p[3] {
+                    (0.0, 0.0, p[3])
+                } else if clipped && desired > supply - p[4] {
+                    (0.0, 1.0, -p[4])
+                } else {
+                    (p[0], if p[0] != 0.0 { 0.5 } else { 0.0 }, p[1])
+                };
                 for (row, sign) in [(a, 1.0), (b, -1.0)] {
-                    for (col, coef) in [(a, 1.0), (b, -1.0), (d, -gain),
-                                        (e, gain), (c, -rail), (b, rail)] {
+                    for (col, coef) in [
+                        (a, 1.0),
+                        (b, -1.0),
+                        (d, -gain),
+                        (e, gain),
+                        (c, -rail),
+                        (b, rail),
+                    ] {
                         out.term(row, col, sign * coef * conductance);
                     }
                     out.current(row, sign * offset * conductance);

@@ -1254,7 +1254,7 @@ class CircuitScene(QGraphicsScene):
         'footprint_name', 'external_definition', 'external_backend',
         'external_firmware_path', 'port_name', 'port_dir', 'subckt_name',
         'ic_label', 'ic_body_color', 'ic_text_color', 'ic_pins',
-        'sheet_label', 'pot_wiper', 'led_color',
+        'sheet_label', 'pot_wiper', 'led_color', 'spice_diode_model', 'spice_transistor_model', 'spice_dc_bias',
         'frequency', 'phase_deg', 'ac_mode',
         'z_real', 'z_imag', 'z_mag', 'z_phase', 'z_mode',
         'xfmr_ratio', 'xfmr_imax', 'bridge_vf', 'relay_activation_voltage',
@@ -1632,7 +1632,7 @@ class CircuitScene(QGraphicsScene):
             self.flip_selected_y()
 
     def external_gpio_net_map(self) -> Dict[int, str]:
-        """Relaciona los GPIO de componentes externos con sus redes."""
+        """Mapa legado agregado; la simulación usa el mapa de cada instancia."""
         nets = self.extract_netlist()
         result: Dict[int, str] = {}
         for comp in self.components:
@@ -1736,6 +1736,18 @@ class CircuitScene(QGraphicsScene):
             ra, rb = find(a), find(b)
             if ra != rb:
                 parent[ra] = rb
+
+        # Some dev boards expose the same GPIO on multiple headers. Those
+        # connector positions are one electrical net only within this board.
+        for comp in self.components:
+            if not comp.is_external_component():
+                continue
+            first_by_gpio = {}
+            for index, pin in enumerate(comp._external_board_pins(), 1):
+                gpio = pin.get('gpio')
+                pin_id = f"{comp.name}__p{index}"
+                if isinstance(gpio, int) and pin_id in pins:
+                    union(first_by_gpio.setdefault(gpio, pin_id), pin_id)
 
         # Una tecla presionada cierra el cruce entre su fila y su columna.
         # La unión se calcula en cada lectura del netlist para que la
@@ -2353,11 +2365,12 @@ def build_engine_components_for_item(item, pin_node):
                 threshold=max(0.0, float(item.relay_activation_voltage)),
             )]
         if ct == 'V':
-            return [VoltageSource(item.name, n2, n1, item.value)]
+            return [VoltageSource(item.name, n2, n1, item.value, ac_voltage=0.0)]
         if ct == 'VAC':
             return [VoltageSourceAC(item.name, n2, n1,
                                     amplitude=item.value, frequency=item.frequency,
-                                    phase_deg=item.phase_deg, mode=item.ac_mode)]
+                                    phase_deg=item.phase_deg, mode=item.ac_mode,
+                                    offset=getattr(item, "spice_dc_bias", 0.0))]
         if ct == 'FGEN':
             # Generador de funciones: misma fuente que VAC pero con waveform,
             # offset y duty configurables. La amplitud (item.value) se toma
@@ -2371,7 +2384,7 @@ def build_engine_components_for_item(item, pin_node):
                 duty=getattr(item, 'fgen_duty', 0.5),
             )]
         if ct == 'I':
-            return [CurrentSource(item.name, n1, n2, item.value)]
+            return [CurrentSource(item.name, n1, n2, item.value, ac_current=0.0)]
         if ct in CAPACITOR_TYPES and item.value > 0:
             return [Capacitor(item.name, n1, n2, item.value)]
         if ct == 'L' and item.value > 0:
@@ -2383,9 +2396,12 @@ def build_engine_components_for_item(item, pin_node):
                 series_resistance=model.series_resistance, reverse_knee=model.reverse_knee,
                 reverse_resistance=model.breakdown[2] if model.breakdown else 0.0)]
         if ct == 'D':
+            from nodalab.spice import saved_diode_model
+            model = saved_diode_model(getattr(item, 'spice_diode_model', None))
             Is_v = item.value if item.value > 0 else 1e-14
             return [Diode(item.name, n1, n2, Is=Is_v,
-                          n=1.0, Vd_init=0.6, Vd_max=2.0)]
+                          n=model['n'] if model else 1.0, Vd_init=0.6, Vd_max=2.0,
+                          series_resistance=model['rs'] if model else 0.0)]
         if ct == 'LED':
             # Parámetros LED por color (Vf nominal a ~10 mA).
             # El COLOR es la única fuente de verdad para los parámetros físicos
@@ -2411,14 +2427,33 @@ def build_engine_components_for_item(item, pin_node):
             lamp = Resistor(item.name, n1, n2, 100.0)
             lamp.is_lamp = True
             return [lamp]
+        if item.symbol_type in ('BJT_NPN', 'BJT_PNP', 'NMOS', 'PMOS'):
+            from nodalab.spice import saved_transistor_model
+            transistor = saved_transistor_model(getattr(item, 'spice_transistor_model', None)) or {}
         if item.symbol_type in ('BJT_NPN', 'BJT_PNP'):
             t = 'NPN' if item.symbol_type == 'BJT_NPN' else 'PNP'
             return [BJT(item.name, n1, n3 or f'b_{item.name}', n2,
-                        type_=t, Bf=item.value if item.value > 0 else 100)]
+                        type_=t, Bf=item.value if item.value > 0 else 100,
+                        Is=transistor.get('is', 1e-15), Br=transistor.get('br', 1.0),
+                        Nf=transistor.get('nf', 1.0), Nr=transistor.get('nr', 1.0),
+                        Vaf=transistor.get('vaf', 0.0), Kf=transistor.get('kf', 0.0),
+                        Af=transistor.get('af', 1.0),
+                        Cje=transistor.get('cje', 0.0), Cjc=transistor.get('cjc', 0.0),
+                        Vje=transistor.get('vje', .75), Vjc=transistor.get('vjc', .75),
+                        Mje=transistor.get('mje', .33), Mjc=transistor.get('mjc', .33),
+                        Fc=transistor.get('fc', .5), Tf=transistor.get('tf', 0.0))]
         if item.symbol_type in ('NMOS', 'PMOS'):
             return [MOSFET(item.name, n1, n3 or f'g_{item.name}', n2,
-                           type_=item.symbol_type, Vth=2.0 if ct == '2N7002' else None,
-                           Kn=item.value if item.value > 0 else 1e-3)]
+                           type_=item.symbol_type, Vth=transistor.get('vto', 2.0 if ct == '2N7002' else None),
+                           Kn=item.value if item.value > 0 else 1e-3, lam=transistor.get('lambda', 0.0),
+                           Kf=transistor.get('kf', 0.0), Af=transistor.get('af', 1.0),
+                           length=transistor.get('l', 100e-6), tox=transistor.get('tox', 100e-9),
+                           width=transistor.get('w', 100e-6), Cgso=transistor.get('cgso', 0.0),
+                           Cgdo=transistor.get('cgdo', 0.0), Cgbo=transistor.get('cgbo', 0.0),
+                           Cbd=transistor.get('cbd', 0.0), Pb=transistor.get('pb', .8),
+                           Mj=transistor.get('mj', .5), Fc=transistor.get('fc', .5),
+                           level=transistor.get('level', 1), theta=transistor.get('theta', 0.0),
+                           vmax=transistor.get('vmax', 0.0), u0=transistor.get('u0', 600.0))]
         if ct == 'OPAMP':
             return [OpAmp(item.name, n1, n3 or f'vp_{item.name}', n2,
                           A=item.value if item.value > 0 else 1e5)]

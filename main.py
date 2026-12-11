@@ -79,8 +79,9 @@ from nodalab.ui.scene import (
     build_engine_components_for_item,
 )
 from nodalab.ui.simulation_controller import SimulationController
-from nodalab.ui.document_controller import DocumentController, ResponsivePrintPreview
+from nodalab.ui.document_controller import DocumentController
 from nodalab.ui.main_window_ui import MainWindowUI
+from nodalab.ui.torii_bridge import ToriiBridge
 from nodalab.pcb import (
     PcbBoard, PcbFootprint, PcbPad, PcbText, PcbTrack, PcbVia,
     footprint_names_for_type,
@@ -137,15 +138,6 @@ class MainWindow(MainWindowUI, QMainWindow):
             for component in self._external_schematic_components
         }
         self._external_runtimes = {}
-        for component in self._external_schematic_components:
-            backend_name = component.get("backend")
-            if not backend_name or backend_name in self._external_runtimes:
-                continue
-            runtime = self.external_libraries.create_runtime(backend_name)
-            if runtime is not None:
-                self._external_runtimes[backend_name] = runtime
-                self.simulation.bind_external_runtime(runtime)
-
         # ── Reloj global para componentes CLK ──────────────────────────────
         # Cada CLK con clk_running=True conmuta su valor cada medio período
         # de _clk_freq_hz. La frecuencia es ajustable desde Herramientas.
@@ -159,6 +151,7 @@ class MainWindow(MainWindowUI, QMainWindow):
         self._load_demo_circuit()
         self._configure_external_runtimes()
         self._install_global_shortcuts()
+        self._torii_bridge = ToriiBridge(self)
     # ── Atajos globales (funcionan sin importar qué widget tenga foco) ──
     def _install_global_shortcuts(self):
         """Atajos a nivel de aplicación.
@@ -415,6 +408,30 @@ class MainWindow(MainWindowUI, QMainWindow):
         dlg = ResistorCalcDialog(colors=COLORS, parent=self)
         dlg.exec()
 
+    def _inspect_exchange(self, kind):
+        from nodalab.ui.dialogs.eda_exchange_dialog import open_exchange_dialog
+
+        open_exchange_dialog(self, kind)
+
+    def _open_eda_job(self, kind):
+        from nodalab.ui.dialogs.eda_jobs_dialog import open_eda_project_dialog
+
+        open_eda_project_dialog(self, kind)
+
+    def _open_dc_sweep(self):
+        if self.scene is None:
+            return
+        from nodalab.ui.dialogs.dc_sweep_dialog import DCSweepDialog
+        items, pin_node = self._get_sim_context()
+        if any(item.comp_type in ComponentItem.DIGITAL_TYPES for item in items):
+            QMessageBox.warning(self, self.tr('DC source sweep'), self.tr('Use an analog circuit for a DC source sweep.'))
+            return
+        components, errors = self._build_analog_components(items, pin_node)
+        if errors:
+            QMessageBox.warning(self, self.tr('DC source sweep'), '\n'.join(errors))
+            return
+        DCSweepDialog(components, self).exec()
+
     def _open_bode_analyzer(self):
         """Abre el analizador de Bode (barrido AC + plots de magnitud y fase).
         No-modal: se puede dejar abierto mientras editas el circuito y
@@ -479,18 +496,38 @@ class MainWindow(MainWindowUI, QMainWindow):
         view.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         return scene, view
 
-    def _configure_external_runtimes(self):
-        """Entrega a cada runtime externo el mapa genérico GPIO→net."""
-        gpio_nets = {}
-        for sheet in self._schematic_sheets():
-            gpio_nets.update(sheet['scene'].external_gpio_net_map())
-        for runtime in getattr(self, '_external_runtimes', {}).values():
+    def _external_runtime_for(self, item):
+        """Create one runtime per physical board instance, not per backend."""
+        backend = getattr(item, 'external_backend', '')
+        if not backend:
+            return None
+        runtime = self._external_runtimes.get(item)
+        if runtime is None:
+            runtime = self.external_libraries.create_runtime(backend)
+            if runtime is not None:
+                self._external_runtimes[item] = runtime
+                self.simulation.bind_external_runtime(runtime, item)
+        return runtime
+
+    def _configure_external_runtimes(self, pin_node=None):
+        """Configure private GPIO maps against the current merged circuit."""
+        if pin_node is None:
+            if not self._schematic_sheets():
+                return
+            _, pin_node = self.simulation._get_sim_context()
+        live_items = set(self.simulation._external_firmware_items())
+        for item in tuple(self._external_runtimes):
+            if item not in live_items:
+                runner = getattr(item, 'external_firmware_runner', None)
+                if runner is not None:
+                    runner.stop()
+                self._external_runtimes.pop(item, None)
+                self.simulation.forget_external_item(item)
+        for item in live_items:
+            runtime = self._external_runtime_for(item)
             configure = getattr(runtime, 'configure', None)
             if callable(configure):
-                try:
-                    configure(gpio_nets)
-                except Exception:
-                    continue
+                configure(self.simulation.external_pin_nets(item, pin_node))
 
     def _on_scene_mode_changed(self, source, mode: str):
         if self.scene is not source:
@@ -553,11 +590,11 @@ class MainWindow(MainWindowUI, QMainWindow):
             lambda updated, entry=sheet: entry.__setitem__('board', updated))
         pcb_widget.board_changed.connect(lambda updated: self._update_tab_mode())
         pcb_widget.object_selected.connect(self._on_pcb_object_selected)
+        pcb_widget.object_selected.connect(lambda obj: self._sync_pcb_track_width())
         pcb_widget.route_mode_changed.connect(
             lambda enabled: self._shared_actions['pcb_route'].setChecked(enabled))
         pcb_widget.route_mode_changed.connect(
             lambda enabled: self._touch_route.setChecked(enabled))
-        pcb_widget.route_mode_changed.connect(self._touch_via.setEnabled)
         pcb_widget.select_action.triggered.connect(lambda: self._set_touch_pan(False))
         pcb_widget.pair_mode_changed.connect(self._update_tab_mode)
         pcb_widget.area_mode_changed.connect(
@@ -586,10 +623,18 @@ class MainWindow(MainWindowUI, QMainWindow):
         combo.setCurrentText(layer)
         combo.blockSignals(False)
 
+    def _sync_pcb_track_width(self):
+        pcb = self._active_pcb_editor()
+        if pcb is not None:
+            field = self._pcb_width_field
+            blocked = field.blockSignals(True)
+            field.setValue(pcb.selected_track_width())
+            field.blockSignals(blocked)
+
     def _set_pcb_track_width(self, width_mm):
         pcb = self._active_pcb_editor()
-        if pcb is not None and width_mm is not None:
-            pcb.set_track_width(float(width_mm))
+        if pcb is not None and not pcb.set_track_width(width_mm):
+            self._sync_pcb_track_width()
 
     def _set_pcb_ratsnest(self, visible: bool):
         pcb = self._active_pcb_editor()
@@ -1297,15 +1342,16 @@ class MainWindow(MainWindowUI, QMainWindow):
         backend_name = getattr(item, 'external_backend', '')
         if not backend_name:
             return None
+        runtime = self._external_runtime_for(item)
         runner = getattr(item, 'external_firmware_runner', None)
         if runner is None:
-            runner = self.external_libraries.create_micropython_runner(
-                backend_name, self._external_runtimes.get(backend_name))
+            runner = self.external_libraries.create_firmware_runner(backend_name, runtime)
             item.external_firmware_runner = runner
         controller = self.external_libraries.create_component_controller(
             item, {
                 'parent': self,
-                'runtime': self._external_runtimes.get(backend_name),
+                'runtime': runtime,
+                'firmware_runner': runner,
                 'micropython_runner': runner,
                 'tr': self.tr,
                 'open_file': lambda title, filters: QFileDialog.getOpenFileName(
@@ -1315,7 +1361,9 @@ class MainWindow(MainWindowUI, QMainWindow):
                 'warning': lambda title, message: QMessageBox.warning(
                     self, title, message),
                 'status_message': self.statusBar().showMessage,
-                'emit_runtime_event': self.simulation._on_external_runtime_event,
+                'step_firmware': lambda: self.simulation.step_avr(item),
+                'stop_firmware_step': lambda: self.simulation.stop_avr_step(item),
+                'emit_runtime_event': lambda event: self.simulation._on_external_runtime_event(item, event),
             })
         if controller is not None and getattr(controller, 'widget', None) is not None:
             self.external_component_panel_layout.addWidget(controller.widget)
@@ -1584,6 +1632,12 @@ class MainWindow(MainWindowUI, QMainWindow):
                 (self.tr('Net CLK'), item.dig_clk),
                 (self.tr('Propagation delay'), f"{item.dig_tpd_ns} ns"),
             ))
+        elif item.comp_type == 'D' and (model := getattr(item, 'spice_diode_model', None)):
+            rows.extend((
+                (self.tr('SPICE model'), model['name']),
+                (self.tr('Ideality factor'), str(model['n'])),
+                (self.tr('Series resistance'), f"{model['rs']:g} Ω"),
+            ))
         elif item.comp_type == 'LED':
             rows.append((self.tr('LED color'), item.led_color))
         elif item.comp_type == 'VAC':
@@ -1656,12 +1710,12 @@ class MainWindow(MainWindowUI, QMainWindow):
                     if isinstance(pin.get('gpio'), int)), None)
         if pin is None:
             return
-        runtime = next(iter(getattr(self, '_external_runtimes', {}).values()), None)
+        runtime = self._external_runtime_for(item)
         if runtime is not None:
             runtime.pin_mode(pin['gpio'], 'OUTPUT')
             runtime.set_gpio(pin['gpio'], value)
         else:
-            self.simulation._on_external_runtime_event({
+            self.simulation._on_external_runtime_event(item, {
                 'type': 'gpio', 'gpio': pin['gpio'], 'value': value,
                 'source': 'firmware',
             })
@@ -1863,15 +1917,28 @@ class MainWindow(MainWindowUI, QMainWindow):
             self.setWindowTitle(self.tr("NODALAB — Circuit Simulator"))
             self._load_demo_circuit()
 
+    def closeEvent(self, event):
+        rtl_dialog = getattr(self, '_rtl_schematic_dialog', None)
+        if rtl_dialog is not None:
+            if rtl_dialog.worker.isRunning():
+                event.ignore()
+                return
+            rtl_dialog.reject()
+        self._stop_simulation()
+        super().closeEvent(event)
+
     def _clear_circuit(self):
         """Limpia solo la hoja activa."""
         if self.scene is None:
             return
+        if self._sim_running or self._external_runtimes:
+            self._stop_simulation()
         for item in self.scene.components + self.scene.wires:
             self.scene.removeItem(item)
         self.scene.components.clear()
         self.scene.wires.clear()
         self.scene._comp_counter.clear()
+        self._configure_external_runtimes()
         self.results_text.clear()
 
     def _clear_all_sheets(self, create_sheet=True):
@@ -1925,6 +1992,9 @@ class MainWindow(MainWindowUI, QMainWindow):
         return self.documents._export_spice()
 
     def _print_sheet(self):
+        pcb = self._active_pcb_editor()
+        if pcb is not None:
+            return pcb.print_copper()
         return self.documents._print_sheet()
 
     def _render_print_page(self, scene: CircuitScene, printer: QPrinter):

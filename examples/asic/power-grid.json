@@ -1,0 +1,10 @@
+{
+  "supply_v": 1.2,
+  "pads": ["VDD"],
+  "loads_a": {"core": 0.02},
+  "segments": [
+    {"a": "VDD", "b": "tap", "ohms": 0.6, "area_um2": 1.2},
+    {"a": "tap", "b": "core", "ohms": 0.4, "area_um2": 0.8}
+  ],
+  "max_drop_v": 0.025
+}

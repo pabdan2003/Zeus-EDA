@@ -32,6 +32,36 @@
 <context>
     <name>BodeDialog</name>
     <message>
+        <source>Band noise · output: {out}
+Input: {input}</source>
+        <translation>Ruido en banda · salida: {out}
+Entrada: {input}</translation>
+    </message>
+    <message>
+        <source>Small-signal noise</source>
+        <translation>Ruido de pequeña señal</translation>
+    </message>
+    <message>
+        <source>Temperature</source>
+        <translation>Temperatura</translation>
+    </message>
+    <message>
+        <source>Export sweep CSV…</source>
+        <translation>Exportar barrido a CSV…</translation>
+    </message>
+    <message>
+        <source>Output-referred</source>
+        <translation>Referido a la salida</translation>
+    </message>
+    <message>
+        <source>Input-referred</source>
+        <translation>Referido a la entrada</translation>
+    </message>
+    <message>
+        <source>Could not prepare {component} for noise analysis.</source>
+        <translation>No se pudo preparar {component} para el análisis de ruido.</translation>
+    </message>
+    <message>
         <location filename="../ui/dialogs/bode_dialog.py" line="54"/>
         <source>Bode / Transfer Function Analysis</source>
         <translation>Análisis de Bode / función de transferencia</translation>
@@ -190,6 +220,34 @@
         <location filename="../ui/dialogs/bode_dialog.py" line="446"/>
         <source>Final slope: {slope:+.1f} dB/dec</source>
         <translation>Pendiente final: {slope:+.1f} dB/dec</translation>
+    </message>
+    <message>
+        <source>Select the series resistor of the source. The reference temperature is 290 K.</source>
+        <translation>Selecciona la resistencia serie de la fuente. La temperatura de referencia es 290 K.</translation>
+    </message>
+    <message>
+        <source>Optional output resistor whose noise is excluded from the figure.</source>
+        <translation>Resistencia de salida opcional cuyo ruido se excluye de la figura.</translation>
+    </message>
+    <message>
+        <source>Noise figure source resistor</source>
+        <translation>Resistencia de fuente para la figura de ruido</translation>
+    </message>
+    <message>
+        <source>Noiseless output load</source>
+        <translation>Carga de salida sin ruido</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desactivada</translation>
+    </message>
+    <message>
+        <source>Include all resistors</source>
+        <translation>Incluir todas las resistencias</translation>
+    </message>
+    <message>
+        <source>Noise figure at 290 K</source>
+        <translation>Figura de ruido a 290 K</translation>
     </message>
 </context>
 <context>
@@ -1317,6 +1375,62 @@ compuerta.</translation>
 </context>
 <context>
     <name>MainWindow</name>
+    <message>
+        <source>SPICE model</source>
+        <translation>Modelo SPICE</translation>
+    </message>
+    <message>
+        <source>Ideality factor</source>
+        <translation>Factor de idealidad</translation>
+    </message>
+    <message>
+        <source>Series resistance</source>
+        <translation>Resistencia serie</translation>
+    </message>
+    <message>
+        <source>DC source sweep</source>
+        <translation>Barrido DC de fuente</translation>
+    </message>
+    <message>
+        <source>DC source sweep…</source>
+        <translation>Barrido DC de fuente…</translation>
+    </message>
+    <message>
+        <source>Use an analog circuit for a DC source sweep.</source>
+        <translation>Usa un circuito analógico para el barrido DC.</translation>
+    </message>
+    <message>
+        <source>Export IPC-D-356A…</source>
+        <translation>Exportar IPC-D-356A…</translation>
+    </message>
+    <message>
+        <source>Export STEP assembly…</source>
+        <translation>Exportar ensamblaje STEP…</translation>
+    </message>
+    <message>
+        <source>Export mechanical DXF…</source>
+        <translation>Exportar DXF mecánico…</translation>
+    </message>
+    <message>
+        <source>Export ODB++…</source>
+        <translation>Exportar ODB++…</translation>
+    </message>
+    <message>
+        <source>Export Gerber and Excellon…</source>
+        <translation>Exportar Gerber y Excellon…</translation>
+    </message>
+    <message>
+        <source>Place Via (V)</source>
+        <translation>Colocar vía (V)</translation>
+    </message>
+    <message>
+        <source>Export for CNC…</source>
+        <translation>Exportar para CNC…</translation>
+    </message>
+    <message>
+        <source>Export BOM…</source>
+        <translation>Exportar lista de materiales…</translation>
+    </message>
     <message><source>3D View (3)</source><translation>Vista 3D (3)</translation></message>
     <message><source>3D model…</source><translation>Modelo 3D…</translation></message>
     <message><source>Pair</source><translation>Par dif.</translation></message>
@@ -2547,6 +2661,98 @@ para editar sus nodos y valores.</translation>
         <source>* File: {name}</source>
         <translation>* Archivo: {name}</translation>
     </message>
+    <message>
+        <source>Open VCD trace…</source>
+        <translation>Abrir traza VCD…</translation>
+    </message>
+    <message>
+        <source>Inspect GDSII hierarchy…</source>
+        <translation>Inspeccionar jerarquía GDSII…</translation>
+    </message>
+    <message>
+        <source>Step instruction</source>
+        <translation>Avanzar una instrucción</translation>
+    </message>
+    <message>
+        <source>Stop stepping</source>
+        <translation>Detener avance</translation>
+    </message>
+    <message>
+        <source>Stop continuous simulation before stepping AVR firmware.</source>
+        <translation>Detén la simulación continua antes de avanzar el firmware AVR.</translation>
+    </message>
+    <message>
+        <source>Load an AVR Intel HEX image before stepping.</source>
+        <translation>Carga un archivo Intel HEX para AVR antes de avanzar.</translation>
+    </message>
+    <message>
+        <source>Select an AVR board in the schematic.</source>
+        <translation>Selecciona una placa AVR en el esquema.</translation>
+    </message>
+    <message>
+        <source>AVR stepping currently exchanges DC GPIO and ADC values.</source>
+        <translation>El avance AVR intercambia valores de GPIO y ADC en circuitos DC.</translation>
+    </message>
+    <message>
+        <source>This AVR backend does not provide instruction stepping.</source>
+        <translation>Este backend AVR carece de avance por instrucción.</translation>
+    </message>
+    <message>
+        <source>AVR cycle {cycles} · {time:.9g} s</source>
+        <translation>Ciclo AVR {cycles} · {time:.9g} s</translation>
+    </message>
+    <message>
+        <source>Run SystemVerilog testbench…</source>
+        <translation>Ejecutar banco de pruebas SystemVerilog…</translation>
+    </message>
+    <message>
+        <source>RTL schematic co-simulation…</source>
+        <translation>Cosimulación RTL con el esquema…</translation>
+    </message>
+    <message>
+        <source>Run ASIC verification…</source>
+        <translation>Ejecutar verificación ASIC…</translation>
+    </message>
+    <message>
+        <source>EDA project (*.json)</source>
+        <translation>Proyecto EDA (*.json)</translation>
+    </message>
+    <message>
+        <source>Select output folder</source>
+        <translation>Seleccionar carpeta de salida</translation>
+    </message>
+    <message>
+        <source>Stop the active simulation before stepping RTL.</source>
+        <translation>Detén la simulación activa antes de avanzar el RTL.</translation>
+    </message>
+    <message>
+        <source>RTL stepping uses a static DC schematic.</source>
+        <translation>El avance RTL usa un esquema DC estático.</translation>
+    </message>
+    <message>
+        <source>Unknown schematic nets: {nets}</source>
+        <translation>Redes desconocidas del esquema: {nets}</translation>
+    </message>
+    <message>
+        <source>The DC schematic could not be solved for RTL.</source>
+        <translation>No se pudo resolver el esquema DC para el RTL.</translation>
+    </message>
+    <message>
+        <source>Run RTL synthesis…</source>
+        <translation>Ejecutar síntesis RTL…</translation>
+    </message>
+    <message>
+        <source>Run ASIC placement and routing…</source>
+        <translation>Ejecutar colocación y ruteo ASIC…</translation>
+    </message>
+    <message>
+        <source>Analyze power-grid reliability…</source>
+        <translation>Analizar fiabilidad de la red de alimentación…</translation>
+    </message>
+    <message>
+        <source>The AVR board is controlled by RTL co-simulation.</source>
+        <translation>La cosimulación RTL controla la placa AVR.</translation>
+    </message>
 </context>
 <context>
     <name>MultimeterDialog</name>
@@ -2583,6 +2789,66 @@ para editar sus nodos y valores.</translation>
 </context>
 <context>
     <name>OscilloscopeDialog</name>
+    <message>
+        <source>Fourier…</source>
+        <translation>Fourier…</translation>
+    </message>
+    <message>
+        <source>Fourier analysis</source>
+        <translation>Análisis de Fourier</translation>
+    </message>
+    <message>
+        <source>Channel</source>
+        <translation>Canal</translation>
+    </message>
+    <message>
+        <source>Fundamental frequency</source>
+        <translation>Frecuencia fundamental</translation>
+    </message>
+    <message>
+        <source>Harmonics</source>
+        <translation>Armónicos</translation>
+    </message>
+    <message>
+        <source>Harmonic</source>
+        <translation>Armónico</translation>
+    </message>
+    <message>
+        <source>Frequency (Hz)</source>
+        <translation>Frecuencia (Hz)</translation>
+    </message>
+    <message>
+        <source>RMS (V)</source>
+        <translation>RMS (V)</translation>
+    </message>
+    <message>
+        <source>Phase (°)</source>
+        <translation>Fase (°)</translation>
+    </message>
+    <message>
+        <source>Undefined</source>
+        <translation>Sin definir</translation>
+    </message>
+    <message>
+        <source>Calculate</source>
+        <translation>Calcular</translation>
+    </message>
+    <message>
+        <source>DC {dc:.6g} V · THD {thd}</source>
+        <translation>DC {dc:.6g} V · THD {thd}</translation>
+    </message>
+    <message>
+        <source>Fourier analysis needs finite samples with increasing timestamps.</source>
+        <translation>Se necesitan muestras finitas con tiempos ordenados.</translation>
+    </message>
+    <message>
+        <source>The capture needs at least one full period at the selected frequency.</source>
+        <translation>La captura necesita al menos un período completo de la frecuencia seleccionada.</translation>
+    </message>
+    <message>
+        <source>The capture is too sparse for the requested harmonics. Reduce the harmonic count or capture at a faster time step.</source>
+        <translation>La captura tiene pocas muestras para esos armónicos. Reduce su cantidad o captura con un paso de tiempo menor.</translation>
+    </message>
     <message>
         <location filename="../ui/dialogs/oscilloscope_dialog.py" line="212"/>
         <source>Oscilloscope — {name}</source>
@@ -2694,6 +2960,190 @@ para editar sus nodos y valores.</translation>
         <location filename="../ui/dialogs/oscilloscope_dialog.py" line="479"/>
         <source>HW error:</source>
         <translation>Error de HW:</translation>
+    </message>
+    <message>
+        <source>Decode UART…</source>
+        <translation>Decodificar UART…</translation>
+    </message>
+    <message>
+        <source>Decode UART capture</source>
+        <translation>Decodificar captura UART</translation>
+    </message>
+    <message>
+        <source>Baud rate</source>
+        <translation>Velocidad (baudios)</translation>
+    </message>
+    <message>
+        <source>Threshold</source>
+        <translation>Umbral</translation>
+    </message>
+    <message>
+        <source>Data bits</source>
+        <translation>Bits de datos</translation>
+    </message>
+    <message>
+        <source>Parity</source>
+        <translation>Paridad</translation>
+    </message>
+    <message>
+        <source>Stop bits</source>
+        <translation>Bits de parada</translation>
+    </message>
+    <message>
+        <source>Inverted signal</source>
+        <translation>Señal invertida</translation>
+    </message>
+    <message>
+        <source>Start (s)</source>
+        <translation>Inicio (s)</translation>
+    </message>
+    <message>
+        <source>Hex</source>
+        <translation>Hexadecimal</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Estado</translation>
+    </message>
+    <message>
+        <source>Decode</source>
+        <translation>Decodificar</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ninguna</translation>
+    </message>
+    <message>
+        <source>Even</source>
+        <translation>Par</translation>
+    </message>
+    <message>
+        <source>Odd</source>
+        <translation>Impar</translation>
+    </message>
+    <message>
+        <source>Export CSV…</source>
+        <translation>Exportar CSV…</translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv)</source>
+        <translation>Archivos CSV (*.csv)</translation>
+    </message>
+    <message>
+        <source>Parity error</source>
+        <translation>Error de paridad</translation>
+    </message>
+    <message>
+        <source>Framing error</source>
+        <translation>Error de trama</translation>
+    </message>
+    <message>
+        <source>Incomplete frame</source>
+        <translation>Trama incompleta</translation>
+    </message>
+    <message>
+        <source>Frames: {total} · With errors: {errors}</source>
+        <translation>Tramas: {total} · Con errores: {errors}</translation>
+    </message>
+    <message>
+        <source>The capture needs at least four samples per UART bit. Capture at a faster time step.</source>
+        <translation>La captura necesita al menos cuatro muestras por bit UART. Reduce el paso de captura.</translation>
+    </message>
+    <message>
+        <source>UART decoding needs ordered, finite samples and a positive baud rate.</source>
+        <translation>La decodificación UART requiere muestras finitas ordenadas por tiempo y una velocidad positiva.</translation>
+    </message>
+    <message>
+        <source>Decode I²C / SPI…</source>
+        <translation>Decodificar I²C / SPI…</translation>
+    </message>
+    <message>
+        <source>Least significant bit first</source>
+        <translation>Bit menos significativo primero</translation>
+    </message>
+    <message>
+        <source>Protocol</source>
+        <translation>Protocolo</translation>
+    </message>
+    <message>
+        <source>Clock channel</source>
+        <translation>Canal de reloj</translation>
+    </message>
+    <message>
+        <source>SPI mode</source>
+        <translation>Modo SPI</translation>
+    </message>
+    <message>
+        <source>Bits per word</source>
+        <translation>Bits por palabra</translation>
+    </message>
+    <message>
+        <source>Event</source>
+        <translation>Evento</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valor</translation>
+    </message>
+    <message>
+        <source>Repeated START</source>
+        <translation>START repetido</translation>
+    </message>
+    <message>
+        <source>Write address</source>
+        <translation>Dirección de escritura</translation>
+    </message>
+    <message>
+        <source>Read address</source>
+        <translation>Dirección de lectura</translation>
+    </message>
+    <message>
+        <source>10-bit address header</source>
+        <translation>Cabecera de dirección de 10 bits</translation>
+    </message>
+    <message>
+        <source>Data byte</source>
+        <translation>Byte de datos</translation>
+    </message>
+    <message>
+        <source>Incomplete word</source>
+        <translation>Palabra incompleta</translation>
+    </message>
+    <message>
+        <source>Coincident edges</source>
+        <translation>Flancos coincidentes</translation>
+    </message>
+    <message>
+        <source>Stop not captured</source>
+        <translation>Parada fuera de la captura</translation>
+    </message>
+    <message>
+        <source>SPI word</source>
+        <translation>Palabra SPI</translation>
+    </message>
+    <message>
+        <source>SPI uses the first captured clock edge to align words.</source>
+        <translation>SPI alinea las palabras desde el primer flanco de muestreo de la captura.</translation>
+    </message>
+    <message>
+        <source>Data uses the other channel.</source>
+        <translation>Los datos se leen en el otro canal.</translation>
+    </message>
+    <message>
+        <source>The clock and data captures must overlap in time.</source>
+        <translation>Las capturas de reloj y datos deben coincidir en el tiempo.</translation>
+    </message>
+    <message>
+        <source>Decoding needs ordered, finite clock and data samples.</source>
+        <translation>La decodificación requiere muestras finitas de reloj y datos ordenadas por tiempo.</translation>
+    </message>
+    <message>
+        <source>Could not read the decoded bus.</source>
+        <translation>No se pudo leer el bus decodificado.</translation>
+    </message>
+    <message>
+        <source>SPI · 4 signals…</source>
+        <translation>SPI · 4 señales…</translation>
     </message>
 </context>
 <context>
@@ -3352,6 +3802,526 @@ Edita los colores y haz clic en «Recargar lista» para verla en el selector.</t
 </context>
 <context>
     <name>PcbEditorWidget</name>
+    <message>
+        <source>Place laser stack…</source>
+        <translation>Colocar microvías apiladas…</translation>
+    </message>
+    <message>
+        <source>Place laser stack</source>
+        <translation>Colocar microvías apiladas</translation>
+    </message>
+    <message>
+        <source>Entry layer</source>
+        <translation>Capa de entrada</translation>
+    </message>
+    <message>
+        <source>Click to place the laser stack. Esc cancels.</source>
+        <translation>Haz clic para colocar las microvías apiladas. Esc cancela.</translation>
+    </message>
+    <message>
+        <source>Filled and capped laser via in pad</source>
+        <translation>Microvía láser en pad, rellena y tapada</translation>
+    </message>
+    <message>
+        <source>Replace the filled stack to change its layer span.</source>
+        <translation>Sustituye el apilado de microvías para cambiar las capas que conecta.</translation>
+    </message>
+    <message>
+        <source>Replace the filled stack to change its geometry.</source>
+        <translation>Sustituye el apilado de microvías para cambiar su geometría.</translation>
+    </message>
+    <message>
+        <source>A stacked microvia needs at least two adjacent transitions into the PCB.</source>
+        <translation>El apilado de microvías necesita al menos dos transiciones entre capas contiguas.</translation>
+    </message>
+    <message>
+        <source>Start the stack on an outer layer with at least two inner transitions.</source>
+        <translation>Inicia el apilado en una cara exterior y elige una capa interna a dos transiciones como mínimo.</translation>
+    </message>
+    <message>
+        <source>A laser stack must start at an outer layer and end at an inner layer.</source>
+        <translation>El apilado debe empezar en una cara exterior y terminar en una capa interna.</translation>
+    </message>
+    <message>
+        <source>The filled microvia land must fit inside a matching SMD pad.</source>
+        <translation>El anillo de la microvía rellena debe quedar dentro de un pad SMD de la misma red.</translation>
+    </message>
+    <message>
+        <source>An in-pad microvia must enter from the solderable face.</source>
+        <translation>Una microvía en pad debe entrar por la cara de soldadura.</translation>
+    </message>
+    <message>
+        <source>Push and shove while routing</source>
+        <translation>Empujar pistas y vías durante el ruteo</translation>
+    </message>
+    <message>
+        <source>Place laser microvia…</source>
+        <translation>Colocar microvía láser…</translation>
+    </message>
+    <message>
+        <source>Import BGA footprint…</source>
+        <translation>Importar huella BGA…</translation>
+    </message>
+    <message>
+        <source>Escape selected BGA…</source>
+        <translation>Escapar BGA seleccionado…</translation>
+    </message>
+    <message>
+        <source>Import BGA footprint</source>
+        <translation>Importar huella BGA</translation>
+    </message>
+    <message>
+        <source>Import ball mapping (ball, x_mm, y_mm, net)</source>
+        <translation>Importar mapa de bolas (ball, x_mm, y_mm, net)</translation>
+    </message>
+    <message>
+        <source>PCB reference</source>
+        <translation>Referencia en PCB</translation>
+    </message>
+    <message>
+        <source>Use a unique reference of up to six ASCII letters or digits.</source>
+        <translation>Usa una referencia única de hasta seis letras o dígitos ASCII.</translation>
+    </message>
+    <message>
+        <source>Land diameter (mm)</source>
+        <translation>Diámetro del pad (mm)</translation>
+    </message>
+    <message>
+        <source>Select one BGA footprint.</source>
+        <translation>Selecciona una huella BGA.</translation>
+    </message>
+    <message>
+        <source>Escape selected BGA</source>
+        <translation>Escapar BGA seleccionado</translation>
+    </message>
+    <message>
+        <source>Escape layer</source>
+        <translation>Capa de escape</translation>
+    </message>
+    <message>
+        <source>Via technology</source>
+        <translation>Tecnología de vía</translation>
+    </message>
+    <message>
+        <source>Dogbone with mechanical via</source>
+        <translation>Dogbone con vía mecánica</translation>
+    </message>
+    <message>
+        <source>Dogbone with laser microvia</source>
+        <translation>Dogbone con microvía láser</translation>
+    </message>
+    <message>
+        <source>Routed {count} balls to the edge of the footprint.</source>
+        <translation>Se rutearon {count} bolas hasta el borde de la huella.</translation>
+    </message>
+    <message>
+        <source>No new BGA routes fit the current rules.</source>
+        <translation>Las reglas actuales no permiten nuevas salidas BGA.</translation>
+    </message>
+    <message>
+        <source>Unrouted balls: {balls}</source>
+        <translation>Bolas pendientes: {balls}</translation>
+    </message>
+    <message>
+        <source>Keep the successful routes?</source>
+        <translation>¿Conservar las salidas ruteadas?</translation>
+    </message>
+    <message>
+        <source>A laser microvia needs adjacent layers in a multilayer stack.</source>
+        <translation>Una microvía láser necesita capas adyacentes de una pila multicapa.</translation>
+    </message>
+    <message>
+        <source>A laser microvia must connect adjacent copper layers.</source>
+        <translation>Una microvía láser debe conectar capas de cobre adyacentes.</translation>
+    </message>
+    <message>
+        <source>Use a 0.075–0.150 mm microvia drill with at least a 0.050 mm annular ring.</source>
+        <translation>Usa un taladro de microvía de 0,075–0,150 mm con un anillo de al menos 0,050 mm.</translation>
+    </message>
+    <message>
+        <source>Microvia depth exceeds its drill diameter. Use a thinner build-up dielectric.</source>
+        <translation>La profundidad de la microvía supera su diámetro. Usa un dieléctrico de acumulación más delgado.</translation>
+    </message>
+    <message>
+        <source>Microvias require an adjacent layer in a multilayer stack.</source>
+        <translation>Las microvías requieren capas adyacentes de una pila multicapa.</translation>
+    </message>
+    <message>
+        <source>BGA CSV needs ball, x_mm, y_mm and net columns.</source>
+        <translation>El CSV del BGA necesita las columnas ball, x_mm, y_mm y net.</translation>
+    </message>
+    <message>
+        <source>Invalid BGA ball or coordinates.</source>
+        <translation>Bola o coordenadas BGA inválidas.</translation>
+    </message>
+    <message>
+        <source>Select a BGA footprint with a grid of SMD balls.</source>
+        <translation>Selecciona una huella BGA con una cuadrícula de bolas SMD.</translation>
+    </message>
+    <message>
+        <source>Trace impedance…</source>
+        <translation>Impedancia de pista…</translation>
+    </message>
+    <message>
+        <source>Tune trace length…</source>
+        <translation>Sintonizar longitud…</translation>
+    </message>
+    <message>
+        <source>Select two traces on different nets.</source>
+        <translation>Selecciona dos pistas de redes distintas.</translation>
+    </message>
+    <message>
+        <source>Selected trace lengths already match.</source>
+        <translation>Las pistas seleccionadas ya tienen la misma longitud.</translation>
+    </message>
+    <message>
+        <source>Select one trace to tune its length.</source>
+        <translation>Selecciona una pista para sintonizar su longitud.</translation>
+    </message>
+    <message>
+        <source>Tune trace length</source>
+        <translation>Sintonizar longitud</translation>
+    </message>
+    <message>
+        <source>Current length</source>
+        <translation>Longitud actual</translation>
+    </message>
+    <message>
+        <source>Target length</source>
+        <translation>Longitud objetivo</translation>
+    </message>
+    <message>
+        <source>Maximum excursion</source>
+        <translation>Excursión máxima</translation>
+    </message>
+    <message>
+        <source>Trace length: {value:.3f} mm</source>
+        <translation>Longitud de pista: {value:.3f} mm</translation>
+    </message>
+    <message>
+        <source>Via span</source>
+        <translation>Tramo de vía</translation>
+    </message>
+    <message>
+        <source>Copper layers drilled</source>
+        <translation>Capas de cobre perforadas</translation>
+    </message>
+    <message>
+        <source>Through</source>
+        <translation>Pasante</translation>
+    </message>
+    <message>
+        <source>Blind</source>
+        <translation>Ciega</translation>
+    </message>
+    <message>
+        <source>Buried</source>
+        <translation>Enterrada</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Sin definir</translation>
+    </message>
+    <message>
+        <source>Relative permittivity</source>
+        <translation>Permitividad relativa</translation>
+    </message>
+    <message>
+        <source>No legal meander fits the trace at the requested length and excursion.</source>
+        <translation>No cabe una serpentina que cumpla la longitud y la excursión solicitadas.</translation>
+    </message>
+    <message>
+        <source>CNC export requires through holes. Use Gerber and Excellon for partial-depth vias.</source>
+        <translation>La salida CNC requiere taladros pasantes. Exporta Gerber y Excellon para vías de profundidad parcial.</translation>
+    </message>
+    <message>
+        <source>Move or remove vias that use the layers being removed.</source>
+        <translation>Mueve o elimina las vías que usan las capas que quieres quitar.</translation>
+    </message>
+    <message>
+        <source>Export IPC-D-356A…</source>
+        <translation>Exportar IPC-D-356A…</translation>
+    </message>
+    <message>
+        <source>IPC-D-356A netlist (*.d356)</source>
+        <translation>Lista de redes IPC-D-356A (*.d356)</translation>
+    </message>
+    <message>
+        <source>Export STEP assembly…</source>
+        <translation>Exportar ensamblaje STEP…</translation>
+    </message>
+    <message>
+        <source>STEP assembly (*.step)</source>
+        <translation>Ensamblaje STEP (*.step)</translation>
+    </message>
+    <message>
+        <source>The STEP includes the board and assigned models. These footprints have no model: {refs}. Continue?</source>
+        <translation>El STEP incluye la placa y los modelos asignados. Estas huellas no tienen modelo: {refs}. ¿Continuar?</translation>
+    </message>
+    <message>
+        <source>Physical stackup…</source>
+        <translation>Pila física…</translation>
+    </message>
+    <message>
+        <source>Physical stackup</source>
+        <translation>Pila física</translation>
+    </message>
+    <message>
+        <source>Copper layers</source>
+        <translation>Capas de cobre</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Material</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>Espesor</translation>
+    </message>
+    <message>
+        <source>Change copper layer</source>
+        <translation>Cambiar capa de cobre</translation>
+    </message>
+    <message>
+        <source>Destination layer</source>
+        <translation>Capa de destino</translation>
+    </message>
+    <message>
+        <source>Remove or move copper from the internal layers before removing them.</source>
+        <translation>Retira o mueve el cobre de las capas internas antes de eliminarlas.</translation>
+    </message>
+    <message>
+        <source>IPC-D-356A cannot represent one or more identifiers or dimensions.</source>
+        <translation>IPC-D-356A no puede representar uno o más identificadores o dimensiones.</translation>
+    </message>
+    <message>
+        <source>Export ODB++…</source>
+        <translation>Exportar ODB++…</translation>
+    </message>
+    <message>
+        <source>ODB++ archive (*.tgz)</source>
+        <translation>Paquete ODB++ (*.tgz)</translation>
+    </message>
+    <message>
+        <source>Export mechanical DXF…</source>
+        <translation>Exportar DXF mecánico…</translation>
+    </message>
+    <message>
+        <source>DXF drawing (*.dxf)</source>
+        <translation>Plano DXF (*.dxf)</translation>
+    </message>
+    <message>
+        <source>Add copper zone…</source>
+        <translation>Añadir zona de cobre…</translation>
+    </message>
+    <message>
+        <source>Manage copper zones…</source>
+        <translation>Gestionar zonas de cobre…</translation>
+    </message>
+    <message>
+        <source>Copper zone</source>
+        <translation>Zona de cobre</translation>
+    </message>
+    <message>
+        <source>Edit copper zone</source>
+        <translation>Editar zona de cobre</translation>
+    </message>
+    <message>
+        <source>Clearance</source>
+        <translation>Separación</translation>
+    </message>
+    <message>
+        <source>Spoke width</source>
+        <translation>Ancho de conexión térmica</translation>
+    </message>
+    <message>
+        <source>Priority</source>
+        <translation>Prioridad</translation>
+    </message>
+    <message>
+        <source>Thermal relief</source>
+        <translation>Alivio térmico</translation>
+    </message>
+    <message>
+        <source>Remove copper without same-net contact</source>
+        <translation>Eliminar cobre aislado de su red</translation>
+    </message>
+    <message>
+        <source>Copper keepout</source>
+        <translation>Zona de exclusión de cobre</translation>
+    </message>
+    <message>
+        <source>Delete this zone</source>
+        <translation>Eliminar esta zona</translation>
+    </message>
+    <message>
+        <source>Click zone vertices. Enter or right-click closes it. Esc cancels.</source>
+        <translation>Haz clic en los vértices. Pulsa Intro o clic derecho para cerrar. Esc cancela.</translation>
+    </message>
+    <message>
+        <source>Draw a zone with a nonzero area.</source>
+        <translation>Dibuja una zona con área mayor que cero.</translation>
+    </message>
+    <message>
+        <source>There are no copper zones to edit</source>
+        <translation>No hay zonas de cobre para editar</translation>
+    </message>
+    <message>
+        <source>Manage copper zones</source>
+        <translation>Gestionar zonas de cobre</translation>
+    </message>
+    <message>
+        <source>Zone</source>
+        <translation>Zona</translation>
+    </message>
+    <message>
+        <source>Export Gerber and Excellon…</source>
+        <translation>Exportar Gerber y Excellon…</translation>
+    </message>
+    <message>
+        <source>Net rules…</source>
+        <translation>Reglas por red…</translation>
+    </message>
+    <message>
+        <source>Net rules</source>
+        <translation>Reglas por red</translation>
+    </message>
+    <message>
+        <source>Define a net before editing its rules</source>
+        <translation>Define una red antes de editar sus reglas</translation>
+    </message>
+    <message>
+        <source>Use rules for this net</source>
+        <translation>Usar reglas para esta red</translation>
+    </message>
+    <message>
+        <source>Copper clearance</source>
+        <translation>Separación de cobre</translation>
+    </message>
+    <message>
+        <source>Minimum track width</source>
+        <translation>Ancho mínimo de pista</translation>
+    </message>
+    <message>
+        <source>Minimum drill</source>
+        <translation>Taladro mínimo</translation>
+    </message>
+    <message>
+        <source>Move all drill holes inside the PCB area before exporting.</source>
+        <translation>Coloca todos los taladros dentro del área PCB antes de exportar.</translation>
+    </message>
+    <message>
+        <source>Place Via</source>
+        <translation>Colocar vía</translation>
+    </message>
+    <message>
+        <source>Define a net before placing a via</source>
+        <translation>Define una red antes de colocar una vía</translation>
+    </message>
+    <message>
+        <source>Click to place the via. Esc cancels.</source>
+        <translation>Haz clic para colocar la vía. Esc cancela.</translation>
+    </message>
+    <message>
+        <source>Via placement cancelled</source>
+        <translation>Colocación de vía cancelada</translation>
+    </message>
+    <message>
+        <source>Via placed on {net}</source>
+        <translation>Vía colocada en {net}</translation>
+    </message>
+    <message>
+        <source>Start a track on a pad or via</source>
+        <translation>Inicia la pista en un pad o una vía</translation>
+    </message>
+    <message>
+        <source>This terminal has no known net to route</source>
+        <translation>Este terminal no tiene una red asignada</translation>
+    </message>
+    <message>
+        <source>This terminal is not available on {layer}</source>
+        <translation>Este terminal no está disponible en {layer}</translation>
+    </message>
+    <message>
+        <source>Target pad or via belongs to another net</source>
+        <translation>El pad o la vía de destino pertenece a otra red</translation>
+    </message>
+    <message>
+        <source>Routing net {net}; click corners or the target pad or via</source>
+        <translation>Trazando {net}. Haz clic en los vértices o en el pad o vía de destino</translation>
+    </message>
+    <message>
+        <source>Route: tap a pad or via to start. Choose Select to cancel.</source>
+        <translation>Toca un pad o vía para empezar. Usa Seleccionar para cancelar.</translation>
+    </message>
+    <message>
+        <source>Route track: click a pad or via to start</source>
+        <translation>Haz clic en un pad o una vía para empezar a trazar</translation>
+    </message>
+    <message>
+        <source>Print PCB…</source>
+        <translation>Imprimir PCB…</translation>
+    </message>
+    <message>
+        <source>Print PCB</source>
+        <translation>Imprimir PCB</translation>
+    </message>
+    <message>
+        <source>Could not print PCB</source>
+        <translation>No se pudo imprimir la PCB</translation>
+    </message>
+    <message>
+        <source>Copper layer</source>
+        <translation>Capa de cobre</translation>
+    </message>
+    <message>
+        <source>Mirror horizontally</source>
+        <translation>Imprimir en espejo</translation>
+    </message>
+    <message>
+        <source>Include board outline</source>
+        <translation>Incluir el contorno de la placa</translation>
+    </message>
+    <message>
+        <source>Actual size (1:1) · %1 × %2 mm</source>
+        <translation>Tamaño real (1:1) · %1 × %2 mm</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Continuar</translation>
+    </message>
+    <message>
+        <source>PCB copper · %1</source>
+        <translation>Cobre de la PCB · %1</translation>
+    </message>
+    <message>
+        <source>The PCB does not fit at 1:1. Choose a larger paper size.</source>
+        <translation>La PCB no cabe a escala 1:1. Elige un papel más grande.</translation>
+    </message>
+    <message>
+        <source>Could not start printing</source>
+        <translation>No se pudo iniciar la impresión</translation>
+    </message>
+    <message>
+        <source>Export for CNC…</source>
+        <translation>Exportar para CNC…</translation>
+    </message>
+    <message>
+        <source>CAM archive (*.zip)</source>
+        <translation>Archivo CAM (*.zip)</translation>
+    </message>
+    <message>
+        <source>Could not export for CNC</source>
+        <translation>No se pudo exportar para CNC</translation>
+    </message>
+    <message>
+        <source>Define the PCB area first.</source>
+        <translation>Primero define el área de la PCB.</translation>
+    </message>
+    <message>
+        <source>Move all pads, tracks and vias inside the PCB area before exporting.</source>
+        <translation>Coloca todos los pads, pistas y vías dentro del área de la PCB antes de exportar.</translation>
+    </message>
     <message><source>Add output connector…</source><translation>Añadir conector de salida…</translation></message>
     <message><source>Net on pin {number}</source><translation>Red del pin {number}</translation></message>
     <message><source>Click the board to place the connector. Esc cancels.</source><translation>Haz clic en la placa para colocar el conector. Esc cancela.</translation></message>
@@ -3425,8 +4395,513 @@ Paso de cuadrícula: {step}</translation></message>
 </context>
 <context>
     <name>PcbScene</name>
+    <message>
+        <source>Escape selected BGA…</source>
+        <translation>Escapar BGA seleccionado…</translation>
+    </message>
+    <message>
+        <source>Tune trace length…</source>
+        <translation>Sintonizar longitud…</translation>
+    </message>
+    <message>
+        <source>Match selected trace lengths…</source>
+        <translation>Igualar longitudes seleccionadas…</translation>
+    </message>
+    <message>
+        <source>Change via span…</source>
+        <translation>Cambiar tramo de vía…</translation>
+    </message>
     <message><source>Add output connector…</source><translation>Añadir conector de salida…</translation></message>
     <message><source>3D model…</source><translation>Modelo 3D…</translation></message>
     <message><source>Properties…</source><translation>Propiedades…</translation></message>
+</context>
+<context>
+    <name>Printing</name>
+    <message>
+        <source>Print Preview</source>
+        <translation>Vista previa de impresión</translation>
+    </message>
+    <message>
+        <source>Previous Page</source>
+        <translation>Página anterior</translation>
+    </message>
+    <message>
+        <source>Next Page</source>
+        <translation>Página siguiente</translation>
+    </message>
+    <message>
+        <source>Zoom In</source>
+        <translation>Acercar</translation>
+    </message>
+    <message>
+        <source>Zoom Out</source>
+        <translation>Alejar</translation>
+    </message>
+    <message>
+        <source>Fit Page</source>
+        <translation>Ajustar página</translation>
+    </message>
+    <message>
+        <source>Copper layer</source>
+        <translation>Capa de cobre</translation>
+    </message>
+    <message>
+        <source>Mirror horizontally</source>
+        <translation>Imprimir en espejo</translation>
+    </message>
+    <message>
+        <source>Include board outline</source>
+        <translation>Incluir contorno</translation>
+    </message>
+    <message>
+        <source>Could not open the print panel.</source>
+        <translation>No se pudo abrir el panel de impresión.</translation>
+    </message>
+    <message>
+        <source>Could not print</source>
+        <translation>No se pudo imprimir</translation>
+    </message>
+</context>
+<context>
+    <name>PcbImpedanceDialog</name>
+    <message>
+        <source>Trace impedance</source>
+        <translation>Impedancia de pista</translation>
+    </message>
+    <message>
+        <source>Single-ended</source>
+        <translation>Impedancia simple</translation>
+    </message>
+    <message>
+        <source>Trace layer</source>
+        <translation>Capa de pista</translation>
+    </message>
+    <message>
+        <source>Reference plane</source>
+        <translation>Plano de referencia</translation>
+    </message>
+    <message>
+        <source>Second reference plane</source>
+        <translation>Segundo plano de referencia</translation>
+    </message>
+    <message>
+        <source>Track width</source>
+        <translation>Ancho de pista</translation>
+    </message>
+    <message>
+        <source>Edge-to-edge spacing</source>
+        <translation>Separación entre bordes</translation>
+    </message>
+    <message>
+        <source>Calculate</source>
+        <translation>Calcular</translation>
+    </message>
+    <message>
+        <source>AN-905 estimate with continuous reference planes and no solder mask.</source>
+        <translation>Estimación AN-905 con planos continuos y sin máscara de soldadura.</translation>
+    </message>
+    <message>
+        <source>Single-ended: {value:.2f} Ω</source>
+        <translation>Impedancia simple: {value:.2f} Ω</translation>
+    </message>
+    <message>
+        <source>Differential: {value:.2f} Ω</source>
+        <translation>Impedancia diferencial: {value:.2f} Ω</translation>
+    </message>
+    <message>
+        <source>Height: {h:.4f} mm · εr: {er:g}</source>
+        <translation>Altura: {h:.4f} mm · εr: {er:g}</translation>
+    </message>
+    <message>
+        <source>Outside the documented range of the estimate.</source>
+        <translation>Resultado fuera del intervalo documentado de la estimación.</translation>
+    </message>
+    <message>
+        <source>Set the dielectric relative permittivity in the physical stackup.</source>
+        <translation>Define la permitividad relativa del dieléctrico en la pila física.</translation>
+    </message>
+    <message>
+        <source>The selected stripline is asymmetric. Choose planes equidistant from the trace.</source>
+        <translation>La stripline seleccionada es asimétrica. Elige planos equidistantes de la pista.</translation>
+    </message>
+    <message>
+        <source>This approximation needs one dielectric permittivity between the selected reference planes.</source>
+        <translation>Esta aproximación requiere la misma permitividad en los dieléctricos entre los planos.</translation>
+    </message>
+    <message>
+        <source>Microstrip width exceeds twice the dielectric height.</source>
+        <translation>El ancho de la microstrip supera el doble de la altura del dieléctrico.</translation>
+    </message>
+    <message>
+        <source>Stripline dimensions are outside the AN-905 geometry range.</source>
+        <translation>Las dimensiones de la stripline se salen del intervalo geométrico de AN-905.</translation>
+    </message>
+</context>
+<context>
+    <name>DCSweepDialog</name>
+    <message>
+        <source>DC source sweep</source>
+        <translation>Barrido DC de fuente</translation>
+    </message>
+    <message>
+        <source>Independent source</source>
+        <translation>Fuente independiente</translation>
+    </message>
+    <message>
+        <source>Observed node</source>
+        <translation>Nodo observado</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Inicio</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Fin</translation>
+    </message>
+    <message>
+        <source>Samples</source>
+        <translation>Muestras</translation>
+    </message>
+    <message>
+        <source>Run sweep</source>
+        <translation>Ejecutar barrido</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Export CSV…</source>
+        <translation>Exportar CSV…</translation>
+    </message>
+    <message>
+        <source>Solving DC operating points…</source>
+        <translation>Calculando puntos de trabajo DC…</translation>
+    </message>
+    <message>
+        <source>Sweep failed: {error}</source>
+        <translation>Falló el barrido: {error}</translation>
+    </message>
+    <message>
+        <source>Sweep cancelled.</source>
+        <translation>Barrido cancelado.</translation>
+    </message>
+    <message>
+        <source>Sweep complete.</source>
+        <translation>Barrido completado.</translation>
+    </message>
+</context>
+<context>
+    <name>SpiCaptureDialog</name>
+    <message>
+        <source>Four-signal SPI capture</source>
+        <translation>Captura SPI de cuatro señales</translation>
+    </message>
+    <message>
+        <source>Threshold</source>
+        <translation>Umbral</translation>
+    </message>
+    <message>
+        <source>SPI mode</source>
+        <translation>Modo SPI</translation>
+    </message>
+    <message>
+        <source>Bits per word</source>
+        <translation>Bits por palabra</translation>
+    </message>
+    <message>
+        <source>Least significant bit first</source>
+        <translation>Bit menos significativo primero</translation>
+    </message>
+    <message>
+        <source>Active-high CS</source>
+        <translation>CS activo en alto</translation>
+    </message>
+    <message>
+        <source>Select four schematic nets. Run the simulation to capture their voltages.</source>
+        <translation>Selecciona cuatro redes del esquema. Ejecuta la simulación para capturar sus voltajes.</translation>
+    </message>
+    <message>
+        <source>Time (s)</source>
+        <translation>Tiempo (s)</translation>
+    </message>
+    <message>
+        <source>Frame</source>
+        <translation>Trama</translation>
+    </message>
+    <message>
+        <source>Event</source>
+        <translation>Evento</translation>
+    </message>
+    <message>
+        <source>Bits</source>
+        <translation>Bits</translation>
+    </message>
+    <message>
+        <source>Start capture</source>
+        <translation>Iniciar captura</translation>
+    </message>
+    <message>
+        <source>Stop capture</source>
+        <translation>Detener captura</translation>
+    </message>
+    <message>
+        <source>Decode</source>
+        <translation>Decodificar</translation>
+    </message>
+    <message>
+        <source>Export CSV…</source>
+        <translation>Exportar CSV…</translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv)</source>
+        <translation>Archivos CSV (*.csv)</translation>
+    </message>
+    <message>
+        <source>Choose four different nets.</source>
+        <translation>Elige cuatro redes distintas.</translation>
+    </message>
+    <message>
+        <source>Waiting for synchronized samples.</source>
+        <translation>Esperando muestras sincronizadas.</translation>
+    </message>
+    <message>
+        <source>The simulation is missing one or more selected nets.</source>
+        <translation>Faltan una o más redes seleccionadas en la simulación.</translation>
+    </message>
+    <message>
+        <source>Synchronized samples: {count}</source>
+        <translation>Muestras sincronizadas: {count}</translation>
+    </message>
+    <message>
+        <source>Word</source>
+        <translation>Palabra</translation>
+    </message>
+    <message>
+        <source>Selected</source>
+        <translation>Activación</translation>
+    </message>
+    <message>
+        <source>Released</source>
+        <translation>Desactivación</translation>
+    </message>
+    <message>
+        <source>Partial word</source>
+        <translation>Palabra incompleta</translation>
+    </message>
+    <message>
+        <source>Capture starts with CS active</source>
+        <translation>La captura comienza con CS activo</translation>
+    </message>
+    <message>
+        <source>Capture ends with CS active</source>
+        <translation>La captura termina con CS activo</translation>
+    </message>
+    <message>
+        <source>Coincident edges</source>
+        <translation>Flancos coincidentes</translation>
+    </message>
+</context>
+<context>
+    <name>ExchangeDialog</name>
+    <message>
+        <source>VCD trace</source>
+        <translation>Traza VCD</translation>
+    </message>
+    <message>
+        <source>GDSII hierarchy</source>
+        <translation>Jerarquía GDSII</translation>
+    </message>
+    <message>
+        <source>{bits} bits · {count} transitions · {unit:g} s/tick</source>
+        <translation>{bits} bits · {count} transiciones · {unit:g} s/unidad</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valor</translation>
+    </message>
+    <message>
+        <source>Showing the first 10,000 transitions.</source>
+        <translation>Se muestran las primeras 10 000 transiciones.</translation>
+    </message>
+    <message>
+        <source>{library} · {count} cells · {unit:g} m/DBU</source>
+        <translation>{library} · {count} celdas · {unit:g} m/DBU</translation>
+    </message>
+    <message>
+        <source>Top cells</source>
+        <translation>Celdas de nivel superior</translation>
+    </message>
+    <message>
+        <source>Missing references</source>
+        <translation>Referencias ausentes</translation>
+    </message>
+    <message>
+        <source>The hierarchy contains a reference cycle.</source>
+        <translation>La jerarquía contiene un ciclo de referencias.</translation>
+    </message>
+    <message>
+        <source>  Layer {layer}/{datatype} · {count} elements</source>
+        <translation>  Capa {layer}/{datatype} · {count} elementos</translation>
+    </message>
+</context>
+<context>
+    <name>EdaJobDialog</name>
+    <message>
+        <source>SystemVerilog testbench</source>
+        <translation>Banco de pruebas SystemVerilog</translation>
+    </message>
+    <message>
+        <source>ASIC verification</source>
+        <translation>Verificación ASIC</translation>
+    </message>
+    <message>
+        <source>Running external tools…</source>
+        <translation>Ejecutando herramientas externas…</translation>
+    </message>
+    <message>
+        <source>Open output folder</source>
+        <translation>Abrir carpeta de salida</translation>
+    </message>
+    <message>
+        <source>Open trace</source>
+        <translation>Abrir traza</translation>
+    </message>
+    <message>
+        <source>The job failed.</source>
+        <translation>La ejecución falló.</translation>
+    </message>
+    <message>
+        <source>Job finished.</source>
+        <translation>Ejecución terminada.</translation>
+    </message>
+    <message>
+        <source>Compilation</source>
+        <translation>Compilación</translation>
+    </message>
+    <message>
+        <source>Simulation</source>
+        <translation>Simulación</translation>
+    </message>
+    <message>
+        <source>Match</source>
+        <translation>Coinciden</translation>
+    </message>
+    <message>
+        <source>Mismatch</source>
+        <translation>No coinciden</translation>
+    </message>
+    <message>
+        <source>Tool error</source>
+        <translation>Error de la herramienta</translation>
+    </message>
+    <message>
+        <source>Extracted</source>
+        <translation>Extracción completada</translation>
+    </message>
+    <message>
+        <source>Timed out</source>
+        <translation>Tiempo agotado</translation>
+    </message>
+    <message>
+        <source>Exit status {code}</source>
+        <translation>Código de salida {code}</translation>
+    </message>
+    <message>
+        <source>VCD trace</source>
+        <translation>Traza VCD</translation>
+    </message>
+    <message>
+        <source>Checks passed.</source>
+        <translation>Comprobaciones aprobadas.</translation>
+    </message>
+    <message>
+        <source>Check the findings and tool logs.</source>
+        <translation>Revisa los hallazgos y los registros de ejecución.</translation>
+    </message>
+    <message>
+        <source>RTL synthesis</source>
+        <translation>Síntesis RTL</translation>
+    </message>
+    <message>
+        <source>ASIC placement and routing</source>
+        <translation>Colocación y ruteo ASIC</translation>
+    </message>
+    <message>
+        <source>Power-grid reliability</source>
+        <translation>Fiabilidad de la red de alimentación</translation>
+    </message>
+    <message>
+        <source>Seed {seed}</source>
+        <translation>Semilla {seed}</translation>
+    </message>
+    <message>
+        <source>Coverage</source>
+        <translation>Cobertura</translation>
+    </message>
+    <message>
+        <source>Worst IR drop: {mv:.4g} mV</source>
+        <translation>Caída IR máxima · {mv:.4g} mV</translation>
+    </message>
+    <message>
+        <source>Current-density violations: {count}</source>
+        <translation>Infracciones de densidad de corriente · {count}</translation>
+    </message>
+</context>
+<context>
+    <name>RtlSchematicDialog</name>
+    <message>
+        <source>RTL schematic co-simulation</source>
+        <translation>Cosimulación RTL con el esquema</translation>
+    </message>
+    <message>
+        <source>Compiling the RTL bridge…</source>
+        <translation>Compilando el puente RTL…</translation>
+    </message>
+    <message>
+        <source>Advance one clock cycle</source>
+        <translation>Avanzar un ciclo de reloj</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Ready. Toggle schematic inputs and advance the clock.</source>
+        <translation>Cambia las entradas del esquema y avanza el reloj.</translation>
+    </message>
+    <message>
+        <source>The active schematic changed. Open a new RTL session.</source>
+        <translation>El esquema activo cambió. Abre una nueva sesión RTL.</translation>
+    </message>
+    <message>
+        <source>Cycle {cycle} · {seconds:.9g} s</source>
+        <translation>Ciclo {cycle} · {seconds:.9g} s</translation>
+    </message>
+    <message>
+        <source>Select an AVR reference in the firmware field.</source>
+        <translation>Indica una referencia AVR en el campo firmware.</translation>
+    </message>
+    <message>
+        <source>Advance an AVR instruction</source>
+        <translation>Avanzar una instrucción AVR</translation>
+    </message>
+    <message>
+        <source>Advance to next clock edge</source>
+        <translation>Avanzar al siguiente flanco</translation>
+    </message>
+    <message>
+        <source>Stop the active simulation before stepping RTL.</source>
+        <translation>Detén la simulación activa antes de avanzar el RTL.</translation>
+    </message>
+    <message>
+        <source>The firmware session stopped. Open a new RTL session.</source>
+        <translation>La sesión de firmware terminó. Abre una nueva sesión RTL.</translation>
+    </message>
+    <message>
+        <source>Too many RTL edges in one AVR instruction.</source>
+        <translation>Hay demasiados flancos RTL dentro de una sola instrucción AVR.</translation>
+    </message>
 </context>
 </TS>

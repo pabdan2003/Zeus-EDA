@@ -1,0 +1,10 @@
+NODALAB_INPUTS := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+export PLATFORM = ihp-sg13g2
+export DESIGN_NAME = nodalab_register
+export DESIGN_NICKNAME = nodalab_register
+export VERILOG_FILES = $(abspath $(NODALAB_INPUTS)/../../rtl-cosimulation/register.sv)
+export SDC_FILE = $(NODALAB_INPUTS)/register.sdc
+export DIE_AREA = 0 0 100 100
+export CORE_AREA = 20 20 80 80
+export PLACE_DENSITY = 0.35
+export USE_FILL = 1

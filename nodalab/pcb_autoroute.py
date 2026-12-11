@@ -6,7 +6,7 @@ import math
 
 from PyQt6.QtCore import QRectF
 
-from nodalab.pcb import PcbTrack, PcbVia, expanded_path, stroke_path
+from nodalab.pcb import expanded_path, stroke_path
 
 
 def _direct_paths(start, end):
@@ -50,8 +50,8 @@ def _straighten(points, clear):
     return result
 
 
-def route_path(board, width, start, end, start_layers, end_layers, net, layers, direct_only):
-    if width < board.rules.min_track_width_mm:
+def route_path(board, width, start, end, start_layers, end_layers, net, layers, direct_only, via_endpoints=None):
+    if width < board.rules.width_for(net):
         return None
     outline = board.outline or (0.0, 0.0, board.width_mm, board.height_mm)
     ox, oy, board_w, board_h = outline
@@ -64,20 +64,25 @@ def route_path(board, width, start, end, start_layers, end_layers, net, layers, 
 
     if not inside(start) or not inside(end) or start == end:
         return None
-    via_drill = max(0.3, board.rules.min_drill_mm)
-    via_diameter = max(0.7, board.rules.min_drill_mm + 0.4)
-    drills = [
-        (fp.pad_position(pad), pad.drill_mm)
-        for fp in board.footprints for pad in fp.pads if pad.drill_mm > 0
-    ] + [((via.x_mm, via.y_mm), via.drill_mm) for via in board.vias]
-    copper = [entry for entry in board.copper_items() if entry[0].net != net]
+    permitted = board.new_via(0, 0, net, via_endpoints).layers
+    drills = board.drill_holes()
+    existing_vias = {}
+    for via in board.vias:
+        if via.net == net:
+            existing_vias.setdefault((via.x_mm, via.y_mm), []).append(via.layers)
+    copper = [entry for entry in board.copper_items(include_zones=False) if entry[0].net != net]
     obstacles = {layer: [] for layer in layers}
-    for _, shape, shape_layers in copper:
-        clearance = expanded_path(shape, board.rules.clearance_mm)
+    for obj, shape, shape_layers in copper:
+        clearance = expanded_path(shape, board.rules.clearance_between(net, obj.net))
         bounds = clearance.boundingRect()
         for layer in layers:
             if layer in shape_layers:
                 obstacles[layer].append((bounds, clearance))
+
+    for zone in board.zones:
+        if zone.keepout and zone.layer in obstacles:
+            shape = zone.outline()
+            obstacles[zone.layer].append((shape.boundingRect(), shape))
 
     @lru_cache(maxsize=65536)
     def clear(layer, a, b):
@@ -133,31 +138,36 @@ def route_path(board, width, start, end, start_layers, end_layers, net, layers, 
     if not starts or not goals:
         return None
 
+    transition_penalty = 20.0
+    goal_layers = {node[2] for node in goals}
+
+    def estimate(node):
+        layer_penalty = (transition_penalty if node[2] not in goal_layers
+                         and not existing_vias else 0.0)
+        return math.dist(point(node), end) + layer_penalty
+
     queue, costs, predecessors = [], {}, {}
     goal, best = None, math.inf
     for node, path in starts.items():
         cost = _length(path)
         costs[node] = cost
-        heappush(queue, (cost + math.dist(point(node), end), cost, node))
+        heappush(queue, (cost + estimate(node), cost, node))
 
     @lru_cache(maxsize=65536)
     def via_clear(x, y):
         center = point((x, y))
-        if any(math.dist(center, hole) < (via_drill + drill) / 2 + board.rules.clearance_mm
-               for hole, drill in drills):
-            return False
-        return board.routing_error(PcbVia(*center, net, drill_mm=via_drill,
-                                          diameter_mm=via_diameter), copper) is None
+        return board.routing_error(
+            board.new_via(*center, net, via_endpoints), copper, drills=drills) is None
 
     def add(parent, node, cost):
         if cost < costs.get(node, math.inf):
             predecessors[node] = parent
             costs[node] = cost
-            heappush(queue, (cost + math.dist(point(node), end), cost, node))
+            heappush(queue, (cost + estimate(node), cost, node))
 
     while queue:
-        estimate, cost, node = heappop(queue)
-        if estimate >= best:
+        lower_bound, cost, node = heappop(queue)
+        if lower_bound >= best:
             break
         if costs.get(node) != cost:
             continue
@@ -175,9 +185,15 @@ def route_path(board, width, start, end, start_layers, end_layers, net, layers, 
                     clear(layer, point(node), point(nxt))):
                 turn = 0.7 if heading is not None and heading != (dx, dy) else 0.0
                 add(node, nxt, cost + math.hypot(dx, dy) * step + turn)
-        if len(layers) > 1 and via_clear(x, y):
-            other = layers[1] if layer == layers[0] else layers[0]
-            add(node, (x, y, other), cost + 20.0)
+        if len(layers) > 1:
+            spans = existing_vias.get(point(node), ())
+            for other in layers:
+                if other == layer:
+                    continue
+                if any(layer in span and other in span for span in spans):
+                    add(node, (x, y, other), cost + 0.01)
+                elif layer in permitted and other in permitted and via_clear(x, y):
+                    add(node, (x, y, other), cost + transition_penalty)
 
     if goal is None:
         return None

@@ -14,9 +14,11 @@ from dataclasses import dataclass, field, replace
 from typing import Dict, List, Tuple
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import QPainterPath, QPainterPathStroker, QTransform
+from PyQt6.QtGui import QFont, QGuiApplication, QPainterPath, QPainterPathStroker, QTransform
 
 from nodalab.pcb_model import PcbModel
+from nodalab.pcb_stack import StackLayer, default_stack, validate_stack, via_span, microvia_error, laser_stack, shared_laser_interface
+from nodalab.pcb_zones import PcbZone, fill_board_zones
 
 from nodalab.analog_parts import DIODE_MODELS, NTC_MODELS, RTD_RESISTANCES
 
@@ -73,7 +75,7 @@ class PcbSilk:
                        for p in self.points)):
             raise ValueError('Invalid footprint silkscreen geometry')
 
-    def path(self):
+    def centerline(self):
         path = QPainterPath()
         if self.kind == 'circle':
             path.addEllipse(QRectF(QPointF(*self.points[0]),
@@ -82,12 +84,15 @@ class PcbSilk:
             path.moveTo(QPointF(*self.points[0]))
             for point in self.points[1:]:
                 path.lineTo(QPointF(*point))
+        return path
+
+    def path(self):
         stroker = QPainterPathStroker()
         stroker.setWidth(self.width_mm)
         stroker.setCurveThreshold(0.001)
         stroker.setCapStyle(Qt.PenCapStyle.RoundCap)
         stroker.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        return stroker.createStroke(path)
+        return stroker.createStroke(self.centerline())
 
 
 @dataclass(frozen=True)
@@ -112,6 +117,7 @@ class PcbPad:
     drill_mm: float = 1.0
     pad_type: str = 'tht'
     layers: Tuple[str, ...] = ('F.Cu', 'B.Cu')
+    label: str = ''
 
 
 @dataclass
@@ -144,6 +150,10 @@ class PcbVia:
     drill_mm: float = 0.3
     diameter_mm: float = 0.7
     layers: Tuple[str, ...] = ('F.Cu', 'B.Cu')
+    technology: str = "mechanical"
+    copper_filled: bool = False
+    laser_entry: str = ""
+    in_pad: bool = False
 
 
 @dataclass
@@ -159,6 +169,31 @@ class PcbText:
     angle: float = 0.0
 
 
+def silk_text_path(text, size_mm):
+    if not isinstance(QGuiApplication.instance(), QGuiApplication):
+        raise RuntimeError('A Qt application is required to render silkscreen text.')
+    font = QFont('Arial')
+    font.setPixelSize(100)
+    path = QPainterPath()
+    path.addText(QPointF(), font, text)
+    height = path.boundingRect().height()
+    return QTransform.fromScale(size_mm / height, size_mm / height).map(path) if height else path
+
+
+@dataclass(frozen=True)
+class PcbNetRule:
+    clearance_mm: float
+    min_track_width_mm: float
+    min_drill_mm: float
+
+    def __post_init__(self):
+        if any(not math.isfinite(value) or value <= 0 for value in self.values()):
+            raise ValueError('Net rules need finite positive dimensions.')
+
+    def values(self):
+        return self.clearance_mm, self.min_track_width_mm, self.min_drill_mm
+
+
 @dataclass
 class PcbRule:
     """Reglas mínimas globales para futuras comprobaciones DRC."""
@@ -167,6 +202,24 @@ class PcbRule:
     min_track_width_mm: float = 0.2
     min_drill_mm: float = 0.3
     edge_clearance_mm: float = 0.25
+    net_rules: dict[str, PcbNetRule] = field(default_factory=dict)
+
+    def for_net(self, net):
+        base = (self.clearance_mm, self.min_track_width_mm, self.min_drill_mm)
+        override = self.net_rules.get(net)
+        if override is None:
+            return base
+        from nodalab.engine.native_pcb import effective_rules
+        return effective_rules(base, override.values())
+
+    def width_for(self, net):
+        return self.for_net(net)[1]
+
+    def drill_for(self, net):
+        return self.for_net(net)[2]
+
+    def clearance_between(self, first, second):
+        return max(self.for_net(first)[0], self.for_net(second)[0])
 
 
 def _default_layers() -> List[PcbLayer]:
@@ -275,10 +328,10 @@ def pad_shape(pad, drilled=True):
     return path
 
 
-def via_shape(via):
+def via_shape(via, drilled=True):
     return pad_shape(PcbPad(0, via.x_mm, via.y_mm, via.net,
                            via.diameter_mm, via.diameter_mm,
-                           drill_mm=via.drill_mm))
+                           drill_mm=via.drill_mm), drilled and not via.copper_filled)
 
 
 def expanded_path(path, margin):
@@ -319,6 +372,51 @@ class PcbBoard:
     rules: PcbRule = field(default_factory=PcbRule)
     warnings: List[str] = field(default_factory=list)
     outline: Tuple[float, float, float, float] | None = None
+    zones: List[PcbZone] = field(default_factory=list)
+
+    stackup: tuple[StackLayer, ...] = field(default_factory=default_stack)
+
+    @property
+    def copper_layers(self):
+        return tuple(layer.name for layer in self.stackup[::2])
+
+    @property
+    def thickness_mm(self):
+        return sum(layer.thickness for layer in self.stackup)
+
+    def pad_layers(self, footprint, pad):
+        sides = footprint.pad_layers(pad)
+        return self.copper_layers if pad.drill_mm > 0 and set(sides) == {'F.Cu', 'B.Cu'} else sides
+
+    def set_stackup(self, stack):
+        stack = tuple(stack)
+        validate_stack(stack)
+        copper = tuple(layer.name for layer in stack[::2])
+        active = {shape.layer for shape in (*self.tracks, *self.zones)}
+        if not active.issubset(copper):
+            raise ValueError('Remove or move copper from the internal layers before removing them.')
+        old_through = set(self.copper_layers)
+        changes = []
+        for via in self.vias:
+            if set(via.layers) == old_through:
+                changes.append((via, copper))
+            else:
+                try:
+                    span, _ = via_span(copper, via.layers[0], via.layers[-1])
+                except (IndexError, ValueError) as error:
+                    raise ValueError('Move or remove vias that use the layers being removed.') from error
+                if via.copper_filled and len(span) != 2:
+                    raise ValueError('Move or remove the filled microvia before changing its adjacent layers.')
+                changes.append((via, span))
+        display = {layer.name: layer for layer in self.layers}
+        self.stackup = stack
+        colors = ('#bd9fec', '#63bfa7', '#e4ad68', '#8cb8d9')
+        self.layers = [display.get(name, PcbLayer(name, 'copper', color=colors[(index - 1) % len(colors)]
+                                                if name.startswith('In') else ''))
+                       for index, name in enumerate(copper)]
+        self.layers.extend(layer for layer in display.values() if layer.layer_type != 'copper')
+        for via, span in changes:
+            via.layers = span
 
     def bom_csv(self) -> str:
         groups: dict[tuple[str, str, str], list[str]] = {}
@@ -336,28 +434,141 @@ class PcbBoard:
             writer.writerow((len(references), *safe_fields))
         return output.getvalue()
 
-    def copper_items(self):
-        items = [(pad, footprint.transform().map(pad_shape(pad)),
-                  footprint.pad_layers(pad))
-                 for footprint in self.footprints for pad in footprint.pads]
+    def copper_items(self, *, drilled=True, include_zones=True):
+        items = [(pad, footprint.transform().map(pad_shape(pad, drilled)),
+                  self.pad_layers(footprint, pad))
+                 for footprint in self.footprints for pad in footprint.pads if pad.pad_type != "npth"]
         items.extend((track, stroke_path(track.points, track.width_mm),
                       (track.layer,)) for track in self.tracks)
-        items.extend((via, via_shape(via), via.layers) for via in self.vias)
+        items.extend((via, via_shape(via, drilled), via.layers) for via in self.vias)
+        if include_zones and self.zones:
+            items.extend((island, island.path(), (island.layer,)) for island in self.zone_islands())
         return items
 
-    def routing_error(self, obj, copper=None):
+    def zone_islands(self):
+        if not self.zones:
+            return []
+        return fill_board_zones(self, self.copper_items(drilled=False, include_zones=False))
+
+    def new_via(self, x, y, net, endpoints=None, technology="mechanical"):
+        drill = max(0.3, self.rules.drill_for(net))
+        layers = self.copper_layers if endpoints is None else via_span(self.copper_layers, *endpoints)[0]
+        if technology == 'laser':
+            return PcbVia(x, y, net, .15, .30, layers, technology)
+        return PcbVia(x, y, net, drill_mm=drill, diameter_mm=drill + 0.4, layers=layers)
+
+    def new_laser_stack(self, x, y, net, start, destination, *, in_pad=False, land=.30):
+        return [PcbVia(x, y, net, .15, land, via_span(self.copper_layers, a, b)[0],
+                       'laser', True, a, in_pad and a == start)
+                for a, b in laser_stack(self.copper_layers, start, destination)]
+
+    def _shared_stack_interface(self, a, b):
+        if not (isinstance(a, PcbVia) and isinstance(b, PcbVia)
+                and a.copper_filled and b.copper_filled
+                and a.technology == b.technology == 'laser' and a.net == b.net
+                and a.net not in ('', '?') and a.laser_entry and b.laser_entry
+                and len(a.layers) == len(b.layers) == 2
+                and a.laser_entry in a.layers and b.laser_entry in b.layers
+                and math.hypot(a.x_mm - b.x_mm, a.y_mm - b.y_mm) <= 1e-7):
+            return False
+        if not math.isclose(a.diameter_mm, b.diameter_mm, abs_tol=1e-7):
+            return False
+        endpoints = [(via.laser_entry, next(layer for layer in via.layers if layer != via.laser_entry))
+                     for via in (a, b)]
+        return shared_laser_interface(self.copper_layers, *endpoints)
+
+    def _drills_too_close(self, a, x, y, diameter, b, ox, oy, other_diameter):
+        return (a is not b and math.hypot(x - ox, y - oy) <
+                (diameter + other_diameter) / 2 + self.rules.clearance_between(a.net, b.net)
+                and bool(set(self.drill_layers(a)).intersection(self.drill_layers(b)))
+                and not self._shared_stack_interface(a, b))
+
+    def via_pad_error(self, via):
+        if not via.in_pad:
+            return None
+        if via.laser_entry not in ('F.Cu', 'B.Cu'):
+            return 'An in-pad microvia must enter from the solderable face.'
+        land = via_shape(via, drilled=False)
+        if not any(fp.side == via.laser_entry and pad.net == via.net and pad.pad_type == 'smd'
+                   and via.laser_entry in self.pad_layers(fp, pad)
+                   and fp.transform().map(pad_shape(pad, False)).contains(land)
+                   for fp in self.footprints for pad in fp.pads):
+            return 'The filled microvia land must fit inside a matching SMD pad.'
+        return None
+
+    def via_extent(self, via):
+        if len(via.layers) < 2:
+            raise ValueError('A via must connect at least two copper layers.')
+        span, kind = via_span(self.copper_layers, via.layers[0], via.layers[-1])
+        if len(span) != len(via.layers) or set(span) != set(via.layers):
+            raise ValueError('A via must include all copper layers between its endpoints.')
+        return span, kind
+
+    def via_size_error(self, via):
+        if not all(math.isfinite(value) for value in
+                   (via.x_mm, via.y_mm, via.drill_mm, via.diameter_mm)):
+            return 'Via geometry must be finite.'
+        if via.in_pad and not via.copper_filled:
+            return 'A via in a solderable pad must be filled and copper capped.'
+        if via.copper_filled and (via.technology != 'laser' or via.laser_entry not in via.layers):
+            return 'A filled laser microvia needs a valid laser entry layer.'
+        if via.technology == 'laser':
+            span, kind = self.via_extent(via)
+            if kind == 'through':
+                return 'Microvias require an adjacent layer in a multilayer stack.'
+            if len(span) != 2:
+                return 'A laser microvia must connect adjacent copper layers.'
+            index = self.copper_layers.index(span[0])
+            # Laser ablation ends on the target copper, after starting foil and dielectric.
+            depth = sum(layer.thickness for layer in self.stackup[2 * index:2 * index + 2])
+            if via.laser_entry == span[-1] or (not via.laser_entry and span[-1] == 'B.Cu'):
+                depth += self.stackup[2 * index + 2].thickness - self.stackup[2 * index].thickness
+            return microvia_error(len(span), via.drill_mm, via.diameter_mm, depth)
+        if (via.technology != 'mechanical' or via.drill_mm < self.rules.drill_for(via.net)
+                or via.drill_mm >= via.diameter_mm):
+            return 'Invalid via drill, diameter or technology.'
+        return None
+
+    def drill_layers(self, obj):
+        return self.via_extent(obj)[0] if isinstance(obj, PcbVia) else self.copper_layers
+
+    def drill_depth(self, obj):
+        half = self.thickness_mm / 2
+        layers = self.drill_layers(obj)
+        z = half
+        centers = {}
+        for layer in self.stackup:
+            centers[layer.name] = z - layer.thickness / 2
+            z -= layer.thickness
+        top = half if layers[0] == self.copper_layers[0] else centers[layers[0]]
+        bottom = -half if layers[-1] == self.copper_layers[-1] else centers[layers[-1]]
+        return bottom, top
+
+    def drill_holes(self):
+        return [(pad, *fp.pad_position(pad), pad.drill_mm)
+                for fp in self.footprints for pad in fp.pads if pad.drill_mm > 0] + [
+            (via, via.x_mm, via.y_mm, via.drill_mm) for via in self.vias]
+
+    def routing_error(self, obj, copper=None, *, drills=None):
         """Validación compartida por ruteo manual y automático, en mm."""
         if isinstance(obj, PcbTrack):
-            if (len(obj.points) < 2 or obj.width_mm < self.rules.min_track_width_mm
-                    or obj.layer not in ('F.Cu', 'B.Cu')):
+            if (len(obj.points) < 2 or obj.width_mm < self.rules.width_for(obj.net)
+                    or obj.layer not in self.copper_layers):
                 return 'Invalid track width, layer or vertices'
             shape, layers = stroke_path(obj.points, obj.width_mm), (obj.layer,)
         else:
-            if (obj.drill_mm < self.rules.min_drill_mm
-                    or obj.drill_mm >= obj.diameter_mm
-                    or set(obj.layers) != {'F.Cu', 'B.Cu'}):
-                return 'Invalid via drill, diameter or layer transition'
-            shape, layers = via_shape(obj), obj.layers
+            try:
+                layers, _ = self.via_extent(obj)
+            except ValueError as error:
+                return str(error)
+            if error := self.via_size_error(obj) or self.via_pad_error(obj):
+                return error
+            shape = via_shape(obj)
+            drill_holes = self.drill_holes() if drills is None else drills
+            for other, x, y, diameter in drill_holes:
+                if self._drills_too_close(obj, obj.x_mm, obj.y_mm, obj.drill_mm,
+                                          other, x, y, diameter):
+                    return 'Via drill clearance to another hole'
         if self.outline is not None:
             interior = QPainterPath()
             interior.addRect(QRectF(*self.outline).adjusted(
@@ -365,18 +576,25 @@ class PcbBoard:
                 -self.rules.edge_clearance_mm, -self.rules.edge_clearance_mm))
             if not interior.contains(shape):
                 return 'Copper too close to or outside Edge.Cuts'
-        clearance_shape = expanded_path(shape, self.rules.clearance_mm)
+        if any(zone.keepout and zone.layer in layers and shape.intersects(zone.outline())
+               for zone in self.zones):
+            return 'Copper intersects a keepout zone'
+        clearance_shapes = {}
         for other, other_shape, other_layers in (
-                self.copper_items() if copper is None else copper):
+                self.copper_items(include_zones=False) if copper is None else copper):
             if other is obj or (obj.net not in ('', '?') and other.net == obj.net):
                 continue
-            if (set(layers).intersection(other_layers)
-                    and clearance_shape.intersects(other_shape)):
+            if not set(layers).intersection(other_layers):
+                continue
+            gap = self.rules.clearance_between(obj.net, other.net)
+            if gap not in clearance_shapes:
+                clearance_shapes[gap] = expanded_path(shape, gap)
+            if clearance_shapes[gap].intersects(other_shape):
                 return f'Copper clearance to net {other.net}'
         return None
 
     def check_drc(self):
-        """Base DRC geométrica; sin zonas de cobre ni reglas por clase de red."""
+        """DRC geométrica con reglas globales y por red."""
         violations = []
         copper = self.copper_items()
         if self.outline is None:
@@ -386,22 +604,31 @@ class PcbBoard:
             interior.addRect(QRectF(*self.outline).adjusted(
                 self.rules.edge_clearance_mm, self.rules.edge_clearance_mm,
                 -self.rules.edge_clearance_mm, -self.rules.edge_clearance_mm))
+        drills = self.drill_holes()
+        for index, (obj, x, y, diameter) in enumerate(drills):
+            for other, ox, oy, other_diameter in drills[index + 1:]:
+                if ((isinstance(obj, PcbVia) or isinstance(other, PcbVia))
+                        and self._drills_too_close(obj, x, y, diameter, other, ox, oy, other_diameter)):
+                    violations.append(PcbViolation(
+                        'drill-clearance', 'Via drill clearance to another hole', (obj, other)))
         # ponytail: O(n²) copper checks; add spatial indexing for large boards.
         for index, (obj, shape, layers) in enumerate(copper):
-            invalid = shape.isEmpty() or not set(layers).issubset({'F.Cu', 'B.Cu'})
+            invalid = shape.isEmpty() or not set(layers).issubset(self.copper_layers)
             if isinstance(obj, PcbPad):
                 invalid |= (obj.number <= 0 or obj.drill_mm < 0
                             or obj.drill_mm >= min(obj.width_mm, obj.height_mm)
                             or (obj.pad_type == 'tht'
-                                and obj.drill_mm < self.rules.min_drill_mm))
+                                and obj.drill_mm < self.rules.drill_for(obj.net)))
             elif isinstance(obj, PcbVia):
-                invalid |= (obj.drill_mm < self.rules.min_drill_mm
-                            or obj.drill_mm >= obj.diameter_mm
-                            or set(layers) != {'F.Cu', 'B.Cu'})
-            else:
-                invalid |= obj.width_mm < self.rules.min_track_width_mm
+                if error := self.via_size_error(obj) or self.via_pad_error(obj):
+                    violations.append(PcbViolation('via-geometry', error, (obj,)))
+            elif isinstance(obj, PcbTrack):
+                invalid |= obj.width_mm < self.rules.width_for(obj.net)
             if invalid:
                 violations.append(PcbViolation('geometry', 'Invalid copper / drill geometry', (obj,)))
+            for zone in self.zones:
+                if zone.keepout and zone.layer in layers and shape.intersects(zone.outline()):
+                    violations.append(PcbViolation('keepout', 'Copper intersects a keepout zone', (obj,)))
             if self.outline is not None and not interior.contains(shape):
                 violations.append(PcbViolation('edge', 'Copper clearance to Edge.Cuts', (obj,)))
             touching = False
@@ -416,7 +643,7 @@ class PcbBoard:
                     continue
                 if shape.intersects(other_shape):
                     violations.append(PcbViolation('short', f'Short: {obj.net} / {other.net}', (obj, other)))
-                elif expanded_path(shape, self.rules.clearance_mm).intersects(other_shape):
+                elif expanded_path(shape, self.rules.clearance_between(obj.net, other.net)).intersects(other_shape):
                     violations.append(PcbViolation('clearance', f'Copper clearance: {obj.net} / {other.net}', (obj, other)))
         for first, second in self.unrouted_connections():
             violations.append(PcbViolation('unrouted', f'Unrouted net {first[1].net}',
@@ -427,13 +654,14 @@ class PcbBoard:
         result: Dict[str, List[Tuple[PcbFootprint, PcbPad]]] = {}
         for footprint in self.footprints:
             for pad in footprint.pads:
-                if pad.net and pad.net != "?":
+                if pad.pad_type != "npth" and pad.net and pad.net != "?":
                     result.setdefault(pad.net, []).append((footprint, pad))
         return result
 
-    def _routing_groups(self, net: str):
+    def _routing_groups(self, net: str, copper=None):
         pads = self.pads_by_net().get(net, [])
-        copper = [entry for entry in self.copper_items() if entry[0].net == net]
+        copper = [entry for entry in (self.copper_items() if copper is None else copper)
+                  if entry[0].net == net]
         parent = list(range(len(copper)))
 
         def find(index):
@@ -464,8 +692,9 @@ class PcbBoard:
     def routing_status(self) -> Dict[str, dict]:
         """Devuelve el estado de conexión de cada red con dos o más pads."""
         status = {}
+        copper = self.copper_items()
         for net, pads in self.pads_by_net().items():
-            groups = self._routing_groups(net)
+            groups = self._routing_groups(net, copper)
             status[net] = {
                 'pad_count': len(pads),
                 'connected_pad_count': max(
@@ -477,8 +706,9 @@ class PcbBoard:
     def unrouted_connections(self):
         """Pares de pads representativos que aún requieren conexión."""
         pairs = []
+        copper = self.copper_items()
         for net in self.pads_by_net():
-            groups = self._routing_groups(net)
+            groups = self._routing_groups(net, copper)
             if len(groups) < 2:
                 continue
             first = groups[0][0]
@@ -492,6 +722,9 @@ class PcbBoard:
             "width_mm": self.width_mm,
             "height_mm": self.height_mm,
             "outline": list(self.outline) if self.outline is not None else None,
+            "stackup": [vars(layer).copy() for layer in self.stackup],
+            "zones": [dict(vars(zone), points=[list(point) for point in zone.points])
+                      for zone in self.zones],
             "layers": [
                 {
                     "name": layer.name,
@@ -506,6 +739,7 @@ class PcbBoard:
                 "min_track_width_mm": self.rules.min_track_width_mm,
                 "min_drill_mm": self.rules.min_drill_mm,
                 "edge_clearance_mm": self.rules.edge_clearance_mm,
+                "nets": {net: vars(rule).copy() for net, rule in sorted(self.rules.net_rules.items())},
             },
             "footprints": [
                 {
@@ -529,6 +763,7 @@ class PcbBoard:
                     "pads": [
                         {
                             "number": pad.number,
+                            **({"label": pad.label} if pad.label else {}),
                             "x_mm": pad.x_mm,
                             "y_mm": pad.y_mm,
                             "net": pad.net,
@@ -561,6 +796,9 @@ class PcbBoard:
                     "drill_mm": via.drill_mm,
                     "diameter_mm": via.diameter_mm,
                     "layers": list(via.layers),
+                    "technology": via.technology,
+                    **({"copper_filled": True, "laser_entry": via.laser_entry, "in_pad": via.in_pad}
+                       if via.copper_filled else {}),
                 }
                 for via in self.vias
             ],
@@ -592,6 +830,9 @@ class PcbBoard:
         if isinstance(raw_outline, (list, tuple)) and len(raw_outline) == 4:
             board.outline = tuple(float(value) for value in raw_outline)
             board.width_mm, board.height_mm = board.outline[2:]
+        for raw in data.get('zones', []):
+            board.zones.append(PcbZone(**dict(raw, points=tuple(
+                tuple(float(value) for value in point) for point in raw['points']))))
         board.warnings = [str(warning) for warning in data.get('warnings', [])]
         # Retain the diagnostic while normalizing its product prefix.
         board.warnings = [
@@ -612,6 +853,8 @@ class PcbBoard:
             known = {layer.name for layer in board.layers}
             board.layers.extend(layer for layer in _default_layers()
                                 if layer.name not in known)
+        if 'stackup' in data:
+            board.set_stackup(StackLayer(**layer) for layer in data['stackup'])
         raw_rules = data.get("rules")
         if isinstance(raw_rules, dict):
             board.rules = PcbRule(
@@ -622,6 +865,14 @@ class PcbBoard:
                 edge_clearance_mm=float(
                     raw_rules.get("edge_clearance_mm", 0.25)),
             )
+            nets = raw_rules.get("nets", {})
+            if isinstance(nets, dict):
+                for net, values in nets.items():
+                    if net not in ('', '?') and isinstance(values, dict):
+                        fields = ('clearance_mm', 'min_track_width_mm', 'min_drill_mm')
+                        if not all(key in values for key in fields):
+                            raise ValueError('Net rules are missing dimensions.')
+                        board.rules.net_rules[net] = PcbNetRule(*(float(values[key]) for key in fields))
         for raw in data.get("footprints", []):
             if not isinstance(raw, dict):
                 continue
@@ -638,6 +889,7 @@ class PcbBoard:
                     if isinstance(raw_layers, (list, tuple)) else default_layers
                 pads.append(PcbPad(
                     number=number,
+                    label=str(pad.get("label", "")),
                     x_mm=float(pad.get("x_mm", 0.0)),
                     y_mm=float(pad.get("y_mm", 0.0)),
                     net=str(pad.get("net", "?")),
@@ -701,6 +953,9 @@ class PcbBoard:
                 drill_mm=float(raw.get("drill_mm", 0.3)),
                 diameter_mm=float(raw.get("diameter_mm", 0.7)),
                 layers=layers,
+                technology=str(raw.get("technology", "mechanical")),
+                copper_filled=bool(raw.get("copper_filled", False)),
+                laser_entry=str(raw.get("laser_entry", "")), in_pad=bool(raw.get("in_pad", False)),
             ))
         for raw in data.get("texts", []):
             if not isinstance(raw, dict):
@@ -717,6 +972,11 @@ class PcbBoard:
                 width_mm=float(raw.get("width_mm", 0.3)),
                 angle=float(raw.get("angle", 0.0)),
             ))
+        for via in board.vias:
+            via.layers = board.via_extent(via)[0]
+        active = {shape.layer for shape in (*board.tracks, *board.zones)}
+        if not active.issubset(board.copper_layers):
+            raise ValueError('PCB copper refers to a layer outside the stackup.')
         # Reject NaN/Infinity before coordinates can reach Qt or the grid search.
         json.dumps(board.to_dict(), allow_nan=False)
         return board

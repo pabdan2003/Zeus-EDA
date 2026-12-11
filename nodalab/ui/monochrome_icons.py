@@ -67,6 +67,9 @@ class _LineIcon(QIconEngine):
         if self.name == 'settings':
             painter.drawEllipse(QRectF(4, 4, 8, 8))
             painter.drawEllipse(QRectF(7, 7, 2, 2))
+        elif self.name == 'via':
+            painter.drawEllipse(QRectF(2, 2, 12, 12))
+            painter.drawEllipse(QRectF(6, 6, 4, 4))
         elif self.name == 'reload':
             painter.drawArc(QRectF(3, 3, 10, 10), 75 * 16, 285 * 16)
         elif self.name in ('play', 'stop'):

@@ -99,6 +99,7 @@ class Rp2040ComponentController:
         self.firmware = image
         self.component.external_firmware_path = image.path
         self.component.external_firmware_image = image
+        self.component.external_firmware_approved = True
         self.firmware_status.setText(
             self._firmware_status_text())
         if callable(self._status_message):
@@ -112,6 +113,8 @@ class Rp2040ComponentController:
             name=Path(self.firmware.path).name,
             format=self.firmware.format.upper())
         if self.firmware.format == "py":
+            if not getattr(self.component, "external_firmware_approved", False):
+                return status + self.tr(" — reselect this trusted script before running")
             return status + self.tr(" — press SIMULATE to run")
         return status + self.tr(" — execution is not available yet")
 

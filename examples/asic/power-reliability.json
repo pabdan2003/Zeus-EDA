@@ -1,0 +1,33 @@
+{
+  "supply_v": 1.2,
+  "pads": ["VDD"],
+  "loads_a": {"sink": 0},
+  "max_drop_v": 0.002,
+  "segments": [
+    {
+      "a": "VDD",
+      "b": "sink",
+      "ohms": 10,
+      "sg13g2": {"layer": "Metal1", "width_um": 0.26},
+      "thermal": {"resistance_k_per_w": 20000, "capacitance_j_per_k": 5e-12},
+      "electromigration": {
+        "activation_ev": 0.7,
+        "current_exponent": 2,
+        "reference_k": 378.15,
+        "reference_a_per_cm2": 329670.32967,
+        "reference_life_hours": 96426
+      }
+    }
+  ],
+  "transient": {
+    "step_s": 1e-10,
+    "ambient_k": 300,
+    "max_temperature_k": 378.15,
+    "capacitors": [{"a": "sink", "b": "0", "farads": 1e-10}],
+    "probes": ["sink"],
+    "frames": [
+      {"steps": 50, "loads_a": {"sink": 0.0003}},
+      {"steps": 50, "loads_a": {"sink": 0}}
+    ]
+  }
+}

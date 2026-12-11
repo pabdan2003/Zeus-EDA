@@ -77,3 +77,56 @@ def run_ramp(x, steps, solve):
     status = run(x.size, steps, x.ctypes.data_as(_ARRAY), host)
     if status == 2:
         raise error
+
+
+_SWEEP_POINT = ct.CFUNCTYPE(ct.c_uint8, ct.c_double, _SIZE)
+
+
+@lru_cache(maxsize=1)
+def _sweep_kernel():
+    sweep = engine_symbol('nodalab_run_dc_sweep_v1')
+    sweep.argtypes = [ct.c_double, ct.c_double, _SIZE, _SWEEP_POINT]
+    sweep.restype = ct.c_uint8
+    return sweep
+
+
+def source_sweep(solver, circuit, source, start, stop, count, observe, cancelled=lambda: False):
+    """Sample an independent source without modifying the circuit or its device state."""
+    from copy import copy
+    from .components import CurrentSource, VoltageSource
+
+    positions = [i for i, item in enumerate(circuit)
+                 if item.name == source and isinstance(item, (CurrentSource, VoltageSource))]
+    if len(positions) != 1:
+        raise ValueError('Select a unique independent DC source.')
+    if not 2 <= count <= 10_001:
+        raise ValueError('Use a finite nonzero sweep range and 2–10001 points.')
+    index = positions[0]
+    field = 'V' if isinstance(circuit[index], VoltageSource) else 'I_val'
+    rows = []
+    error = None
+
+    @_SWEEP_POINT
+    def point(value, _):
+        nonlocal error
+        try:
+            if cancelled():
+                return 3
+            devices = [copy(item) for item in circuit]
+            setattr(devices[index], field, value)
+            result = solver.solve_dc(devices, update_relay_state=False)
+            if not result.get('success'):
+                raise ValueError(f'{source} = {value:g}: {result.get("error", "DC solve failed")}')
+            voltages = result['voltages']
+            rows.append((value, voltages[observe]))
+            return 0
+        except BaseException as exc:
+            error = exc
+            return 2
+
+    status = _sweep_kernel()(start, stop, count, point)
+    if error is not None:
+        raise error
+    if status == 1:
+        raise ValueError('Use a finite nonzero sweep range and 2–10001 points.')
+    return rows, status == 3

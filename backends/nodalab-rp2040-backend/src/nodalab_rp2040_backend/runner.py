@@ -56,7 +56,6 @@ class MicroPythonRunner:
         self.api = None
         self.error = None
         self._stop_event = threading.Event()
-        self._done = threading.Event()
         self._thread = None
 
     @property
@@ -73,7 +72,6 @@ class MicroPythonRunner:
         self.stop()
         self.error = None
         self._stop_event.clear()
-        self._done.clear()
         self.api = MicroPythonApi(self.runtime, self._stop_event)
         self._thread = threading.Thread(
             target=self._execute, args=(source, filename),
@@ -84,13 +82,17 @@ class MicroPythonRunner:
         if self._thread is None:
             return True
         self._stop_event.set()
-        self._done.wait(timeout)
-        return not self.running
+        return self.wait(timeout)
 
     def wait(self, timeout: float | None = None) -> bool:
         """Espera y devuelve si el programa terminó dentro del límite."""
-        self._done.wait(timeout)
-        return not self.running
+        thread = self._thread
+        if thread is None:
+            return True
+        if thread is threading.current_thread():
+            return False
+        thread.join(timeout)
+        return not thread.is_alive()
 
     def _execute(self, source: str, filename: str) -> None:
         try:
@@ -105,7 +107,6 @@ class MicroPythonRunner:
             self.error = exc
         finally:
             sys.settrace(None)
-            self._done.set()
 
     def _trace(self, frame, event, arg):
         if self._stop_event.is_set():

@@ -1,0 +1,5 @@
+{
+  "top": "register_tb",
+  "sources": ["register.sv", "register_tb.sv"],
+  "timeout": 10
+}

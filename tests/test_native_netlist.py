@@ -58,8 +58,8 @@ def test_native_netlist_stamps_every_builtin_model(mode):
     if mode in (TRAP, BE):
         matrix[np.arange(len(nodes)), np.arange(len(nodes))] += 1e-9
 
-    # Matrices recorded at the end of the migration before deleting the
-    # reference assembler. The fixture contains data, not an alternate solver.
+    # Matrices recorded after the native migration, with semiconductor
+    # entries updated for the DC-biased linearization and PMOS polarity.
     path = Path(__file__).with_name('data') / 'analog_stamps.json'
     reference = json.loads(path.read_text())[mode]
     for result, (shape, entries) in zip((matrix, rhs), reference):

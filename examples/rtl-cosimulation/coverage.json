@@ -1,0 +1,7 @@
+{
+  "backend": "verilator",
+  "top": "coverage_tb",
+  "sources": ["coverage_tb.sv"],
+  "timeout": 90,
+  "seeds": [7, 13]
+}

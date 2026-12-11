@@ -1,5 +1,4 @@
 use crate::stamp::Stamp;
-// BJT linearization for the MNA netlist.
 
 pub(crate) fn limit(voltage: f64, previous: f64, thermal: f64, critical: f64) -> f64 {
     let delta = voltage - previous;
@@ -16,40 +15,81 @@ pub(crate) fn limit(voltage: f64, previous: f64, thermal: f64, critical: f64) ->
     voltage
 }
 
+pub(crate) struct Junction {
+    pub current: f64,
+    conductance: f64,
+}
+
+fn junction(voltage: f64, isat: f64, thermal: f64) -> Junction {
+    let exponent = voltage.min(0.85) / thermal;
+    Junction {
+        current: isat * exponent.exp_m1(),
+        conductance: isat * exponent.exp() / thermal,
+    }
+}
+
+pub(crate) fn bjt_junctions(p: &[f64], vbe: f64, vbc: f64) -> (Junction, Junction) {
+    (
+        junction(vbe, p[1], p[4] * p[5]),
+        junction(vbc, p[1], p[4] * p[6]),
+    )
+}
+
+pub(crate) fn early_factor(vbc: f64, vaf: f64) -> (f64, f64) {
+    if vaf == 0.0 {
+        (1.0, 0.0)
+    } else if vbc < vaf {
+        (1.0 - vbc / vaf, -1.0 / vaf)
+    } else {
+        (0.0, 0.0)
+    }
+}
+
 pub(crate) fn stamp_bjt(
-    pins: &[isize], p: &[f64], state: &mut [f64],
-    voltage: impl Fn(Option<usize>) -> f64, out: &mut Stamp<'_>,
+    pins: &[isize],
+    p: &[f64],
+    state: &mut [f64],
+    voltage: impl Fn(Option<usize>) -> f64,
+    small_signal: bool,
+    out: &mut Stamp<'_>,
 ) {
     let [c, b, e] = [pins[0], pins[1], pins[2]].map(|n| usize::try_from(n).ok());
-    let [sign, isat, bf, br, thermal, critical] = [p[0], p[1], p[2], p[3], p[4], p[5]];
-    let vbe = limit(sign * (voltage(b) - voltage(e)), state[0], thermal, critical);
-    let vbc = limit(sign * (voltage(b) - voltage(c)), state[1], thermal, critical);
-    state.copy_from_slice(&[vbe, vbc]);
-
-    let exponential = |voltage: f64| {
-        let clipped = if voltage > 0.85 { 0.85 } else { voltage };
-        (clipped / thermal).exp()
+    let [sign, isat, bf, br, thermal, nf, nr, vaf] =
+        [p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]];
+    let limited = |value, previous, vt: f64| {
+        if small_signal {
+            value
+        } else {
+            let critical = vt * (vt / (2.0_f64.sqrt() * isat.max(1e-30))).ln();
+            limit(value, previous, vt, critical)
+        }
     };
-    let exp_be = exponential(vbe);
-    let exp_bc = exponential(vbc);
-    let is_be = isat / bf;
-    let is_bc = isat / br;
-    let gbe = is_be * exp_be / thermal;
-    let gbc = is_bc * exp_bc / thermal;
-    out.diode(b, e, gbe, sign * (is_be * (exp_be - 1.0) - gbe * vbe));
-    out.diode(b, c, gbc, sign * (is_bc * (exp_bc - 1.0) - gbc * vbc));
+    let vbe = limited(sign * (voltage(b) - voltage(e)), state[0], thermal * nf);
+    let vbc = limited(sign * (voltage(b) - voltage(c)), state[1], thermal * nr);
+    if !small_signal {
+        state.copy_from_slice(&[vbe, vbc]);
+    }
 
-    let gm_be = isat * exp_be / thermal;
-    let gm_bc = isat * exp_bc / thermal;
-    let i_norton = isat * (exp_be - exp_bc) - gm_be * vbe + gm_bc * vbc;
-    out.term(c, b, gm_be);
-    out.term(c, e, -gm_be);
-    out.term(e, b, -gm_be);
-    out.term(e, e, gm_be);
-    out.term(c, b, -gm_bc);
-    out.term(c, c, gm_bc);
-    out.term(e, b, gm_bc);
-    out.term(e, c, -gm_bc);
-    out.current(c, -sign * i_norton);
-    out.current(e, sign * i_norton);
+    let (be, bc) = bjt_junctions(p, vbe, vbc);
+    let gbe = be.conductance / bf;
+    let gbc = bc.conductance / br;
+    out.admittance(b, e, gbe, 0.0);
+    out.admittance(b, c, gbc, 0.0);
+
+    let (early, slope) = early_factor(vbc, vaf);
+    let transport = be.current - bc.current;
+    let d_be = early * be.conductance;
+    let d_bc = slope * transport - early * bc.conductance;
+    for (col, coefficient) in [(b, d_be + d_bc), (c, -d_bc), (e, -d_be)] {
+        out.term(c, col, coefficient);
+        out.term(e, col, -coefficient);
+    }
+    if !small_signal {
+        let offset_be = sign * (be.current / bf - gbe * vbe);
+        let offset_bc = sign * (bc.current / br - gbc * vbc);
+        let offset_transport = sign * (early * transport - d_be * vbe - d_bc * vbc);
+        out.current(b, -offset_be - offset_bc);
+        out.current(c, offset_bc - offset_transport);
+        out.current(e, offset_be + offset_transport);
+    }
 }

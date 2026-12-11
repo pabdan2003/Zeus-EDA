@@ -175,7 +175,7 @@ def test_touch_toolbar_and_route_on_small_screen(window, monkeypatch):
     view = editor.view
     assert window._touch_route.isVisible() and not window._touch_wire.isVisible()
     window._touch_route.trigger()
-    assert editor.route_mode and window._touch_via.isEnabled()
+    assert editor.route_mode and window._pcb_via_action.isEnabled()
 
     pairs = editor.board.pads_by_net()['signal']
     positions = [QPointF(view.mapFromScene(QPointF(*fp.pad_position(pad))))
@@ -184,7 +184,7 @@ def test_touch_toolbar_and_route_on_small_screen(window, monkeypatch):
     _tap(view, start)
     assert editor._route_net == 'signal'
     _tap(view, (start + end) / 2 + QPointF(0, 20))
-    window._touch_via.trigger()
+    window._pcb_via_action.trigger()
     assert len(editor.board.vias) == 1
     assert editor.active_layer == 'B.Cu'
     _tap(view, end)

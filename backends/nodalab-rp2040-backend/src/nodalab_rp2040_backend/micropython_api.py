@@ -80,8 +80,8 @@ class MicroPythonApi:
                 super().__init__(api, pin, mode, pull, value=value)
 
         class BoundPWM(PWM):
-            def __init__(self, pin):
-                super().__init__(api, pin)
+            def __init__(self, pin, *, freq=_MISSING, duty_u16=_MISSING):
+                super().__init__(api, pin, freq=freq, duty_u16=duty_u16)
 
         class BoundADC(ADC):
             def __init__(self, pin):
@@ -182,39 +182,50 @@ class Pin:
 class PWM:
     """PWM interno mínimo, expresado como frecuencia y duty cycle."""
 
-    def __init__(self, api: MicroPythonApi, pin):
+    def __init__(self, api: MicroPythonApi, pin, *, freq=_MISSING, duty_u16=_MISSING):
         self._api = api
         self._pin = pin if isinstance(pin, Pin) else Pin(api, pin)
         self._frequency_hz = 1_000
         self._duty_u16 = 0
+        if freq is not _MISSING or duty_u16 is not _MISSING:
+            self.init(freq=freq, duty_u16=duty_u16)
+
+    def init(self, *, freq=_MISSING, duty_u16=_MISSING):
+        frequency = self._frequency_hz if freq is _MISSING else self._validate_frequency(freq)
+        duty = self._duty_u16 if duty_u16 is _MISSING else self._validate_duty(duty_u16)
+        self._frequency_hz, self._duty_u16 = frequency, duty
+        return self._api.runtime.set_pwm(
+            self._pin._gpio, frequency, duty, time_us=self._api.time_us)
 
     def freq(self, frequency=_MISSING):
         if frequency is _MISSING:
             return self._frequency_hz
+        return self.init(freq=frequency)
+
+    @staticmethod
+    def _validate_frequency(frequency):
         try:
             frequency = int(frequency)
         except (TypeError, ValueError) as exc:
             raise TypeError("PWM frequency must be an integer") from exc
         if frequency <= 0:
             raise ValueError("PWM frequency must be positive")
-        self._frequency_hz = frequency
-        return self._api.runtime.set_pwm(
-            self._pin._gpio, self._frequency_hz, self._duty_u16,
-            time_us=self._api.time_us)
+        return frequency
 
     def duty_u16(self, duty=_MISSING):
         if duty is _MISSING:
             return self._duty_u16
+        return self.init(duty_u16=duty)
+
+    @staticmethod
+    def _validate_duty(duty):
         try:
             duty = int(duty)
         except (TypeError, ValueError) as exc:
             raise TypeError("PWM duty_u16 must be an integer") from exc
         if duty < 0 or duty > 65_535:
             raise ValueError("PWM duty_u16 must be between 0 and 65535")
-        self._duty_u16 = duty
-        return self._api.runtime.set_pwm(
-            self._pin._gpio, self._frequency_hz, self._duty_u16,
-            time_us=self._api.time_us)
+        return duty
 
     def duty(self, duty=_MISSING):
         if duty is _MISSING:

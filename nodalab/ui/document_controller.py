@@ -11,18 +11,18 @@ import os
 from typing import Optional, List
 
 from PyQt6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFileDialog, QMessageBox, QVBoxLayout,
+    QFileDialog, QMessageBox,
 )
 from PyQt6.QtGui import QPainter, QPageLayout, QPageSize
 from PyQt6.QtCore import (
-    Qt, QPointF, QRectF, QSizeF, pyqtSignal, QSaveFile, QIODevice,
+    Qt, QPointF, QRectF, QSizeF, QSaveFile, QIODevice,
 )
 from PyQt6.QtPrintSupport import (
-    QPrintDialog, QPrintPreviewWidget, QPrinter, QPrinterInfo,
+    QPrinter,
 )
 
 from nodalab.analog_parts import TRANSFORMERS
-from nodalab.spice import export_netlist, parse_netlist
+from nodalab.spice import export_netlist, parse_netlist_file, saved_diode_model, saved_transistor_model
 from nodalab.pcb import PcbBoard, normalize_footprint_name
 from nodalab.ui.items.component_item import ComponentItem
 from nodalab.ui.items.wire_item import WireItem
@@ -30,16 +30,7 @@ from nodalab.ui.scene import (
     CircuitScene, PAPER_FORMATS, PAPER_LINE_WIDTH,
 )
 
-
-
-class ResponsivePrintPreview(QPrintPreviewWidget):
-    """Notifica cambios de tamaño para conservar el ajuste de cada hoja."""
-
-    resized = pyqtSignal()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self.resized.emit()
+from nodalab.ui.printing import print_document
 
 
 class DocumentController:
@@ -108,6 +99,12 @@ class DocumentController:
                 entry['fgen_waveform'] = item.fgen_waveform
                 entry['fgen_offset']   = item.fgen_offset
                 entry['fgen_duty']     = item.fgen_duty
+            if item.comp_type == 'D' and getattr(item, 'spice_diode_model', None):
+                entry['spice_diode_model'] = item.spice_diode_model.copy()
+            if getattr(item, 'spice_transistor_model', None):
+                entry['spice_transistor_model'] = item.spice_transistor_model.copy()
+            if item.comp_type == 'VAC' and getattr(item, 'spice_dc_bias', 0.0):
+                entry['spice_dc_bias'] = item.spice_dc_bias
             if item.comp_type == 'LED':
                 entry['led_color'] = item.led_color
             if item.comp_type == 'Z':
@@ -252,6 +249,12 @@ class DocumentController:
                 item.fgen_waveform = c.get('fgen_waveform', item.fgen_waveform)
                 item.fgen_offset   = c.get('fgen_offset', item.fgen_offset)
                 item.fgen_duty     = c.get('fgen_duty', item.fgen_duty)
+            if c['type'] == 'D':
+                item.spice_diode_model = saved_diode_model(c.get('spice_diode_model'))
+            if 'spice_transistor_model' in c:
+                item.spice_transistor_model = saved_transistor_model(c['spice_transistor_model'])
+            if c['type'] == 'VAC':
+                item.spice_dc_bias = c.get('spice_dc_bias', 0.0)
             if c['type'] == 'LED':
                 item.led_color = c.get('led_color', 'red')
             if c['type'] == 'Z':
@@ -611,14 +614,15 @@ class DocumentController:
         if not path:
             return
         try:
-            with open(path, 'r', encoding='utf-8') as file:
-                result = parse_netlist(file.read())
-        except OSError as exc:
+            result = parse_netlist_file(path)
+        except (OSError, ValueError) as exc:
             QMessageBox.critical(self._window, self.tr("Error"), str(exc))
             return
         if not result.elements:
-            QMessageBox.warning(self._window, self.tr("Import SPICE Netlist"),
-                                self.tr("No supported SPICE components were found."))
+            detail = self.tr("No supported SPICE components were found.")
+            if result.warnings:
+                detail += "\n\n" + "\n".join(result.warnings[:8])
+            QMessageBox.warning(self._window, self.tr("Import SPICE Netlist"), detail)
             return
         if self.scene.components and QMessageBox.question(
                 self._window, self.tr("Import SPICE Netlist"),
@@ -632,11 +636,19 @@ class DocumentController:
         for index, element in enumerate(result.elements):
             x = (index % columns) * 140
             y = (index // columns) * 100
+            n1, n2 = element.node1, element.node2
+            if element.kind in {'V', 'VAC'}:
+                n1, n2 = n2, n1  # The voltage-source symbol stores its positive pin second.
             item = self.scene.place_component(
                 element.kind, QPointF(x, y), name=element.name,
-                value=element.value, node1=element.node1, node2=element.node2)
+                value=element.value, node1=n1, node2=n2, node3=element.node3)
             if item is not None and element.kind == 'VAC':
                 item.phase_deg = element.phase_deg
+                item.spice_dc_bias = element.dc_bias
+            if item is not None and element.diode_model:
+                item.spice_diode_model = element.diode_model
+            if item is not None and element.transistor_model:
+                item.spice_transistor_model = element.transistor_model
 
         self._current_file = None
         self.setWindowTitle(f"NODALAB — {os.path.basename(path)}")
@@ -703,46 +715,11 @@ class DocumentController:
         printer.setColorMode(
             QPrinter.ColorMode.Color if color_logo
             else QPrinter.ColorMode.GrayScale)
-        default_printer = QPrinterInfo.defaultPrinterName()
-        if default_printer:
-            printer.setPrinterName(default_printer)
-
-        preview = QDialog(self._window)
-        preview.setWindowTitle(self.tr("Print Preview"))
-        preview.resize(900, 700)
-        preview.setMinimumSize(720, 560)
-        preview_layout = QVBoxLayout(preview)
-        preview_widget = ResponsivePrintPreview(printer, preview)
-        preview_widget.setZoomMode(QPrintPreviewWidget.ZoomMode.FitInView)
-        preview_widget.paintRequested.connect(
-            lambda target_printer: self._render_print_pages(
-                scenes,
-                target_printer,
-                monochrome=True))
-        preview_widget.resized.connect(
-            lambda: preview_widget.setZoomMode(
-                QPrintPreviewWidget.ZoomMode.FitInView))
-        preview_layout.addWidget(preview_widget, 1)
-
-        buttons = QDialogButtonBox(preview)
-        buttons.addButton(
-            self.tr("Cancel"), QDialogButtonBox.ButtonRole.RejectRole)
-        buttons.addButton(
-            self.tr("Print"), QDialogButtonBox.ButtonRole.AcceptRole)
-        buttons.accepted.connect(preview.accept)
-        buttons.rejected.connect(preview.reject)
-        preview_layout.addWidget(buttons)
-
-        if preview.exec() != QDialog.DialogCode.Accepted:
-            return
-
-        print_dialog = QPrintDialog(printer, self._window)
-        if print_dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        self._render_print_pages(
-            scenes,
-            printer,
-            monochrome=True)
+        printer.setFullPage(True)
+        title = os.path.basename(self._current_file) if self._current_file else 'NODALAB'
+        print_document(self._window, printer,
+                       lambda target: self._render_print_pages(scenes, target),
+                       title, page_count=len(scenes))
 
     def _render_print_page(self, scene: CircuitScene, printer: QPrinter):
         self._render_print_pages(
@@ -754,9 +731,11 @@ class DocumentController:
             return
         painter = QPainter()
         if not painter.begin(printer):
-            self.statusBar().showMessage(self.tr("Could not start printing"))
-            return
+            raise RuntimeError(self.tr("Could not start printing"))
 
+        first, last = printer.fromPage(), printer.toPage()
+        if first and last:
+            scenes = scenes[first - 1:last]
         try:
             for index, scene in enumerate(scenes):
                 old_paper_visible = scene.paper_visible
@@ -784,7 +763,7 @@ class DocumentController:
                     scene.set_paper_visible(old_paper_visible)
                     scene.set_title_block_visible(old_title_block_visible)
                     scene.set_print_mode(old_print_mode, old_print_monochrome)
-                if index < len(scenes) - 1:
-                    printer.newPage()
+                if index < len(scenes) - 1 and not printer.newPage():
+                    raise RuntimeError(self.tr("Could not print the next page"))
         finally:
             painter.end()

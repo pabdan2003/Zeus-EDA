@@ -35,6 +35,7 @@ The schematic editor integrates a multimeter, two-channel oscilloscope, and func
 - **Transient analysis** — adaptive time steps with LTE error control for linear and nonlinear analog circuits.
 - **Digital engine** — event-driven binary simulation with propagation delays.
 - **Mixed signal** — internal bridges couple shared analog and digital nodes during co-simulation.
+- **Optional MCU simulation** — [RP2040 scripts and four AVR board profiles](docs/microcontroller-simulation.md).
 
 ### Components available from the editor
 

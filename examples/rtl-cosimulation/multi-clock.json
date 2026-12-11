@@ -1,0 +1,15 @@
+{
+  "top": "multi_clock",
+  "sources": ["multi_clock.sv"],
+  "clocks": [
+    {"port": "fast_clk", "half_period_ps": 100000},
+    {"port": "slow_clk", "half_period_ps": 250000}
+  ],
+  "voltage": 3.3,
+  "threshold": 1.65,
+  "ports": [
+    {"name": "data_in", "direction": "input", "nets": ["DIN"]},
+    {"name": "fast_q", "direction": "output", "nets": ["FAST"]},
+    {"name": "slow_q", "direction": "output", "nets": ["SLOW"]}
+  ]
+}
