@@ -15,11 +15,11 @@ def _reader():
 
 
 def inspect_exchange(content, kind):
-    if kind not in ('vcd', 'gds'):
+    if kind not in ('vcd', 'gds', 'layout'):
         raise ValueError('Unknown EDA file format.')
     if len(content) > 64 * 1024 * 1024:
         raise ValueError('The inspector accepts files up to 64 MiB.')
-    args = (int(kind == 'gds'), content, len(content))
+    args = (('vcd', 'gds', 'layout').index(kind), content, len(content))
     inspect = _reader()
     size = inspect(*args, None, 0)
     if size <= 0:
@@ -31,3 +31,22 @@ def inspect_exchange(content, kind):
     if 'error' in result:
         raise ValueError(result['error'])
     return result['data']
+
+
+def write_layout(original, cells):
+    """Keep the original stream as an immutable baseline for repeated edits."""
+    from datetime import datetime
+    edits = {'cells': {name: cell['shapes'] for name, cell in cells.items()},
+             'timestamp': datetime.now().timetuple()[:6]}
+    packet = len(original).to_bytes(4, 'big') + original + json.dumps(edits, separators=(',', ':')).encode()
+    writer = _reader()
+    size = writer(3, packet, len(packet), None, 0)
+    if size <= 0:
+        raise ValueError('GDSII encoding failed')
+    result = c.create_string_buffer(size)
+    if writer(3, packet, len(packet), result, size) != size:
+        raise ValueError('GDSII encoding failed')
+    report = inspect_exchange(result.raw, 'layout')
+    if report['missing'] or report['cyclic']:
+        raise ValueError('Invalid GDSII hierarchy')
+    return result.raw

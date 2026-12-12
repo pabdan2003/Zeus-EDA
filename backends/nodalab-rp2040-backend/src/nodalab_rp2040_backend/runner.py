@@ -1,6 +1,8 @@
 """Runner cooperativo para firmware MicroPython sencillo."""
 from __future__ import annotations
 
+from collections import deque
+from queue import Empty, Queue
 import ast
 import builtins
 import sys
@@ -11,7 +13,7 @@ from .micropython_api import ExecutionStopped, MicroPythonApi
 
 _ALLOWED_MODULES = frozenset({"machine", "time", "utime"})
 _FORBIDDEN_NAMES = frozenset({
-    "__import__", "compile", "eval", "exec", "input", "open",
+    "__import__", "compile", "eval", "exec", "open",
 })
 _BUILTIN_NAMES = (
     "__build_class__", "abs", "all", "any", "AssertionError", "bool",
@@ -57,6 +59,33 @@ class MicroPythonRunner:
         self.error = None
         self._stop_event = threading.Event()
         self._thread = None
+        self.serial_ports = (0,)
+        self._console = deque(maxlen=8192)
+        self._lock = threading.Lock()
+        self._input = Queue(128)
+
+    def serial_read(self, port):
+        with self._lock:
+            return bytes(self._console)
+
+    def serial_send(self, port, data):
+        if not self.running or self._input.full():
+            return False
+        self._input.put_nowait(data.decode('utf-8', errors='replace').rstrip('\r\n'))
+        return True
+
+    def _print(self, *args, sep=' ', end='\n', flush=False):
+        with self._lock:
+            self._console.extend((sep.join(map(str, args)) + end).encode('utf-8'))
+
+    def _read_line(self, prompt=''):
+        self._print(prompt, end='')
+        while not self._stop_event.is_set():
+            try:
+                return self._input.get(timeout=.05)
+            except Empty:
+                pass
+        raise ExecutionStopped('Console stopped')
 
     @property
     def running(self) -> bool:
@@ -71,6 +100,7 @@ class MicroPythonRunner:
         _FirmwareValidator().visit(tree)
         self.stop()
         self.error = None
+        self._input = Queue(128)
         self._stop_event.clear()
         self.api = MicroPythonApi(self.runtime, self._stop_event)
         self._thread = threading.Thread(
@@ -122,5 +152,6 @@ class MicroPythonRunner:
             return api.import_module(name)
 
         safe = {name: getattr(builtins, name) for name in _BUILTIN_NAMES}
+        safe.update(print=self._print, input=self._read_line)
         safe["__import__"] = importer
         return safe

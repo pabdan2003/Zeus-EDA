@@ -303,7 +303,11 @@ def test_rp2040_firmware_stays_with_component_and_simulate_runs_it():
         runner = pico.external_firmware_runner
         assert runner is not None
         assert runner.wait(1)
-        QTest.qWait(50)
+        # Firmware events arrive through the Qt queue and a deferred DC refresh.
+        for _ in range(100):
+            if led.led_on:
+                break
+            QTest.qWait(10)
         assert runner.error is None
         assert led.led_on
         assert window.simulation._sim_timer.isActive()

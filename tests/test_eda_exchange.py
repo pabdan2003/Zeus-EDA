@@ -53,6 +53,20 @@ def test_gds_hierarchy_counts_repeated_refs_and_layers():
     stream = record(2, 6, b'LAB\0') + record(3, 5, gds_real(.001) + gds_real(1e-9))
     stream += child + top + record(4, 0)
     result = inspect_exchange(stream, 'gds')
+    layout = inspect_exchange(stream, 'layout')
+    cells = {cell['name']: cell for cell in layout['cells']}
+    assert cells['CELL']['shapes'][0]['layer'] == [42, 7]
+    array = cells['TOP']['shapes'][1]
+    assert (array['cols'], array['rows']) == (2, 3)
+    from nodalab.ui.silicon import geometry
+    array['xy'] = [[10, 20], [20, 20], [10, 50]]
+    array['angle'] = 90
+    array['mirror'] = True
+    paths = list(geometry(cells, 'TOP'))
+    assert len(paths) == 7
+    last = paths[-1][1].boundingRect()
+    assert (last.x(), last.y(), last.width(), last.height()) == pytest.approx((15, 40, 1, 1))
+
     assert result['dbu_m'] == pytest.approx(1e-9)
     assert result['top'] == ['TOP'] and not result['missing'] and not result['cyclic']
     assert result['cells'][0]['layers'] == [[42, 7, 1]]

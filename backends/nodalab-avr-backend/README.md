@@ -4,10 +4,10 @@ Four optional, independently named board profiles. The schematic symbols use con
 
 | Display name | MCU | Schematic contacts | Distinguishing capabilities |
 |---|---|---:|---|
-| AVR 328P Standard | ATmega328P | 38 | 32 main-header contacts including the duplicated I²C pair; 6 target ICSP contacts |
-| AVR 328P Compact | ATmega328P | 30 | DIP-style main header; A6/A7 are analog-only; no separate ICSP symbol contacts |
-| AVR 2560 Extended | ATmega2560 | 92 | 86 main-header contacts, including duplicated I²C, 70 numeric GPIO IDs and 16 ADC channels; 6 target ICSP contacts |
-| AVR 32U4 USB | ATmega32U4 | 38 | 32 main-header contacts plus 6 target ICSP contacts, including its SPI connections; A6–A11 alias pins on the digital header |
+| Core 328P (pinout Uno R3) | ATmega328P | 38 | 32 main-header contacts including the duplicated I²C pair; 6 target ICSP contacts |
+| Mini 328P (pinout Nano clásico) | ATmega328P | 36 | 30 edge pins plus 6 ICSP contacts; A6/A7 are analog-only |
+| Max 2560 (pinout Mega 2560 R3) | ATmega2560 | 92 | 86 main-header contacts, including duplicated I²C, 70 numeric GPIO IDs and 16 ADC channels; 6 target ICSP contacts |
+| USB 32U4 (pinout Leonardo) | ATmega32U4 | 38 | 32 main-header contacts plus 6 target ICSP contacts, including its SPI connections; A6–A11 alias pins on the digital header |
 
 All four specify nominal 5 V GPIO logic and a 16 MHz device clock.
 In the board data, `gpio` is a logical programming pin number, not the package or schematic contact number. `port` and `bit` locate the MCU GPIO register connection; `adc_channel` is the ADC input selector. The Compact profile routes A6/A7 by logical input IDs 20/21, without exposing them as digital I/O. The USB profile includes internal D17 only in MCU metadata.

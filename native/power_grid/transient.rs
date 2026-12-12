@@ -8,7 +8,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-const BOLTZMANN_EV_PER_K: f64 = 8.617_333_262e-5;
+use super::calibration::{KB, Model, Package};
+pub(super) fn scale(tc: f64, k: f64) -> Result<f64, String> {
+    if !(233.15..=398.15).contains(&k) {
+        return Err("Temperature outside SG13G2 TCR data (-40 to 125 C)".into());
+    }
+    Ok(1. + tc * (k - 300.))
+}
 
 #[derive(Deserialize)]
 pub(super) struct Capacitor {
@@ -35,6 +41,8 @@ pub(super) struct Electromigration {
 
 #[derive(Deserialize)]
 struct Frame {
+    #[serde(default)]
+    extra_power_w: f64,
     steps: usize,
     loads_a: BTreeMap<String, f64>,
 }
@@ -42,7 +50,10 @@ struct Frame {
 #[derive(Deserialize)]
 pub(super) struct Config {
     step_s: f64,
-    ambient_k: f64,
+    package: Option<Package>,
+    #[serde(default)]
+    pub(super) sg13g2_tcr: bool,
+    pub(super) ambient_k: f64,
     max_temperature_k: Option<f64>,
     #[serde(default)]
     capacitors: Vec<Capacitor>,
@@ -54,7 +65,9 @@ pub(super) struct Config {
 struct Metrics {
     peak_density: f64,
     peak_current_a: f64,
+    mean_abs_a: f64,
     density_square_seconds: f64,
+    local_rise: f64,
     temperature_k: f64,
     peak_k: f64,
     relative_damage_seconds: f64,
@@ -127,17 +140,29 @@ pub(super) fn run(
             }
         }
     }
-    let factor = if count > 0 {
-        Some(
-            SparseColMat::<usize, f64>::try_new_from_triplets(count, count, &conductance)
-                .map_err(|_| "Cannot assemble transient power grid")?
-                .sp_lu()
-                .map_err(|_| "Singular transient power grid")?,
-        )
-    } else {
-        None
+    let factorize = |stamps: &[Triplet<usize, usize, f64>]| -> Result<_, String> {
+        Ok(if count > 0 {
+            Some(
+                SparseColMat::<usize, f64>::try_new_from_triplets(count, count, stamps)
+                    .map_err(|_| "Cannot assemble transient power grid")?
+                    .sp_lu()
+                    .map_err(|_| "Singular transient power grid")?,
+            )
+        } else {
+            None
+        })
     };
-
+    let mut factor = factorize(&conductance)?;
+    let mut package = cfg
+        .package
+        .as_ref()
+        .map(|p| p.fit(cfg.step_s))
+        .transpose()?;
+    let mut junction = cfg.ambient_k;
+    let mut junction_trace = vec![junction];
+    let mut models = Vec::new();
+    let mut tcr = Vec::new();
+    let mut resistance = Vec::new();
     let mut metrics = Vec::with_capacity(grid.segments.len());
     let mut branches = Vec::with_capacity(grid.segments.len());
     for s in &grid.segments {
@@ -160,6 +185,36 @@ pub(super) fn run(
         }) {
             return Err(format!("Invalid reliability model {} → {}", s.a, s.b));
         }
+        let model = match (&s.sg13g2_stress, &s.electromigration) {
+            (Some(_), Some(_)) => return Err("Choose one electromigration model".into()),
+            (Some(data), None) => Some(
+                data.fit(
+                    s.sg13g2_limit_a()
+                        .ok_or("Stress data require SG13G2 geometry")?,
+                )?,
+            ),
+            (None, Some(e)) => Some(Model {
+                activation_ev: e.activation_ev,
+                current_exponent: e.current_exponent,
+                reference_k: e.reference_k,
+                reference_a: e.reference_a_per_cm2 * (s.area_um2.unwrap() * 1e-8),
+                reference_life_hours: e.reference_life_hours,
+                min_life_hours: e.min_life_hours,
+                report: Value::Null,
+            }),
+            _ => None,
+        };
+        if model.as_ref().is_some_and(|e| !positive(e.reference_a)) {
+            return Err("Invalid reference current".into());
+        }
+        models.push(model);
+        tcr.push(
+            s.sg13g2
+                .as_ref()
+                .filter(|_| cfg.sg13g2_tcr)
+                .and_then(|g| g.tcr()),
+        );
+        resistance.push(s.ohms);
         metrics.push(Metrics {
             temperature_k: cfg.ambient_k,
             peak_k: cfg.ambient_k,
@@ -172,6 +227,11 @@ pub(super) fn run(
         branches.push((s, index(&s.a)?, index(&s.b)?, acceleration));
     }
 
+    let feedback = tcr.iter().any(Option::is_some);
+    if cfg.sg13g2_tcr && !feedback {
+        return Err("SG13G2 TCR requires identified metal wires".into());
+    }
+    let base = conductance.len();
     let at = |drops: &Mat<f64>, i: Option<usize>| i.map_or(0.0, |i| drops[(i, 0)]);
     let mut probes = probes;
     for (i, values) in probes.values_mut() {
@@ -182,6 +242,9 @@ pub(super) fn run(
     let mut worst_step = 0;
     let mut step = 0;
     for frame in &cfg.frames {
+        if frame.extra_power_w < 0. || (frame.extra_power_w != 0. && package.is_none()) {
+            return Err("Extra power requires a package and nonnegative watts".into());
+        }
         if frame.steps == 0 {
             return Err("Transient frames must contain at least one step".into());
         }
@@ -206,6 +269,34 @@ pub(super) fn run(
                     rhs[(j, 0)] -= charge_over_step;
                 }
             }
+            // Explicit electrothermal coupling: temperatures at the start of each interval.
+            if feedback && step > 1 {
+                conductance.truncate(base);
+                let mut changed = false;
+                for (idx, (s, a, b, _)) in branches.iter().enumerate() {
+                    if let Some(tc) = tcr[idx] {
+                        let r = s.ohms * scale(tc, metrics[idx].temperature_k)?
+                            / scale(tc, cfg.ambient_k)?;
+                        if !positive(r) || !positive(1. / r) {
+                            return Err("Invalid temperature-dependent resistance".into());
+                        }
+                        changed |= r != resistance[idx];
+                        resistance[idx] = r;
+                        let delta = 1. / r - 1. / s.ohms;
+                        for (this, other) in [(*a, *b), (*b, *a)] {
+                            if let Some(i) = this {
+                                conductance.push(Triplet::new(i, i, delta));
+                                if let Some(j) = other {
+                                    conductance.push(Triplet::new(i, j, -delta));
+                                }
+                            }
+                        }
+                    }
+                }
+                if changed {
+                    factor = factorize(&conductance)?;
+                }
+            }
             drops = factor
                 .as_ref()
                 .map_or_else(|| Mat::zeros(0, 1), |lu| lu.solve(&rhs));
@@ -221,32 +312,48 @@ pub(super) fn run(
             for (i, values) in probes.values_mut() {
                 values.push(at(&drops, *i));
             }
-            for ((s, a, b, response), m) in branches.iter().zip(&mut metrics) {
-                let current = (at(&drops, *b) - at(&drops, *a)) / s.ohms;
+            let amps =
+                |i: usize| (at(&drops, branches[i].2) - at(&drops, branches[i].1)) / resistance[i];
+            if let Some(p) = &mut package {
+                let power = frame.extra_power_w
+                    + resistance
+                        .iter()
+                        .enumerate()
+                        .map(|(i, r)| amps(i).powi(2) * r)
+                        .sum::<f64>();
+                junction = cfg.ambient_k + p.advance(power);
+                if !junction.is_finite() {
+                    return Err("Package temperature overflow".into());
+                }
+                junction_trace.push(junction);
+            }
+            for (i, ((s, _, _, response), m)) in branches.iter().zip(&mut metrics).enumerate() {
+                let current = amps(i);
                 m.peak_current_a = m.peak_current_a.max(current.abs());
+                m.mean_abs_a += (current.abs() - m.mean_abs_a) / step as f64;
                 let previous_k = m.temperature_k;
                 if let (Some(t), Some(alpha)) = (&s.thermal, response) {
-                    let steady_k =
-                        cfg.ambient_k + (current * current * s.ohms) * t.resistance_k_per_w;
-                    m.temperature_k += (steady_k - m.temperature_k) * alpha;
-                    m.peak_k = m.peak_k.max(m.temperature_k);
+                    let steady = current * current * resistance[i] * t.resistance_k_per_w;
+                    m.local_rise += (steady - m.local_rise) * alpha;
                 }
+                m.temperature_k = junction + m.local_rise;
+                if let Some(tc) = tcr[i] {
+                    scale(tc, m.temperature_k)?;
+                }
+                m.peak_k = m.peak_k.max(m.temperature_k);
                 if let Some(area) = s.area_um2 {
                     let density = current.abs() / (area * 1e-8);
                     m.peak_density = m.peak_density.max(density);
                     m.density_square_seconds += density * density * cfg.step_s;
-                    if let Some(e) = &s.electromigration {
-                        // Absolute current gives a conservative estimate for reversing waveforms.
+                }
+                if let Some(e) = &models[i] {
+                    if current != 0. {
                         let midpoint_k = (previous_k + m.temperature_k) * 0.5;
-                        let activation = (e.activation_ev / BOLTZMANN_EV_PER_K)
-                            * (1.0 / e.reference_k - 1.0 / midpoint_k);
-                        let rate = if density == 0.0 {
-                            0.0
-                        } else {
-                            (e.current_exponent * (density / e.reference_a_per_cm2).ln()
-                                + activation)
-                                .exp()
-                        };
+                        let activation =
+                            (e.activation_ev / KB) * (1. / e.reference_k - 1. / midpoint_k);
+                        let rate = (e.current_exponent * (current.abs().ln() - e.reference_a.ln())
+                            + activation)
+                            .exp();
                         m.relative_damage_seconds += rate * cfg.step_s;
                     }
                 }
@@ -265,25 +372,27 @@ pub(super) fn run(
     let segments: Vec<_> = branches
         .iter()
         .zip(&metrics)
-        .map(|((s, _, _, _), m)| {
-            let thermal = s.thermal.as_ref().map(|_| {
+        .enumerate().map(|(i,((s, _, _, _), m))| {
+            let thermal = (s.thermal.is_some()||package.is_some()).then(|| {
                 json!({
                     "peak_k": m.peak_k, "final_k": m.temperature_k,
                     "exceeds_limit": cfg.max_temperature_k.map(|limit| m.peak_k > limit)
                 })
             });
-            let electromigration = s.electromigration.as_ref().map(|model| {
+            let electromigration = models[i].as_ref().map(|model| {
                 let rate = m.relative_damage_seconds / duration;
                 let life = positive(rate).then(|| model.reference_life_hours / rate);
-                json!({"damage_rate_relative_to_reference": rate,
+                json!({"fit":model.report,"damage_rate_relative_to_reference": rate,
                 "estimated_life_hours_if_waveform_repeats": life.filter(|hours| hours.is_finite()),
                 "life_below_limit": model.min_life_hours.map(|limit|
                     life.is_some_and(|hours| hours < limit))})
             });
             let sg13g2 = s.sg13g2_limit_a().map(|limit| json!({
-            "limit_a": limit, "exceeds_at_105_c": m.peak_current_a > limit,
+            "limit_a": limit, "mean_abs_a":m.mean_abs_a,"mean_abs_exceeds_at_105_c":m.mean_abs_a>limit, "exceeds_at_105_c": m.peak_current_a > limit,
             "temperature_above_rating": m.peak_k > 378.15,
-            "segment_temperature_modelled": s.thermal.is_some()
+            "segment_temperature_modelled": s.thermal.is_some()||package.is_some(),
+            "tcr_per_k":tcr[i],"rating_years":11,"failure_fraction_bound":0.0001,
+            "final_ohms":tcr[i].map(|tc|s.ohms*(1.+tc*(m.temperature_k-300.))/(1.+tc*(cfg.ambient_k-300.)))
         }));
         json!({"a": s.a, "b": s.b, "peak_current_a": m.peak_current_a, "sg13g2": sg13g2, "peak_a_per_cm2": s.area_um2.map(|_| m.peak_density),
             "rms_a_per_cm2": s.area_um2.map(|_| (m.density_square_seconds / duration).sqrt()),
@@ -292,7 +401,7 @@ pub(super) fn run(
         })
         .collect();
     Ok(
-        json!({"step_s": cfg.step_s, "samples": steps + 1, "ambient_k": cfg.ambient_k,
+        json!({"package":package.map(|p|json!({"fit":p.report,"junction_k":junction_trace})),"step_s": cfg.step_s, "samples": steps + 1, "ambient_k": cfg.ambient_k,
         "worst_drop_v": worst, "worst_drop_time_s": worst_step as f64 * cfg.step_s,
         "drop_exceeds_limit": grid.max_drop_v.map(|limit| worst > limit),
         "probe_drop_v": probes.into_iter().map(|(name, (_, values))| (name, values)).collect::<BTreeMap<_, _>>(),

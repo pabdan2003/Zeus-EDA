@@ -99,6 +99,17 @@ fn default_timeout() -> u64 {
 }
 
 pub(crate) fn physical(text: &str) -> Result<Value, String> {
+    let cfg: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    if let Some(period) = cfg.get("ppa_period_ns") {
+        if !period.as_f64().is_some_and(|p| p > 0.) {
+            return Err("Invalid PPA period".into());
+        }
+        return crate::ppa::optimize(cfg);
+    }
+    implementation(text, "base")
+}
+
+pub(crate) fn implementation(text: &str, mode: &str) -> Result<Value, String> {
     let flow: Physical = serde_json::from_str(text).map_err(|e| e.to_string())?;
     dir(&flow.work)?;
     let flow_dir = flow.orfs.join("flow");
@@ -130,6 +141,25 @@ pub(crate) fn physical(text: &str) -> Result<Value, String> {
             .current_dir(flow_dir)
             .arg(format!("DESIGN_CONFIG={}", config.display()))
             .arg(format!("WORK_HOME={}", flow.work.display()))
+            .args(match mode {
+                "hierarchy" => &[
+                    "SYNTH_HIERARCHICAL=1",
+                    "SYNTH_MINIMUM_KEEP_SIZE=1",
+                    "GPL_ROUTABILITY_DRIVEN=1",
+                ][..],
+                "area" => &[
+                    "ABC_AREA=1",
+                    "PLACE_DENSITY=0.50",
+                    "GPL_ROUTABILITY_DRIVEN=1",
+                ],
+                "spread" => &[
+                    "PLACE_DENSITY=0.35",
+                    "GPL_ROUTABILITY_DRIVEN=1",
+                    "GPL_TIMING_DRIVEN=1",
+                    "HOLD_SLACK_MARGIN=0.05",
+                ],
+                _ => &[],
+            })
             .args(["FLOW_VARIANT=base", "finish"]),
         flow.timeout.clamp(1, 7200),
     )?;

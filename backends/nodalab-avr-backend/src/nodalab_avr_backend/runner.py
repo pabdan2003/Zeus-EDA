@@ -1,6 +1,7 @@
 """Run AVR instruction simulation in a separate, fixed-protocol simavr process."""
 from __future__ import annotations
 
+from collections import deque
 from pathlib import Path
 import os
 from queue import Empty, Queue
@@ -30,6 +31,25 @@ class AvrRunner:
         self._process = None
         self._steps = Queue(maxsize=1)
         self.stepped = False
+        chip = runtime.board_definition['mcu']
+        self.serial_ports = ((1,) if chip == 'atmega32u4' else
+                             (0, 1, 2, 3) if chip == 'atmega2560' else (0,))
+        self._tx = {i: deque(maxlen=8192) for i in self.serial_ports}
+        self._rx = {i: Queue(1024) for i in self.serial_ports}
+        self.serial_available = False
+        self._serial_lock = threading.Lock()
+
+    def serial_read(self, port):
+        with self._serial_lock:
+            return bytes(self._tx[port])
+
+    def serial_send(self, port, data):
+        queue = self._rx[port]
+        if not self.running or not self.serial_available or queue.qsize()+len(data)>queue.maxsize:
+            return False
+        for byte in data:
+            queue.put_nowait(byte)
+        return True
 
     @property
     def running(self):
@@ -47,6 +67,8 @@ class AvrRunner:
         self.error = None
         self._steps = Queue(maxsize=1)
         self.stepped = stepped
+        self.serial_available = False
+        self._rx = {i: Queue(1024) for i in self.serial_ports}
         self._done.clear()
         self._thread = threading.Thread(target=self._run, args=(helper, chip, image.data),
                                         name='Nodalab AVR', daemon=True)
@@ -85,7 +107,11 @@ class AvrRunner:
     def _exchange(self, process, hz):
         if not process.stdin or not process.stdout:
             raise RuntimeError('Failed to open AVR simulator pipes.')
-        if process.stdout.readline(128).strip() != 'READY':
+        greeting = process.stdout.readline(128).strip()
+        self.serial_available = greeting == 'READY UART'
+        paused = set(self.serial_ports)
+        last_supply = None
+        if greeting not in ('READY', 'READY UART'):
             raise RuntimeError('AVR simulator could not initialize this board.')
         last_inputs, last_adc = {}, {}
         # 5 ms emulated CPU slices, running in a worker. This is not a scope.
@@ -100,13 +126,23 @@ class AvrRunner:
             started = time.monotonic()
             values, adc = self.runtime.snapshot_inputs()
             commands = []
+            supply = getattr(self.runtime, 'supply_mv', 5000) if self.serial_available else 5000
+            rails = supply, getattr(self.runtime, 'reference_mv', 5000)
+            if self.serial_available:
+                if rails != last_supply:
+                    commands.append(f'V {supply} {rails[1]}\n')
+                    last_adc = {}
+                    last_supply = rails
+                for channel, queue in self._rx.items():
+                    if channel not in paused and not queue.empty():
+                        commands.append(f'U {channel} {queue.get_nowait()}\n')
             for gpio, value in values.items():
                 if last_inputs.get(gpio) != value:
                     pin = self.runtime.pins[gpio]
                     commands.append(f"I {pin['port']} {pin['bit']} {value}\n")
             for channel, value in adc.items():
                 if last_adc.get(channel) != value:
-                    commands.append(f'A {channel} {round(value * 5000 / 1023)}\n')
+                    commands.append(f'A {channel} {round(value * supply / 1023)}\n')
             last_inputs, last_adc = values, adc
             commands.append('T\n' if request is not None else f'S {cycles}\n')
             timestamp = None
@@ -114,7 +150,7 @@ class AvrRunner:
             process.stdin.write(''.join(commands))
             process.stdin.flush()
             for _ in range(32):
-                line = process.stdout.readline(128).strip()
+                line = process.stdout.readline(8210).strip()
                 if line == 'DONE':
                     break
                 if line.startswith('P '):
@@ -124,6 +160,13 @@ class AvrRunner:
                         self.runtime.port_snapshot(*snapshot)
                     else:
                         snapshots.append(snapshot)
+                elif line.startswith('U '):
+                    _, channel, blocked, *payload = line.split()
+                    channel = int(channel)
+                    (paused.add if int(blocked) else paused.discard)(channel)
+                    if payload:
+                        with self._serial_lock:
+                            self._tx[channel].extend(bytes.fromhex(payload[0]))
                 elif line.startswith('C ') and request is not None:
                     timestamp = int(line[2:])
                 elif self._done.is_set():

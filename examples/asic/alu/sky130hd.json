@@ -1,0 +1,8 @@
+{
+  "orfs": "~/.nodalab/eda/orfs",
+  "revision": "122fe36e0a435d654791eea9ac736360b24ab3b3",
+  "design_config": "sky130hd/config.mk",
+  "platform": "sky130hd",
+  "design": "alu",
+  "make": "~/.nodalab/bin/nodalab-orfs-make"
+}

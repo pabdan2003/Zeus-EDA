@@ -76,7 +76,11 @@ fn klayout(
         flow.work.join(format!("{name}.log")).to_string_lossy(),
     );
     with_switch(&mut command, "threads", "2");
-    with_switch(&mut command, "run_mode", "deep");
+    with_switch(
+        &mut command,
+        "run_mode",
+        if flow.drc == "core" { "flat" } else { "deep" },
+    );
     Ok((command, report))
 }
 

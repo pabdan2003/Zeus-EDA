@@ -288,7 +288,25 @@ class ComponentItem(QGraphicsItem):
     def is_external_component(self) -> bool:
         return isinstance(getattr(self, 'external_definition', None), dict)
 
+    def _board_headers(self):
+        # Saved definitions without header_layout retain their original anchors.
+        layout = (self.external_definition or {}).get('header_layout')
+        if not isinstance(layout, dict) or layout.get('style') not in ('mini', 'dip', 'usb', 'max', 'pico'):
+            return None
+        left, right = layout.get('left'), layout.get('right')
+        if not isinstance(left, list) or not isinstance(right, list) or not left or len(left) != len(right):
+            return None
+        ids = left + right
+        if (not all(type(n) is int for n in ids)
+                or sorted(n for n in ids if n) != [p['number'] for p in self._external_board_pins()]):
+            return None
+        return layout
+
     def _external_board_geometry(self):
+        layout = self._board_headers()
+        if layout:
+            width = {'mini': 220, 'pico': 220, 'max': 340}.get(layout['style'], 300)
+            return width, (len(layout['left']) - 1) * GRID_SIZE + 36, GRID_SIZE, GRID_SIZE / 2
         pin_count = max(2, len(self._external_board_pins()))
         pins_per_side = (pin_count + 1) // 2
         pin_step = float(GRID_SIZE)
@@ -299,12 +317,23 @@ class ComponentItem(QGraphicsItem):
 
     def _external_board_y_offset(self) -> float:
         """Centra el patrón y conserva sus pines sobre la cuadrícula."""
-        pins_per_side = (len(self._external_board_pins()) + 1) // 2
+        layout = self._board_headers()
+        pins_per_side = len(layout['left']) if layout else (len(self._external_board_pins()) + 1) // 2
         return -GRID_SIZE / 2 if pins_per_side % 2 == 0 else 0.0
 
     def _external_board_pin_positions(self) -> list[QPointF]:
         pins = self._external_board_pins()
         body_width, _, pin_step, extension = self._external_board_geometry()
+        layout = self._board_headers()
+        if layout:
+            positions = {}
+            for side, sign in [('left', -1), ('right', 1)]:
+                rows = layout[side]
+                for row, number in enumerate(rows):
+                    if number:
+                        positions[number] = QPointF(sign * (body_width / 2 + extension),
+                                                    (row - len(rows) // 2) * pin_step)
+            return [positions[p['number']] for p in pins]
         side_count = (len(pins) + 1) // 2
         y0 = (-(side_count - 1) * pin_step / 2
               + self._external_board_y_offset())

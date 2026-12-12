@@ -95,6 +95,24 @@ def run():
             assert 0.0 in levels and any(abs(v-supply)<.02 for v in levels),(kind,levels,w.results_text.toPlainText())
             print(kind, 'actual circuit voltages (V):', levels, flush=True)
 
+            # Cycle the real board input through a labelled schematic connection.
+            name, nominal = ('VSYS', 3.) if kind == 'RP2040' else ('VIN', 9.)
+            index = next(i for i, p in enumerate(board._external_board_pins()) if p['name'] == name)
+            pin = board.all_pin_positions_scene()[index]
+            pos = pin + QPointF(-160 if pin.x() < 0 else 160, 0)
+            marker = w.scene.place_component('NET_LABEL_OUT', pos)
+            marker.sheet_label = 'VSOURCE'
+            wire(w.scene, board, index, marker, 0)
+            source = w.scene.place_component('V', QPointF(600, -220), value=nominal,
+                                             node1='0', node2='VSOURCE')
+            w.run_btn.click()
+            for level in (nominal, 0., nominal):
+                source.value = level
+                QTest.qWait(520)
+                assert runner.running == bool(level), (kind, level, board.board_status, runner.error)
+            w.run_btn.click()
+            print(kind, 'power cycle passed', flush=True)
+
         # Two physical instances of the same board must not share D13.
         w._clear_circuit()
         a, na = fixture(w,'AVR_328P_STANDARD',13,0,-400)

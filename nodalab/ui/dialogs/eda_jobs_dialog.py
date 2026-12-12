@@ -52,6 +52,8 @@ class EdaJobDialog(QDialog):
         self.folder = buttons.addButton(self.tr('Open output folder'), QDialogButtonBox.ButtonRole.ActionRole)
         self.folder.setEnabled(False)
         self.trace = buttons.addButton(self.tr('Open trace'), QDialogButtonBox.ButtonRole.ActionRole)
+        self.sim = buttons.addButton(self.tr('Simulate PEX…'), QDialogButtonBox.ButtonRole.ActionRole)
+        self.sim.hide()
         self.trace.hide()
         self.trace.clicked.connect(self._open_trace)
         layout.addWidget(buttons)
@@ -92,6 +94,15 @@ class EdaJobDialog(QDialog):
         elif 'status' in result:
             artifacts = result.get('artifacts', {k: result[k] for k in ('netlist', 'statistics') if result.get(k)})
             log = '\n'.join(artifacts.values()) + '\n\n' + self._reports([(self.windowTitle(), result['report'])])
+            if result.get('trials'):
+                rows = []
+                for t in result['trials']:
+                    mark = '✓' if result['selected'] == t['profile'] else ' '
+                    metrics = (f"{t['area_um2']:.2f} µm²   {1e6*t['watts']:.2f} µW   "
+                               f"setup {t['setup_ns']:.3f} ns   hold {t['hold_ns']:.3f} ns"
+                               if t['valid'] else '×')
+                    rows.append(f"{mark} {t['profile']}   {metrics}")
+                log = '\n'.join(rows) + '\n\n' + log
         elif 'worst_drop_v' in result:
             lines = [self.tr('Worst IR drop: {mv:.4g} mV').format(mv=result['worst_drop_v'] * 1000),
                      self.tr('Current-density violations: {count}').format(count=result['current_density_violations'])]
@@ -112,6 +123,10 @@ class EdaJobDialog(QDialog):
                 parts.append(('LVS', check['report']))
             if check := result['pex']:
                 state = self.tr('Extracted') if check['netlist'] else self.tr('Tool error')
+                if check['netlist']:
+                    from ..pex_preview import preview
+                    self.sim.clicked.connect(lambda _, path=check['netlist']: preview(self,path))
+                    self.sim.show()
                 lines.append(check["kpex"])
                 lines.append(f"PEX · {state} · R: {check['resistor_cards']} · C: {check['capacitor_cards']}")
                 parts.append(('PEX', check['report']))

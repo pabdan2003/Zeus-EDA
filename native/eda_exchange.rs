@@ -157,6 +157,7 @@ fn vcd(bytes: &[u8]) -> Result<Value, String> {
 
 #[derive(Default)]
 struct Cell {
+    shapes: Vec<Value>,
     name: String,
     layers: BTreeMap<(u16, u16), usize>,
     references: BTreeMap<String, usize>,
@@ -168,7 +169,16 @@ struct Element {
     layer: Option<u16>,
     datatype: u16,
     name: Option<String>,
+    label: Option<String>,
     xy: bool,
+    points: Vec<[i32; 2]>,
+    width: i32,
+    angle: f64,
+    mirror: bool,
+    scale: f64,
+    columns: usize,
+    cap: u16,
+    extensions: [i32; 2],
     repetitions: usize,
 }
 
@@ -194,7 +204,9 @@ fn gds_short(data: &[u8]) -> Result<u16, String> {
     ))
 }
 
-fn gds(mut bytes: &[u8]) -> Result<Value, String> {
+fn gds(mut bytes: &[u8], geometry: bool) -> Result<Value, String> {
+    let mut point_count = 0usize;
+    let mut shape_count = 0usize;
     let (mut library, mut unit, mut cells, mut cell, mut element, mut complete) = (
         None,
         None,
@@ -244,6 +256,8 @@ fn gds(mut bytes: &[u8]) -> Result<Value, String> {
                 element = Some(Element {
                     kind: *record,
                     repetitions: 1,
+                    columns: 1,
+                    scale: 1.,
                     ..Element::default()
                 })
             }
@@ -257,14 +271,58 @@ fn gds(mut bytes: &[u8]) -> Result<Value, String> {
                     .ok_or("GDSII datatype outside element")?
                     .datatype = gds_short(payload)?
             }
+            (15, 3) if geometry => {
+                element.as_mut().ok_or("Width outside element")?.width =
+                    i32::from_be_bytes(payload.try_into().map_err(|_| "Bad path width")?);
+            }
+            (26, 1) if geometry => {
+                let flags = gds_short(payload)?;
+                if flags & 6 != 0 {
+                    return Err("Absolute GDS transforms are not supported in the viewer".into());
+                }
+                element.as_mut().ok_or("Transform outside element")?.mirror = flags & 0x8000 != 0;
+            }
+            (27, 5) if geometry => {
+                let scale = gds_real(payload)?;
+                if !(1e-6..=1e6).contains(&scale) {
+                    return Err("Invalid GDS magnification".into());
+                }
+                element.as_mut().ok_or("Scale outside element")?.scale = scale;
+            }
+            (28, 5) if geometry => {
+                element.as_mut().ok_or("Rotation outside element")?.angle = gds_real(payload)?;
+            }
+            (48 | 49, 3) if geometry => {
+                element.as_mut().ok_or("Extension outside path")?.extensions
+                    [usize::from(*record - 48)] =
+                    i32::from_be_bytes(payload.try_into().map_err(|_| "Invalid path extension")?);
+            }
+            (33, 2) if geometry => {
+                element.as_mut().ok_or("Path type outside element")?.cap = gds_short(payload)?;
+            }
             (16, 3) => {
                 if payload.is_empty() || payload.len() % 8 != 0 {
                     return Err("Malformed GDSII coordinates".into());
                 }
-                element
+                let e = element
                     .as_mut()
-                    .ok_or("GDSII coordinates outside element")?
-                    .xy = true;
+                    .ok_or("GDSII coordinates outside element")?;
+                e.xy = true;
+                if geometry {
+                    point_count += payload.len() / 8;
+                    if point_count > 1_000_000 {
+                        return Err("Viewer limit of one million coordinates exceeded".into());
+                    }
+                    e.points = payload
+                        .chunks_exact(8)
+                        .map(|p| {
+                            [
+                                i32::from_be_bytes([p[0], p[1], p[2], p[3]]),
+                                i32::from_be_bytes([p[4], p[5], p[6], p[7]]),
+                            ]
+                        })
+                        .collect();
+                }
             }
             (17, 0) => {
                 let current = element
@@ -273,6 +331,36 @@ fn gds(mut bytes: &[u8]) -> Result<Value, String> {
                 let cell = cell.as_mut().ok_or("GDSII element outside cell")?;
                 if !current.xy {
                     return Err("Missing coordinates in GDSII element".into());
+                }
+                if geometry {
+                    shape_count += 1;
+                    if shape_count > 100_000 {
+                        return Err("Viewer limit of 100000 elements exceeded".into());
+                    }
+                    let n = current.points.len();
+                    match current.kind {
+                        10 | 11 => {
+                            if n != if current.kind == 10 { 1 } else { 3 } {
+                                return Err("Invalid reference coordinates".into());
+                            }
+                            cell.shapes.push(json!({"ref":current.name, "xy":current.points, "cols":current.columns,
+                                "rows":current.repetitions/current.columns,"mirror":current.mirror,
+                                "angle":current.angle,"scale":current.scale}));
+                        }
+                        8 | 45 if n >= 4 => cell.shapes.push(
+                            json!({"layer":[current.layer,current.datatype],"xy":current.points}),
+                        ),
+                        9 if n >= 2 && matches!(current.cap,0..=2 | 4) && current.width >= 0 => cell.shapes.push(
+                            json!({"layer":[current.layer,current.datatype],"xy":current.points,
+                                "width":current.width,"cap":current.cap,"extensions":current.extensions}),
+                        ),
+                        12 if n == 1 => cell.shapes.push(json!({
+                            "layer":[current.layer,current.datatype],"xy":current.points,
+                            "label": current.label.unwrap_or_default()
+                        })),
+                        21 => (),
+                        _ => return Err("Unsupported path or malformed GDS geometry".into()),
+                    }
                 }
                 if matches!(current.kind, 10 | 11) {
                     let target = current.name.ok_or("Missing referenced GDSII cell name")?;
@@ -284,6 +372,10 @@ fn gds(mut bytes: &[u8]) -> Result<Value, String> {
                     let layer = current.layer.ok_or("Missing layer in GDSII element")?;
                     *cell.layers.entry((layer, current.datatype)).or_default() += 1;
                 }
+            }
+            (25, 6) if geometry => {
+                element.as_mut().ok_or("GDSII text outside element")?.label =
+                    Some(String::from_utf8_lossy(payload).trim_end_matches(char::from(0)).to_string());
             }
             (18, 6) => {
                 element
@@ -297,10 +389,9 @@ fn gds(mut bytes: &[u8]) -> Result<Value, String> {
                 if count == 0 {
                     return Err("Invalid GDSII array size".into());
                 }
-                element
-                    .as_mut()
-                    .ok_or("GDSII array outside element")?
-                    .repetitions = count;
+                let e = element.as_mut().ok_or("GDSII array outside element")?;
+                e.columns = usize::from(gds_short(&payload[..2])?);
+                e.repetitions = count;
             }
             _ => {}
         }
@@ -337,9 +428,13 @@ fn gds(mut bytes: &[u8]) -> Result<Value, String> {
             }
         }
     }
-    let cells: Vec<_> = cells.values().map(|cell| json!({"name": cell.name,
+    let cells: Vec<_> = cells.values().map(|cell| {
+        let mut report = json!({"name": cell.name,
         "layers": cell.layers.iter().map(|(&(layer, datatype), &count)| (layer, datatype, count)).collect::<Vec<_>>(),
-        "references": cell.references})).collect();
+        "references": cell.references});
+        if geometry { report["shapes"] = json!(cell.shapes); }
+        report
+    }).collect();
     Ok(
         json!({"library": library.ok_or("Missing GDSII library name")?,
               "dbu_m": unit.ok_or("Missing GDSII database unit")?, "top": roots,
@@ -361,9 +456,17 @@ pub unsafe extern "C" fn nodalab_inspect_exchange_v1(
         return -1;
     }
     let bytes = unsafe { slice::from_raw_parts(input, size) };
+    if format == 3 {
+        let Ok(stream) = crate::layout_write::write(bytes) else { return -1; };
+        if !output.is_null() && capacity >= stream.len() {
+            unsafe { output.copy_from_nonoverlapping(stream.as_ptr(), stream.len()); }
+        }
+        return stream.len() as isize;
+    }
     let result = match format {
         0 => vcd(bytes),
-        1 => gds(bytes),
+        1 => gds(bytes, false),
+        2 => gds(bytes, true),
         _ => return -1,
     };
     let Ok(encoded) = serde_json::to_vec(&match result {

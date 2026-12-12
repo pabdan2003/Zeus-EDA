@@ -123,6 +123,10 @@ class ComponentPickerDialog(QDialog):
                 item = QListWidgetItem(line_icon('keypad'), label)
             else:
                 item = QListWidgetItem(f"{sym}   {label}" if sym else label)
+            if len(component) > 3 and isinstance(component[3], dict):
+                reference = component[3].get('pinout_reference')
+                if reference:
+                    item.setText(f"{item.text()}\n      Pinout · {reference}")
             item.setData(Qt.ItemDataRole.UserRole, ctype)
             self.list_widget.addItem(item)
         self.list_widget.currentRowChanged.connect(self._update_preview)

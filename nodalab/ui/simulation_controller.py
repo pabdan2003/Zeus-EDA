@@ -19,6 +19,7 @@ from nodalab.engine import (
     Resistor, VoltageSource, VoltageSourceAC, CurrentSource, MNASolver,
 )
 from nodalab.circuit_analyzer import CircuitAnalyzer, DEFAULT_STANDARD
+from nodalab.ui import board_power
 from nodalab.ui.digital_circuit import DigitalTick, digital_device, digital_net
 from nodalab.ui.items.component_item import ComponentItem
 from nodalab.ui.scene import build_engine_components_for_item, expand_subcircuits
@@ -166,7 +167,22 @@ class SimulationController:
 
     def _sample_external_inputs(self, voltages, pin_node):
         for item, runtime in tuple(self._window._external_runtimes.items()):
-            high = self._external_logic_voltage(item)
+            if getattr(item, 'board_status', 'Ready') != 'Ready':
+                continue
+            high = getattr(item, 'board_voltage', None) or self._external_logic_voltage(item)
+            ref = high
+            if (item.external_definition or {}).get('id') == board_power.PICO:
+                pins = {p['name']: pin_node.get(f'{item.name}__p{i}')
+                        for i, p in enumerate(item._external_board_pins(), 1)}
+                ref = voltages.get(pins.get('ADC_VREF'), high)
+                if callable(getattr(runtime, 'set_adc_input', None)) and ref > 0:
+                    runtime.set_adc_input(29, round(65535 * min(1., max(0., voltages.get(pins.get('VSYS'), 0.) / (3 * ref)))))
+                    runtime.set_input(24, int(voltages.get(pins.get('VBUS'), 0.) > 2.))
+            elif (item.external_definition or {}).get('id') in board_power.AVR:
+                aref = next((pin_node.get(f'{item.name}__p{i}') for i, p in
+                             enumerate(item._external_board_pins(), 1) if p['name'] == 'AREF'), None)
+                runtime.reference_mv = max(1, min(5500, round(1000 * voltages.get(aref, high))))
+                runtime.supply_mv = round(high * 1000)
             put = getattr(runtime, 'set_input', None)
             adc = getattr(runtime, 'set_adc_input', None)
             adc_pins = {p.get('gpio') for p in item._external_board_pins()
@@ -179,9 +195,9 @@ class SimulationController:
                     continue
                 if callable(put):
                     put(gpio, int(value >= high * 0.5))
-                if gpio in adc_pins and callable(adc):
+                if gpio in adc_pins and callable(adc) and ref > 0:
                     scale = getattr(runtime, 'adc_full_scale', 65535)
-                    adc(gpio, round(max(0.0, min(1.0, value / high)) * scale))
+                    adc(gpio, round(max(0.0, min(1.0, value / ref)) * scale))
 
     # ── Simulación automática ─────────────────────────────────────────────
     def _merge_all_sheets(self) -> Tuple[List[ComponentItem], Dict[str, str]]:
@@ -332,7 +348,7 @@ class SimulationController:
         elif flags.has_ac or oscillator_seed:
             self._start_live_transient(flags, pin_node, oscillator_seed)
             self._start_external_firmware()
-        elif flags.has_dc or flags.has_digital or external_run:
+        elif flags.has_dc or flags.has_digital or external_run or board_power.supplies(all_comps, pin_node):
             self._sim_running = True
             self._sim_mode    = 'dc_tick'
             self._sim_timer.setInterval(self._DC_TICK_MS)
@@ -346,6 +362,12 @@ class SimulationController:
                 "[!] No components were found to simulate.\n"
                 "Add components to the canvas and connect them to ground."))
 
+    def _update_supply_panel(self):
+        controller = getattr(self._window, '_external_component_controller', None)
+        update = getattr(getattr(controller, 'widget', None), 'update_supply', None)
+        if update:
+            update()
+
     def _stop_simulation(self):
         """Detiene la simulación y apaga todos los LEDs en todas las hojas."""
         self.stop_avr_step()
@@ -353,6 +375,7 @@ class SimulationController:
         self._external_event_epoch += 1
         self._external_refresh.stop()
         self._sim_running = False
+        self._update_supply_panel()
         self._sim_mode    = 'idle'
         self._digital_tick = DigitalTick()
         self._sim_timer.stop()
@@ -449,6 +472,8 @@ class SimulationController:
                 runner.start_firmware(image, stepped=True)
                 self._avr_step_item = item
             previous = self._run_simulation_dc(silent=True, rtl_drivers=rtl_drivers) or {}
+            if getattr(item, 'board_status', 'Ready') != 'Ready':
+                raise ValueError(f"{item.name}: {item.board_status}")
             stamp, ports = runner.step_instruction()
             hz = int(runtime.board_definition['clock_hz'])
             t, _ = cycle_time(hz, self._avr_cycles, stamp)
@@ -495,10 +520,12 @@ class SimulationController:
             raise ValueError(self.tr('The DC schematic could not be solved for RTL.'))
         return {'0': 0.0, **voltages}, pins
 
-    def _start_external_firmware(self):
+    def _start_external_firmware(self, only=None):
         self._window._configure_external_runtimes(self._sim_pin_node)
         started = False
         for item in self._external_firmware_items():
+            if only is not None and item is not only:
+                continue
             image = self._load_external_firmware(item)
             if image is None:
                 continue
@@ -521,6 +548,9 @@ class SimulationController:
                     reset()
                 # Seed inputs before launching firmware; this uses the same DC solver.
                 self._run_simulation_dc(silent=True)
+                item.board_waiting = getattr(item, 'board_status', 'Ready') != 'Ready'
+                if item.board_waiting:
+                    continue
                 generic_start = getattr(runner, 'start_firmware', None)
                 if callable(generic_start):
                     generic_start(image)
@@ -566,6 +596,19 @@ class SimulationController:
             self._sim_all_comps = all_comps
             self._sim_pin_node  = pin_node
             self._run_simulation_dc(silent=True)
+            for item in self._external_firmware_items():
+                if not getattr(item, 'external_firmware_path', ''):
+                    continue
+                runner = getattr(item, 'external_firmware_runner', None)
+                waiting = getattr(item, 'board_waiting', False)
+                if getattr(item, 'board_status', 'Ready') != 'Ready':
+                    if not waiting and runner is not None:
+                        runner.stop()
+                        self.forget_external_item(item)
+                        item.board_waiting = True
+                elif waiting:
+                    item.board_waiting = False
+                    self._start_external_firmware(only=item)
             for error in self._external_errors():
                 if error not in self._reported_external_errors:
                     self._reported_external_errors.add(error)
@@ -1391,10 +1434,15 @@ class SimulationController:
             except Exception as e:
                 errors.append(f"{item.name}: {e}")
 
+        boards = board_power.supplies(sim_comps, pin_node)
+        outputs = []
         # One driver per board instance and pin. GPIO HIGH follows the board voltage.
         # A small series impedance avoids singular matrices for multiple drivers.
         for i, ((item, gpio), ratio) in enumerate(self._external_gpio_values.items()):
             net = self.external_pin_nets(item, pin_node).get(gpio)
+            if item in boards and net:
+                outputs.append((item, net, ratio))
+                continue
             if item in sim_comps and net and net not in ('0', 'gnd', 'GND'):
                 driver = f"__nodalab_mcu_driver_{i}"
                 components.extend((
@@ -1466,7 +1514,7 @@ class SimulationController:
         ]
 
         errors.extend(self._external_errors())
-        if not components:
+        if not components and not boards:
             # Solo puertas digitales y LEDs en sus salidas: evaluar directo.
             # FIX: construir dc_voltages desde los LOGIC_STATE antes de
             # llamar a _evaluate_digital_gates. Sin esto, el diccionario
@@ -1507,15 +1555,24 @@ class SimulationController:
             self.results_text.setPlainText('\n'.join(out_pre) + "Simulando...")
             QApplication.processEvents()
 
-        result = self.solver.solve_dc(components)
+        result = (board_power.solve(self.solver, components, boards, outputs)
+                  if boards else self.solver.solve_dc(components))
+        if not result.get('success'):
+            for item in boards:
+                item.board_status = 'DC solve failed'
+                item.board_voltage = 0.
+        if boards:
+            self._update_supply_panel()
 
         # Mostrar resultados
         out = []
         if result['success']:
             out.append(self.tr("═══ DC ANALYSIS ═══\n"))
             out.append(self.tr("── Node voltages ──"))
+            for item in boards:
+                out.append(f'{item.name}: {item.board_status} · {item.board_voltage:.3f} V')
             for node, v in sorted(result['voltages'].items()):
-                if node.startswith(('__nodalab_mcu_driver_', '__nodalab_rtl_driver_')):
+                if node.startswith(('__nodalab_mcu_driver_', '__nodalab_rtl_driver_', '__nodalab_board_')):
                     continue
                 out.append(f"  V({node}) = {v:+.4f} V")
             if result.get('branch_currents'):

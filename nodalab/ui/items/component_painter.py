@@ -1879,6 +1879,15 @@ class ComponentPainter:
         width, height, _, _ = self._external_board_geometry()
         y_offset = self._external_board_y_offset()
         rect = QRectF(-width / 2, -height / 2 + y_offset, width, height)
+        layout = self._board_headers()
+        if layout:
+            from .board_symbol import draw_board
+            if isinstance(painter, _MonochromePainter):
+                painter.upright_text = False
+            draw_board(self, painter, pen_wire, rect, layout)
+            if isinstance(painter, _MonochromePainter):
+                painter.upright_text = True
+            return
         edge = QColor(COLORS['comp_sel'] if self.isSelected()
                       else COLORS['component'])
         painter.setPen(QPen(edge, 2))

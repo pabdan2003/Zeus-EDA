@@ -1,0 +1,113 @@
+{
+  "supply_v": 1.2,
+  "pads": [
+    "VDD"
+  ],
+  "loads_a": {
+    "X": 0,
+    "Y": 0
+  },
+  "segments": [
+    {
+      "a": "VDD",
+      "b": "X",
+      "ohms": 10,
+      "sg13g2": {
+        "layer": "Metal1",
+        "width_um": 0.26
+      },
+      "sg13g2_stress": {
+        "source": "Synthetic regression only",
+        "statistic": "synthetic median",
+        "fit": [
+          [
+            375,
+            0.0002,
+            346812.6853435
+          ],
+          [
+            375,
+            0.0004,
+            99595.7902866
+          ],
+          [
+            395,
+            0.0002,
+            112241.1172556
+          ],
+          [
+            395,
+            0.0004,
+            32232.7966886
+          ]
+        ],
+        "check": [
+          [
+            385,
+            0.0003,
+            93712.2392238
+          ]
+        ],
+        "max_error_factor": 1.01,
+        "min_life_hours": 10000
+      }
+    },
+    {
+      "a": "VDD",
+      "b": "Y",
+      "ohms": 5,
+      "sg13g2": {
+        "layer": "TopMetal2",
+        "width_um": 3
+      }
+    }
+  ],
+  "transient": {
+    "ambient_k": 365,
+    "step_s": 0.01,
+    "sg13g2_tcr": true,
+    "max_temperature_k": 378.15,
+    "probes": [
+      "X",
+      "Y"
+    ],
+    "package": {
+      "source": "Synthetic single pole only",
+      "theta_ja_k_per_w": 40,
+      "fit": [
+        [
+          0.5,
+          8.847968677
+        ],
+        [
+          1,
+          15.738773611
+        ],
+        [
+          2,
+          25.284822353
+        ]
+      ],
+      "check": [
+        [
+          3,
+          31.074793594
+        ]
+      ],
+      "max_error_k_per_w": 0.001
+    },
+    "frames": [
+      {
+        "steps": 200,
+        "loads_a": {
+          "X": 0.0003
+        },
+        "extra_power_w": 0.5
+      },
+      {
+        "steps": 200,
+        "loads_a": {}
+      }
+    ]
+  }
+}

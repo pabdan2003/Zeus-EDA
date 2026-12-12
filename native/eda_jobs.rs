@@ -164,6 +164,7 @@ pub unsafe extern "C" fn nodalab_run_eda_job_v1(kind: u8, input: *const c_char) 
         2 => crate::physical_flow::synthesize(text),
         3 => crate::physical_flow::physical(text),
         4 => crate::power_grid::analyze(text),
+        5 => crate::mask::execute(text),
         _ => Err("Unknown EDA job".into()),
     }))
 }

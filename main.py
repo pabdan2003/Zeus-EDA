@@ -120,7 +120,7 @@ class CircuitView(CanvasView):
 # VENTANA PRINCIPAL
 # ══════════════════════════════════════════════════════════════
 class MainWindow(MainWindowUI, QMainWindow):
-    def __init__(self):
+    def __init__(self, *, launch=False):
         super().__init__()
         self.setWindowTitle(self.tr("NODALAB — Circuit Simulator"))
         self.resize(1280, 800)
@@ -148,9 +148,11 @@ class MainWindow(MainWindowUI, QMainWindow):
 
         self._build_ui()
         self._apply_style()
-        self._load_demo_circuit()
+        if not launch:
+            self._load_demo_circuit()
         self._configure_external_runtimes()
         self._install_global_shortcuts()
+        self._init_workspaces(launch)
         self._torii_bridge = ToriiBridge(self)
     # ── Atajos globales (funcionan sin importar qué widget tenga foco) ──
     def _install_global_shortcuts(self):
@@ -173,6 +175,7 @@ class MainWindow(MainWindowUI, QMainWindow):
             sh = QShortcut(QKeySequence(seq), self)
             sh.setContext(Qt.ShortcutContext.ApplicationShortcut)
             sh.activated.connect(fn)
+            self._editor_shortcuts.append(sh)
 
         def do_copy():
             pcb = self._active_pcb_editor()
@@ -242,9 +245,13 @@ class MainWindow(MainWindowUI, QMainWindow):
         if et == QEvent.Type.FileOpen:
             path = event.file()
             # Cocoa also emits FileOpen for source scripts / command arguments.
-            if path and Path(path).suffix.lower() in ('.csin', '.kpcb'):
-                self._open_circuit(path)
+            if path and Path(path).suffix.lower() in ('.csin', '.kpcb', '.gds', '.gdsii', '.strm'):
+                self._home.open_design(path)
                 return True
+        elif hasattr(self, '_pages') and self._pages.currentWidget() is not self._editor:
+            return super().eventFilter(obj, event)
+        elif et in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease) and self._is_silicon_tab():
+            return super().eventFilter(obj, event)
         elif et == QEvent.Type.KeyPress:
             mods = event.modifiers()
             sc = self.scene
@@ -545,7 +552,10 @@ class MainWindow(MainWindowUI, QMainWindow):
 
     def _add_sheet(self, name: str = '', scene=None):
         if not name:
-            idx = len(self._sheets) + 1
+            names = {sheet['name'] for sheet in self._schematic_sheets()}
+            idx = len(self._schematic_sheets()) + 1
+            while self.tr("Sheet {number}").format(number=idx) in names:
+                idx += 1
             name = self.tr("Sheet {number}").format(number=idx)
         scene, view = self._create_scene_view(scene)
         sheet = {'kind': 'schematic', 'scene': scene, 'view': view,
@@ -563,6 +573,11 @@ class MainWindow(MainWindowUI, QMainWindow):
                 return
         if source_scene is None:
             source_scene = self.scene
+            if self._is_silicon_tab():
+                schemas = self._schematic_sheets()
+                source_scene = schemas[0]['scene'] if schemas else None
+                if source_scene is None and board is None:
+                    board = PcbBoard()
         if board is None and source_scene is not None:
             pcb_path = self._pcb_file or self.documents._default_pcb_path()
             if pcb_path and os.path.isfile(pcb_path):
@@ -661,20 +676,35 @@ class MainWindow(MainWindowUI, QMainWindow):
         if entry.get('kind', 'schematic') == 'schematic' and len(self._schematic_sheets()) <= 1:
             self.statusBar().showMessage(self.tr("The last sheet cannot be closed"))
             return
-        reply = QMessageBox.question(
-            self, self.tr("Close Sheet"),
-            self.tr("Close \"{name}\"? Its components will be lost.").format(name=entry['name']),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-        )
+        if entry.get('kind') == 'silicon':
+            if not entry['widget'].confirm_close():
+                return
+            reply = QMessageBox.StandardButton.Yes
+        else:
+            reply = QMessageBox.question(
+                self, self.tr("Close Sheet"),
+                self.tr("Close \"{name}\"? Its components will be lost.").format(name=entry['name']),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            )
         if reply == QMessageBox.StandardButton.Yes:
             self._sheets.pop(index)
             self.tab_widget.removeTab(index)
+            if entry.get('kind') == 'silicon':
+                entry['widget'].deleteLater()
+                del self._silicon
+            if not self._sheets:
+                self._project_started = False
+                self._show_home()
+                return
             self._on_sheet_changed(self.tab_widget.currentIndex())
 
     def _on_sheet_changed(self, index: int):
         if 0 <= index < len(self._sheets):
             self._configure_external_runtimes()
             self._update_tab_mode()
+            if self._is_silicon_tab():
+                self.statusBar().showMessage(self.tr('Silicon'))
+                return
             if self._sheets[index].get('kind') == 'pcb':
                 self._sheets[index]['widget']._emit_selection()
                 self.statusBar().showMessage(self.tr("Active tab: PCB"))
@@ -766,7 +796,7 @@ class MainWindow(MainWindowUI, QMainWindow):
             self._paper_visibility_action.setChecked(self.scene.paper_visible)
 
     def _rename_sheet(self, index: int):
-        if 0 <= index < len(self._sheets):
+        if 0 <= index < len(self._sheets) and self._sheets[index].get("kind") == "schematic":
             old_name = self._sheets[index]['name']
             new_name, ok = QInputDialog.getText(
                 self, self.tr("Rename Sheet"), self.tr("New name:"), text=old_name)
@@ -881,6 +911,9 @@ class MainWindow(MainWindowUI, QMainWindow):
     def _refresh_theme_in_ui(self):
         """Re-aplica stylesheet y fuerza redibujo del canvas tras cambiar tema."""
         self._apply_style()
+        self._home.theme()
+        if hasattr(self, "_silicon"):
+            self._silicon.canvas.setBackgroundBrush(QColor(COLORS["bg"]))
         for sheet in self._schematic_sheets():
             sheet['scene'].setBackgroundBrush(QBrush(QColor(COLORS['bg'])))
             sheet['scene'].update()
@@ -1366,6 +1399,8 @@ class MainWindow(MainWindowUI, QMainWindow):
                 'emit_runtime_event': lambda event: self.simulation._on_external_runtime_event(item, event),
             })
         if controller is not None and getattr(controller, 'widget', None) is not None:
+            from nodalab.ui.board_panel import add_board_controls
+            add_board_controls(controller.widget, item, runner, self.simulation)
             self.external_component_panel_layout.addWidget(controller.widget)
             self.external_component_panel.setVisible(True)
             self._external_component_controller = controller
@@ -1906,18 +1941,12 @@ class MainWindow(MainWindowUI, QMainWindow):
 
     # ── Acciones ─────────────────────────────────
     def _new_circuit(self):
-        reply = QMessageBox.question(
-            self, self.tr("New Circuit"),
-            self.tr("Discard the current circuit (all sheets)?"),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-        )
-        if reply == QMessageBox.StandardButton.Yes:
-            self._clear_all_sheets()
-            self._current_file = None
-            self.setWindowTitle(self.tr("NODALAB — Circuit Simulator"))
-            self._load_demo_circuit()
+        self._show_home()
 
     def closeEvent(self, event):
+        if hasattr(self, '_silicon') and not self._silicon.confirm_close():
+            event.ignore()
+            return
         rtl_dialog = getattr(self, '_rtl_schematic_dialog', None)
         if rtl_dialog is not None:
             if rtl_dialog.worker.isRunning():
@@ -1950,6 +1979,9 @@ class MainWindow(MainWindowUI, QMainWindow):
             sc.components.clear()
             sc.wires.clear()
             sc._comp_counter.clear()
+        if hasattr(self, '_silicon'):
+            self._silicon.deleteLater()
+            del self._silicon
         self._sheets.clear()
         self.tab_widget.clear()
         self._pcb_file = None
@@ -1970,11 +2002,15 @@ class MainWindow(MainWindowUI, QMainWindow):
         return controller._load_sheet_data(scene, sheet_data)
 
     def _save_circuit(self):
+        if self._is_silicon_tab():
+            return self._silicon.save(False)
         if self._is_pcb_tab():
             return self.documents._save_pcb()
         return self.documents._save_circuit()
 
     def _save_circuit_as(self):
+        if self._is_silicon_tab():
+            return self._silicon.save(True)
         if self._is_pcb_tab():
             return self.documents._save_pcb_as()
         return self.documents._save_circuit_as()
@@ -2026,10 +2062,10 @@ def main():
         app.setWindowIcon(QIcon(str(ASSETS / "nodalab.png")))
     app.setStyle("Fusion")
     load_translator(app, THEME_MANAGER.load_language())
-    window = MainWindow()
+    window = MainWindow(launch=True)
     window.show()
     if len(sys.argv) > 1 and os.path.isfile(sys.argv[1]):
-        window._open_circuit(sys.argv[1])
+        window._home.open_design(sys.argv[1])
     sys.exit(app.exec())
 
 

@@ -1,0 +1,9 @@
+{
+  "ppa_period_ns": 20,
+  "orfs": "~/.nodalab/eda/orfs",
+  "revision": "122fe36e0a435d654791eea9ac736360b24ab3b3",
+  "design_config": "corrected/config.mk",
+  "platform": "ihp-sg13g2",
+  "design": "alu",
+  "make": "~/.nodalab/bin/nodalab-orfs-make"
+}

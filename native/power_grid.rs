@@ -1,4 +1,5 @@
 //! Static and transient analysis of power grids with ideal supply pads.
+mod calibration;
 mod transient;
 use crate::eda_jobs::{dir, file, write_new};
 use crate::spice_expression::Parameters;
@@ -23,6 +24,7 @@ struct Segment {
     max_a_per_cm2: Option<f64>,
     sg13g2: Option<Sg13g2Geometry>,
     thermal: Option<transient::Thermal>,
+    sg13g2_stress: Option<calibration::Stress>,
     electromigration: Option<transient::Electromigration>,
 }
 
@@ -150,6 +152,7 @@ fn passive_model(
                         max_a_per_cm2: None,
                         sg13g2: None,
                         thermal: None,
+                        sg13g2_stress: None,
                         electromigration: None,
                     });
                 }
@@ -200,6 +203,13 @@ pub(crate) fn analyze(text: &str) -> Result<Value, String> {
                     s.a, s.b
                 )
             })?;
+            if let Some(cfg) = &grid.transient {
+                if cfg.sg13g2_tcr {
+                    if let Some(tc) = geometry.tcr() {
+                        s.ohms *= transient::scale(tc, cfg.ambient_k)?;
+                    }
+                }
+            }
             if s.area_um2.is_none() {
                 s.area_um2 = area;
             }
@@ -352,7 +362,7 @@ pub(crate) fn analyze(text: &str) -> Result<Value, String> {
     } else if grid
         .segments
         .iter()
-        .any(|s| s.thermal.is_some() || s.electromigration.is_some())
+        .any(|s| s.thermal.is_some() || s.electromigration.is_some() || s.sg13g2_stress.is_some())
     {
         return Err(
             "Thermal and electromigration models require a transient observation window".into(),

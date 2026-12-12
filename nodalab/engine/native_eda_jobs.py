@@ -38,7 +38,7 @@ def _encode(data):
 
 
 def _path(value, home):
-    return str((home / value).resolve())
+    return str((home / Path(value).expanduser()).resolve())
 
 
 def _tool(name, project, home):
@@ -198,3 +198,21 @@ if __name__ == '__main__':
         cli.exit(2, f'{exc}\n')
     print(json.dumps(job, ensure_ascii=False, indent=2))
     raise SystemExit(0 if job_passed(job) else 1)
+
+
+def mask_job(op, **params):
+    return _call('run_eda_job', (c.c_uint8, c.c_char_p), 5, _encode(dict(op=op, **params)))
+
+
+def active_project(directory, data, top, stage='drc', schematic='', live=False):
+    """Persist the exact GDS snapshot and a reproducible verification project."""
+    folder = Path(mkdtemp(prefix='sg13g2-', dir=directory))
+    (folder / 'input.gds').write_bytes(data)
+    config = dict(layout='input.gds', top=top, stage=stage, drc='core' if live else 'full',
+                  pdk=str(Path.home() / '.nodalab/eda/ihp-open-pdk/ihp-sg13g2'),
+                  revision='e73adb4045731ddec21634146d536380057f6a26')
+    if schematic:
+        config['schematic'] = str(Path(schematic).resolve())
+    path = folder / 'verification.json'
+    path.write_text(json.dumps(config, indent=2))
+    return load_eda_project(path, 'asic'), folder

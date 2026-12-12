@@ -659,6 +659,13 @@ Entrada: {input}</translation>
         <source>Sheet</source>
         <translation>Hoja</translation>
     </message>
+    <message><source>Dangling wire endpoints: {count}</source><translation>Extremos de cable sin conectar: {count}</translation></message>
+    <message><source>Floating pins: </source><translation>Pines flotantes: </translation></message>
+    <message><source>No ground node (GND) was found.</source><translation>Falta el nodo de tierra (GND).</translation></message>
+    <message><source>Orthogonal wire vertex added</source><translation>Se añadió un vértice ortogonal al cable</translation></message>
+    <message><source>Rename Net Label</source><translation>Renombrar etiqueta de red</translation></message>
+    <message><source>Rename Net Label…</source><translation>Renombrar etiqueta de red…</translation></message>
+    <message><source>Wire vertex removed</source><translation>Se eliminó el vértice del cable</translation></message>
 </context>
 <context>
     <name>ComponentDialog</name>
@@ -945,6 +952,12 @@ compuerta.</translation>
         <source>Turn-on voltage (V)</source>
         <translation>Voltaje de encendido (V)</translation>
     </message>
+    <message><source>Activation voltage (V):</source><translation>Tensión de activación (V):</translation></message>
+    <message><source>Button keys:</source><translation>Teclas de los botones:</translation></message>
+    <message><source>Coil resistance (Ω):</source><translation>Resistencia de la bobina (Ω):</translation></message>
+    <message><source>Model</source><translation>Modelo</translation></message>
+    <message><source>Press key</source><translation>Pulsa una tecla</translation></message>
+    <message><source>e.g. A or Space</source><translation>p. ej., A o Espacio</translation></message>
 </context>
 <context>
     <name>ComponentPickerDialog</name>
@@ -1196,6 +1209,7 @@ compuerta.</translation>
         <source>Preview</source>
         <translation>Vista previa</translation>
     </message>
+    <message><source>4x4 Keypad</source><translation>Teclado 4×4</translation></message>
 </context>
 <context>
     <name>FunctionGeneratorDialog</name>
@@ -1375,6 +1389,9 @@ compuerta.</translation>
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>NODALAB — Circuit Simulator
+Version 0.1.4</source><translation>NODALAB — Simulador de circuitos
+Versión 0.1.4</translation></message>
     <message>
         <source>SPICE model</source>
         <translation>Modelo SPICE</translation>
@@ -2753,6 +2770,155 @@ para editar sus nodos y valores.</translation>
         <source>The AVR board is controlled by RTL co-simulation.</source>
         <translation>La cosimulación RTL controla la placa AVR.</translation>
     </message>
+    <message><source>Workspaces</source><translation>Espacios de trabajo</translation></message>
+    <message><source>Home</source><translation>Inicio</translation></message>
+    <message><source>Resume project</source><translation>Retomar proyecto</translation></message>
+    <message><source>Schematic</source><translation>Esquemático</translation></message>
+    <message><source>Silicon</source><translation>Silicio</translation></message>
+    <message><source>Replace project</source><translation>Reemplazar proyecto</translation></message>
+    <message><source>Discard the current project? Unsaved changes will be lost.</source><translation>¿Descartar el proyecto actual? Se perderán los cambios sin guardar.</translation></message>
+    <message><source>Generate PCB →</source><translation>Generar PCB →</translation></message>
+    <message><source>Open PCB →</source><translation>Abrir PCB →</translation></message>
+    <message><source>RTL co-simulation…</source><translation>Cosimulación RTL…</translation></message>
+    <message><source>Design rule check</source><translation>Verificar reglas de diseño</translation></message>
+    <message><source>Open GDSII…</source><translation>Abrir GDSII…</translation></message>
+    <message><source>Import SPICE</source><translation>Importar SPICE</translation></message>
+    <message><source>Undo</source><translation>Deshacer</translation></message>
+    <message><source>Redo</source><translation>Rehacer</translation></message>
+    <message><source>Copy</source><translation>Copiar</translation></message>
+    <message><source>Cut</source><translation>Cortar</translation></message>
+    <message><source>Paste</source><translation>Pegar</translation></message>
+    <message><source>Duplicate</source><translation>Duplicar</translation></message>
+    <message><source>Left</source><translation>Izquierda</translation></message>
+    <message><source>Right</source><translation>Derecha</translation></message>
+    <message><source>Top</source><translation>Arriba</translation></message>
+    <message><source>Bottom</source><translation>Abajo</translation></message>
+    <message><source>Horizontally</source><translation>Horizontalmente</translation></message>
+    <message><source>Vertically</source><translation>Verticalmente</translation></message>
+    <message><source>Check Circuit (ERC)</source><translation>Verificar circuito (ERC)</translation></message>
+    <message><source>Quit NODALAB</source><translation>Salir de NODALAB</translation></message>
+    <message><source>PCB FOOTPRINT</source><translation>HUELLA DE PCB</translation></message>
+    <message><source>Select the package used when generating the PCB</source><translation>Selecciona el encapsulado para generar la PCB</translation></message>
+    <message><source>Click pads to route; press V to place a via and change layer</source><translation>Haz clic en los pads para rutear. Pulsa V para insertar una vía y cambiar de capa</translation></message>
+    <message><source>Toggle CLK</source><translation>Conmutar reloj</translation></message>
+    <message><source>Align</source><translation>Alinear</translation></message>
+    <message><source>Distribute</source><translation>Distribuir</translation></message>
+    <message><source>Width</source><translation>Ancho</translation></message>
+    <message><source>External boards</source><translation>Placas externas</translation></message>
+    <message><source>PCB</source><translation>PCB</translation></message>
+    <message><source>About NODALAB</source><translation>Acerca de NODALAB</translation></message>
+    <message><source>Action redone</source><translation>Acción rehecha</translation></message>
+    <message><source>Nothing to redo</source><translation>Nada que rehacer</translation></message>
+    <message><source>Select at least two components to align</source><translation>Selecciona al menos dos componentes para alinear</translation></message>
+    <message><source>Select at least three components to distribute</source><translation>Selecciona al menos tres componentes para distribuir</translation></message>
+    <message><source>Snap to grid enabled</source><translation>Ajuste a la cuadrícula activado</translation></message>
+    <message><source>Snap to grid disabled</source><translation>Ajuste a la cuadrícula desactivado</translation></message>
+    <message><source>Circuit Check (ERC)</source><translation>Verificación del circuito (ERC)</translation></message>
+    <message><source>No basic electrical issues were found.</source><translation>No se encontraron problemas eléctricos básicos.</translation></message>
+    <message><source>Footprint</source><translation>Huella</translation></message>
+    <message><source>Position X</source><translation>Posición X</translation></message>
+    <message><source>Position Y</source><translation>Posición Y</translation></message>
+    <message><source>Side</source><translation>Cara</translation></message>
+    <message><source>Pads</source><translation>Pads</translation></message>
+    <message><source> (local mm)</source><translation> (mm locales)</translation></message>
+    <message><source>Selection duplicated</source><translation>Selección duplicada</translation></message>
+    <message><source>Active tab: PCB</source><translation>Pestaña activa: PCB</translation></message>
+    <message><source>Distributed horizontally</source><translation>Distribución horizontal</translation></message>
+    <message><source>Distributed vertically</source><translation>Distribución vertical</translation></message>
+    <message><source>Pressed</source><translation>Pulsado</translation></message>
+    <message><source>{component}: footprint set to {footprint}; regenerate PCB to apply</source><translation>Huella {footprint} asignada a {component}. Regenera la PCB para aplicar el cambio</translation></message>
+    <message><source>Object</source><translation>Objeto</translation></message>
+    <message><source>Net</source><translation>Red</translation></message>
+    <message><source>Shape</source><translation>Forma</translation></message>
+    <message><source>Drill</source><translation>Taladro</translation></message>
+    <message><source>Layers</source><translation>Capas</translation></message>
+    <message><source>auto</source><translation>automático</translation></message>
+    <message><source>Resolution (bits)</source><translation>Resolución (bits)</translation></message>
+    <message><source>Vref</source><translation>Vref</translation></message>
+    <message><source>MNA analog node</source><translation>Nodo analógico MNA</translation></message>
+    <message><source>Net CLK (optional)</source><translation>Red de reloj (opcional)</translation></message>
+    <message><source>Net CLK</source><translation>Red de reloj</translation></message>
+    <message><source>Edit vertices…</source><translation>Editar vértices…</translation></message>
+    <message><source>Track</source><translation>Pista</translation></message>
+    <message><source>Length</source><translation>Longitud</translation></message>
+    <message><source>Vertices</source><translation>Vértices</translation></message>
+    <message><source>Bits</source><translation>Bits</translation></message>
+    <message><source>LED color</source><translation>Color del LED</translation></message>
+    <message><source>Via</source><translation>Vía</translation></message>
+    <message><source>Diameter</source><translation>Diámetro</translation></message>
+    <message><source>Silkscreen text</source><translation>Texto de serigrafía</translation></message>
+    <message><source>Text</source><translation>Texto</translation></message>
+    <message><source>Size</source><translation>Tamaño</translation></message>
+    <message><source>Button {label} key</source><translation>Tecla del botón {label}</translation></message>
+    <message><source>Pins</source><translation>Pines</translation></message>
+    <message><source>Status</source><translation>Estado</translation></message>
+    <message><source>Schematic symbol only. PCB footprint is not available yet.</source><translation>Solo símbolo esquemático. Aún no hay huella de PCB disponible.</translation></message>
+    <message><source>Output Q</source><translation>Salida Q</translation></message>
+    <message><source>External board</source><translation>Placa externa</translation></message>
+    <message><source>Amplitude mode</source><translation>Modo de amplitud</translation></message>
+    <message><source>Frequency (Hz)</source><translation>Frecuencia (Hz)</translation></message>
+    <message><source>Phase</source><translation>Fase</translation></message>
+    <message><source>Wiper (0–1)</source><translation>Cursor (0–1)</translation></message>
+    <message><source>Ratio n = N1/N2</source><translation>Relación n = N1/N2</translation></message>
+    <message><source>Maximum primary current (A)</source><translation>Corriente máxima del primario (A)</translation></message>
+    <message><source>Activation voltage (V)</source><translation>Voltaje de activación (V)</translation></message>
+    <message><source>Active</source><translation>Activo</translation></message>
+    <message><source>Yes</source><translation>Sí</translation></message>
+    <message><source>No</source><translation>No</translation></message>
+    <message><source>Waveform</source><translation>Forma de onda</translation></message>
+    <message><source>Offset (V)</source><translation>Desplazamiento (V)</translation></message>
+    <message><source>Duty cycle (%)</source><translation>Ciclo de trabajo (%)</translation></message>
+    <message><source>Time/div</source><translation>Tiempo/div</translation></message>
+    <message><source>Channel A V/div</source><translation>Canal A V/div</translation></message>
+    <message><source>Channel B V/div</source><translation>Canal B V/div</translation></message>
+    <message><source>Trigger source</source><translation>Fuente de disparo</translation></message>
+    <message><source>Trigger edge</source><translation>Flanco de disparo</translation></message>
+    <message><source>Trigger level</source><translation>Nivel de disparo</translation></message>
+    <message><source>Measurement</source><translation>Medición</translation></message>
+    <message><source>Coupling</source><translation>Acoplamiento</translation></message>
+    <message><source>Reading</source><translation>Lectura</translation></message>
+    <message><source>Toggle key</source><translation>Tecla de conmutación</translation></message>
+    <message><source>Net name</source><translation>Nombre de red</translation></message>
+    <message><source>Direction</source><translation>Dirección</translation></message>
+    <message><source>Port</source><translation>Puerto</translation></message>
+    <message><source>Pin</source><translation>Pin</translation></message>
+    <message><source>Subcircuit</source><translation>Subcircuito</translation></message>
+    <message><source>Running</source><translation>En ejecución</translation></message>
+    <message><source>Close tab</source><translation>Cerrar pestaña</translation></message>
+    <message><source>Create subcircuit</source><translation>Crear subcircuito</translation></message>
+    <message><source>  RC oscillator startup</source><translation>  Arranque del oscilador RC</translation></message>
+    <message><source>Microcontroller firmware currently supports steady-state GPIO circuits. AC transient and explicit mixed-signal bridges are not supported in this mode.</source><translation>El firmware admite circuitos GPIO en régimen permanente. Este modo no admite transitorios de CA ni puentes explícitos de señal mixta.</translation></message>
+    <message><source>Select the trusted script again with Load firmware before running it.</source><translation>Vuelve a seleccionar el programa de confianza con Cargar firmware antes de ejecutarlo.</translation></message>
+    <message><source>This backend has no firmware runner.</source><translation>Este motor no permite ejecutar firmware.</translation></message>
+    <message><source>This firmware format is not executable on this backend.</source><translation>Este motor no puede ejecutar este formato de firmware.</translation></message>
+    <message><source>Choose a name that does not overwrite the original PCB.</source><translation>Elige un nombre que conserve la PCB original.</translation></message>
+    <message><source>Could not open PCB file:
+{error}</source><translation>No se pudo abrir la PCB:
+{error}</translation></message>
+    <message><source>Could not print the next page</source><translation>No se pudo imprimir la página siguiente</translation></message>
+    <message><source>Could not save project:
+{error}</source><translation>No se pudo guardar el proyecto:
+{error}</translation></message>
+    <message><source>Import SPICE Netlist</source><translation>Importar lista de conexiones SPICE</translation></message>
+    <message><source>Imported {count} component(s). SPICE node names are preserved in properties; wire them visually if you want a conventional schematic.</source><translation>Componentes importados: {count}. Los nombres de los nodos SPICE se conservan en las propiedades. Puedes conectarlos visualmente para crear un esquema convencional.</translation></message>
+    <message><source>Invalid embedded PCB.</source><translation>La PCB integrada no es válida.</translation></message>
+    <message><source>Invalid project format.</source><translation>Formato de proyecto no válido.</translation></message>
+    <message><source>Invalid sheet name.</source><translation>Nombre de hoja no válido.</translation></message>
+    <message><source>NODALAB PCB (*.kpcb);;All Files (*)</source><translation>PCB de NODALAB (*.kpcb);;Todos los archivos (*)</translation></message>
+    <message><source>NODALAB files (*.csin *.kpcb);;NODALAB schematic (*.csin);;NODALAB PCB (*.kpcb);;All Files (*)</source><translation>Archivos de NODALAB (*.csin *.kpcb);;Esquema de NODALAB (*.csin);;PCB de NODALAB (*.kpcb);;Todos los archivos (*)</translation></message>
+    <message><source>No supported SPICE components were found.</source><translation>No se encontraron componentes SPICE compatibles.</translation></message>
+    <message><source>Open PCB</source><translation>Abrir PCB</translation></message>
+    <message><source>Opened PCB: {path}</source><translation>PCB abierta: {path}</translation></message>
+    <message><source>PCB saved: {path}</source><translation>PCB guardada: {path}</translation></message>
+    <message><source>Replace the active sheet with the imported netlist?</source><translation>¿Reemplazar la hoja activa con las conexiones importadas?</translation></message>
+    <message><source>Replace the existing PCB file?
+{path}</source><translation>¿Reemplazar el archivo PCB existente?
+{path}</translation></message>
+    <message><source>SPICE Netlist (*.cir *.net *.sp);;All Files (*)</source><translation>Lista de conexiones SPICE (*.cir *.net *.sp);;Todos los archivos (*)</translation></message>
+    <message><source>Save PCB</source><translation>Guardar PCB</translation></message>
+    <message><source>Save PCB As</source><translation>Guardar PCB como</translation></message>
+    <message><source>The PCB file does not contain a valid board.</source><translation>El archivo no contiene una placa válida.</translation></message>
+    <message><source>The project must contain at least one sheet.</source><translation>El proyecto debe tener al menos una hoja.</translation></message>
 </context>
 <context>
     <name>MultimeterDialog</name>
@@ -3145,6 +3311,20 @@ para editar sus nodos y valores.</translation>
         <source>SPI · 4 signals…</source>
         <translation>SPI · 4 señales…</translation>
     </message>
+    <message><source>Arm</source><translation>Armar</translation></message>
+    <message><source>Auto scale</source><translation>Escala automática</translation></message>
+    <message><source>Cursors</source><translation>Cursores</translation></message>
+    <message><source>Drag the two vertical cursors on the screen.</source><translation>Arrastra los dos cursores verticales en la pantalla.</translation></message>
+    <message><source>Horizontal:</source><translation>Horizontal:</translation></message>
+    <message><source>Measurements</source><translation>Mediciones</translation></message>
+    <message><source>Mode:</source><translation>Modo:</translation></message>
+    <message><source>Normal</source><translation>Normal</translation></message>
+    <message><source>On</source><translation>Activado</translation></message>
+    <message><source>Pause</source><translation>Pausar</translation></message>
+    <message><source>Resume</source><translation>Reanudar</translation></message>
+    <message><source>START</source><translation>INICIAR</translation></message>
+    <message><source>Single</source><translation>Único</translation></message>
+    <message><source>Trigger</source><translation>Disparo</translation></message>
 </context>
 <context>
     <name>PortEditDialog</name>
@@ -3624,6 +3804,18 @@ Edita los colores y haz clic en «Recargar lista» para verla en el selector.</t
         <translation>No se pudo guardar el archivo:
 {path}</translation>
     </message>
+    <message><source>Backends: </source><translation>Motores: </translation></message>
+    <message><source>External libraries</source><translation>Bibliotecas externas</translation></message>
+    <message><source>Folder: {path}</source><translation>Carpeta: {path}</translation></message>
+    <message><source>Install external library</source><translation>Instalar biblioteca externa</translation></message>
+    <message><source>Install package…</source><translation>Instalar paquete…</translation></message>
+    <message><source>Installation error</source><translation>Error de instalación</translation></message>
+    <message><source>Library installed</source><translation>Biblioteca instalada</translation></message>
+    <message><source>No external libraries installed.</source><translation>No hay bibliotecas externas instaladas.</translation></message>
+    <message><source>Optional simulator backends are installed separately and loaded only when needed. Install only packages you trust.</source><translation>Los motores opcionales se instalan por separado y se cargan cuando se necesitan. Instala solo paquetes de confianza.</translation></message>
+    <message><source>Package name, local wheel, or URL:</source><translation>Nombre del paquete, archivo wheel local o URL:</translation></message>
+    <message><source>The external library was installed successfully.</source><translation>La biblioteca externa se instaló correctamente.</translation></message>
+    <message><source>pip returned an error.</source><translation>pip devolvió un error.</translation></message>
 </context>
 <context>
     <name>TitleBlockDialog</name>
@@ -4378,6 +4570,48 @@ Paso de cuadrícula: {step}</translation></message>
     <message><source>No unrouted connections</source><translation>No hay conexiones pendientes</translation></message>
     <message><source>{count} footprint(s) · PCB area not assigned</source><translation>Huellas: {count} · Área de PCB sin definir</translation></message>
     <message><source>{count} footprint(s) · PCB area {width} × {height}</source><translation>Huellas: {count} · Área de PCB {width} × {height}</translation></message>
+    <message><source>{errors} errors · {warnings} warnings</source><translation>{errors} errores · {warnings} advertencias</translation></message>
+    <message><source>View from back</source><translation>Ver desde atrás</translation></message>
+    <message><source>Verify numbered terminals and dimensions. Copper is not moved. Regeneration uses the schematic footprint assignment.</source><translation>Verifica la numeración y las dimensiones. Se mantiene la posición del cobre. Al regenerar se usa la huella del esquema.</translation></message>
+    <message><source>Use V to change copper layer through a via</source><translation>Pulsa V para cambiar de capa de cobre mediante una vía</translation></message>
+    <message><source>Track width is below the board rule</source><translation>El ancho de pista es inferior al mínimo de la placa</translation></message>
+    <message><source>Track routing cancelled</source><translation>Ruteo cancelado</translation></message>
+    <message><source>Track committed; continuity recalculated</source><translation>Pista guardada y continuidad recalculada</translation></message>
+    <message><source>The primary or secondary terminal reference already exists.</source><translation>Ya existe la referencia del terminal primario o secundario.</translation></message>
+    <message><source>Text:</source><translation>Texto:</translation></message>
+    <message><source>Switched to layer {layer}</source><translation>Capa activa: {layer}</translation></message>
+    <message><source>Selected footprint side changed</source><translation>Se cambió la cara de la huella seleccionada</translation></message>
+    <message><source>Select one object to edit</source><translation>Selecciona un objeto para editarlo</translation></message>
+    <message><source>Run basic DRC</source><translation>Ejecutar DRC básico</translation></message>
+    <message><source>Ratsnest</source><translation>Conexiones pendientes</translation></message>
+    <message><source>Properties…</source><translation>Propiedades…</translation></message>
+    <message><source>Pad numbers</source><translation>Números de los pads</translation></message>
+    <message><source>Pad number</source><translation>Número de pad</translation></message>
+    <message><source>PCB properties · mm</source><translation>Propiedades de PCB · mm</translation></message>
+    <message><source>PCB editing</source><translation>Edición de PCB</translation></message>
+    <message><source>PCB Editor — NODALAB</source><translation>Editor de PCB — NODALAB</translation></message>
+    <message><source>One vertex per line: X, Y (mm)</source><translation>Un vértice por línea: X, Y (mm)</translation></message>
+    <message><source>Net (from schematic)</source><translation>Red del esquema</translation></message>
+    <message><source>Net</source><translation>Red</translation></message>
+    <message><source>Match selected trace lengths…</source><translation>Igualar longitudes de las pistas seleccionadas…</translation></message>
+    <message><source>Layer color: </source><translation>Color de capa: </translation></message>
+    <message><source>Footprint changed: verify terminal mapping and run DRC; copper has not moved.</source><translation>Se cambió la huella. Verifica los terminales y ejecuta el DRC. El cobre sigue en su posición.</translation></message>
+    <message><source>Footprint</source><translation>Huella</translation></message>
+    <message><source>DRC not run</source><translation>DRC pendiente</translation></message>
+    <message><source>DRC needs update</source><translation>Hay que actualizar el DRC</translation></message>
+    <message><source>DRC</source><translation>DRC</translation></message>
+    <message><source>Copper retained on regeneration; run DRC after schematic changes.</source><translation>Se conservó el cobre al regenerar. Ejecuta el DRC después de modificar el esquema.</translation></message>
+    <message><source>Copper outlines</source><translation>Contornos de cobre</translation></message>
+    <message><source>Component values</source><translation>Valores de los componentes</translation></message>
+    <message><source>Change via span…</source><translation>Cambiar capas de la vía…</translation></message>
+    <message><source>Autoroute: {routed} routed, {failed} failed</source><translation>Ruteo automático: {routed} conexiones trazadas, {failed} fallidas</translation></message>
+    <message><source>Autoroute could not route connections</source><translation>El ruteo automático no pudo completar las conexiones</translation></message>
+    <message><source>Add a track segment before placing a via</source><translation>Añade un segmento de pista antes de colocar una vía</translation></message>
+    <message><source>3D model…</source><translation>Modelo 3D…</translation></message>
+    <message><source> · Warnings: {count}</source><translation> · Advertencias: {count}</translation></message>
+    <message><source>Board elements</source><translation>Elementos de placa</translation></message>
+    <message><source>Copper zones</source><translation>Zonas de cobre</translation></message>
+    <message><source>Stack and routing</source><translation>Capas y ruteo</translation></message>
 </context>
 <context>
     <name>PcbPreview</name>
@@ -4848,6 +5082,8 @@ Paso de cuadrícula: {step}</translation></message>
         <source>Current-density violations: {count}</source>
         <translation>Infracciones de densidad de corriente · {count}</translation>
     </message>
+    <message><source>Simulate PEX…</source><translation>Simular PEX…</translation></message>
+    <message><source>Select a cell with three or four ports.</source><translation>Selecciona una celda de tres o cuatro puertos.</translation></message>
 </context>
 <context>
     <name>RtlSchematicDialog</name>
@@ -4903,5 +5139,171 @@ Paso de cuadrícula: {step}</translation></message>
         <source>Too many RTL edges in one AVR instruction.</source>
         <translation>Hay demasiados flancos RTL dentro de una sola instrucción AVR.</translation>
     </message>
+</context>
+<context>
+    <name>StartPage</name>
+    <message><source>Resume project</source><translation>Retomar proyecto</translation></message>
+    <message><source>Open project…</source><translation>Abrir proyecto…</translation></message>
+    <message><source>Settings</source><translation>Configuración</translation></message>
+    <message><source>Choose a workspace</source><translation>Elige un espacio de trabajo</translation></message>
+    <message><source>Schematic</source><translation>Esquemático</translation></message>
+    <message><source>Draw circuits and simulate signals.</source><translation>Dibuja circuitos y simula señales.</translation></message>
+    <message><source>Lay out a standalone board in 2D and inspect it in 3D.</source><translation>Diseña una placa independiente en 2D y revísala en 3D.</translation></message>
+    <message><source>Silicon</source><translation>Silicio</translation></message>
+    <message><source>Inspect GDSII layers and run the RTL and ASIC flow.</source><translation>Explora capas GDSII y ejecuta el flujo RTL y ASIC.</translation></message>
+    <message><source>Linked workflows</source><translation>Flujos combinados</translation></message>
+    <message><source>Schematic  →  PCB</source><translation>Esquemático  →  PCB</translation></message>
+    <message><source>Schematic  +  RTL co-simulation</source><translation>Esquemático  +  cosimulación RTL</translation></message>
+    <message><source>Recent projects</source><translation>Proyectos recientes</translation></message>
+    <message><source>Opened and saved projects will appear here.</source><translation>Aquí aparecerán los proyectos que abras o guardes.</translation></message>
+</context>
+<context>
+    <name>SiliconWorkspace</name>
+    <message><source>Silicon</source><translation>Silicio</translation></message>
+    <message><source>New</source><translation>Nuevo</translation></message>
+    <message><source>Open GDSII…</source><translation>Abrir GDSII…</translation></message>
+    <message><source>Save</source><translation>Guardar</translation></message>
+    <message><source>Undo</source><translation>Deshacer</translation></message>
+    <message><source>Redo</source><translation>Rehacer</translation></message>
+    <message><source>Cell</source><translation>Celda</translation></message>
+    <message><source>+ Cell</source><translation>+ Celda</translation></message>
+    <message><source>Fit</source><translation>Ajustar</translation></message>
+    <message><source>Select</source><translation>Seleccionar</translation></message>
+    <message><source>Rectangle</source><translation>Rectángulo</translation></message>
+    <message><source>Polygon</source><translation>Polígono</translation></message>
+    <message><source>Path</source><translation>Pista</translation></message>
+    <message><source>Dimensions…</source><translation>Dimensiones…</translation></message>
+    <message><source>Instance…</source><translation>Instancia…</translation></message>
+    <message><source>Rotate</source><translation>Girar</translation></message>
+    <message><source>Duplicate</source><translation>Duplicar</translation></message>
+    <message><source>Delete</source><translation>Eliminar</translation></message>
+    <message><source>MASK GEOMETRY</source><translation>GEOMETRÍA DE MÁSCARA</translation></message>
+    <message><source>Layer</source><translation>Capa</translation></message>
+    <message><source>Datatype</source><translation>Tipo de dato</translation></message>
+    <message><source>Grid</source><translation>Cuadrícula</translation></message>
+    <message><source>Width</source><translation>Ancho</translation></message>
+    <message><source>Height</source><translation>Alto</translation></message>
+    <message><source>Apply to selection</source><translation>Aplicar a la selección</translation></message>
+    <message><source>Custom layer</source><translation>Capa personalizada</translation></message>
+    <message><source>DESIGN FLOW</source><translation>FLUJO DE DISEÑO</translation></message>
+    <message><source>RTL testbench…</source><translation>Banco de pruebas RTL…</translation></message>
+    <message><source>Synthesis…</source><translation>Síntesis…</translation></message>
+    <message><source>Place and route…</source><translation>Colocación y ruteo…</translation></message>
+    <message><source>DRC / LVS / extraction…</source><translation>DRC / LVS / extracción…</translation></message>
+    <message><source>Power and reliability…</source><translation>Potencia y fiabilidad…</translation></message>
+    <message><source>LAYERS  /  DATATYPE</source><translation>CAPAS  /  TIPO DE DATO</translation></message>
+    <message><source>All</source><translation>Todas</translation></message>
+    <message><source>Isolate</source><translation>Aislar</translation></message>
+    <message><source>Save layout changes?</source><translation>¿Guardar los cambios del diseño de silicio?</translation></message>
+    <message><source>Save layout</source><translation>Guardar diseño de silicio</translation></message>
+    <message><source>Open layout</source><translation>Abrir diseño de silicio</translation></message>
+    <message><source>New cell</source><translation>Nueva celda</translation></message>
+    <message><source>Cell name</source><translation>Nombre de la celda</translation></message>
+    <message><source>Instance</source><translation>Instancia</translation></message>
+    <message><source>Use a unique name of 1–32 letters, digits or _ $ ?.</source><translation>Usa un nombre único de 1 a 32 letras, números o símbolos _ $ ?.</translation></message>
+    <message><source>Create another cell first. Cyclic references are not allowed.</source><translation>Primero crea otra celda. No se permiten referencias cíclicas.</translation></message>
+    <message><source>Coordinates exceed the GDSII range.</source><translation>Las coordenadas exceden el rango de GDSII.</translation></message>
+    <message><source>Select a shape first.</source><translation>Primero selecciona una figura.</translation></message>
+    <message><source>Cells {cells} · Layers {layers} · {w:.3f} × {h:.3f} µm</source><translation>Celdas {cells} · Capas {layers} · {w:.3f} × {h:.3f} µm</translation></message>
+    <message><source>Could not save layout</source><translation>No se pudo guardar el diseño</translation></message>
+    <message><source>Use Instance to place another cell.</source><translation>Usa Instancia para colocar otra celda.</translation></message>
+    <message><source>Rectangle dimensions</source><translation>Dimensiones del rectángulo</translation></message>
+    <message><source>Too many vertices for a GDSII record.</source><translation>Demasiados vértices para un registro GDSII.</translation></message>
+    <message><source>Unsupported database unit.</source><translation>Unidad de base de datos no admitida.</translation></message>
+    <message><source>Layout contains unresolved or cyclic cell references.</source><translation>El diseño contiene referencias a celdas inexistentes o ciclos.</translation></message>
+    <message><source>Autoroute</source><translation>Autorruteo</translation></message>
+    <message><source>Pin</source><translation>Terminal</translation></message>
+    <message><source>Port name</source><translation>Nombre del puerto</translation></message>
+    <message><source>Invalid port name.</source><translation>Nombre de puerto no válido.</translation></message>
+    <message><source>Click inside a conductor on the selected metal layer.</source><translation>Pulsa dentro de un conductor de la capa de metal seleccionada.</translation></message>
+    <message><source>Run</source><translation>Ejecutar</translation></message>
+    <message><source>ACTIVE CELL · SG13G2</source><translation>CELDA ACTIVA · SG13G2</translation></message>
+    <message><source>Post-layout simulation…</source><translation>Simulación poslayout…</translation></message>
+    <message><source>Live DRC · core rules</source><translation>DRC en vivo · reglas básicas</translation></message>
+    <message><source>Checking…</source><translation>Verificando…</translation></message>
+    <message><source>Empty cell</source><translation>Celda vacía</translation></message>
+    <message><source>DRC failed · see tooltip</source><translation>Error de DRC · ver detalle</translation></message>
+    <message><source>Violations: {n} · Markers: {m}</source><translation>Infracciones: {n} · Marcas: {m}</translation></message>
+    <message><source>Reference schematic</source><translation>Esquema de referencia</translation></message>
+    <message><source>Results folder</source><translation>Carpeta de resultados</translation></message>
+    <message><source>Device</source><translation>Dispositivo</translation></message>
+    <message><source>Width per finger</source><translation>Ancho por dedo</translation></message>
+    <message><source>Gate length</source><translation>Longitud de compuerta</translation></message>
+    <message><source>Fingers</source><translation>Dedos</translation></message>
+    <message><source>Left bulk tie · alternating S/D · gate above</source><translation>Cuerpo a la izquierda · S/D alternos · compuerta arriba</translation></message>
+    <message><source>Use a 1 nm database unit.</source><translation>Usa una unidad de base de datos de 1 nm.</translation></message>
+    <message><source>Select Metal1–Metal5, datatype 0, with a 1 nm database unit.</source><translation>Selecciona Metal1–Metal5, tipo 0, con unidad de 1 nm.</translation></message>
+    <message><source>Select a cell with three or four ports.</source><translation>Selecciona una celda de tres o cuatro puertos.</translation></message>
+    <message><source>Include referenced cells</source><translation>Incluir celdas referenciadas</translation></message>
+    <message><source> · Retries: {retries}</source><translation> · Reintentos: {retries}</translation></message>
+    <message><source>Route nets</source><translation>Rutear redes</translation></message>
+    <message><source>Routed nets: {nets} · Vias: {vias} · Check DRC and LVS</source><translation>Redes ruteadas: {nets} · Vías: {vias} · Verifica DRC y LVS</translation></message>
+    <message><source>No open nets. Use Pin to give disconnected terminals the same name.</source><translation>Sin redes abiertas. Usa Terminal y asigna el mismo nombre a los puntos que quieras conectar.</translation></message>
+    <message><source>Zoom in</source><translation>Acercar</translation></message>
+    <message><source>Zoom out</source><translation>Alejar</translation></message>
+    <message><source>Verification</source><translation>Verificación</translation></message>
+    <message><source>Geometry</source><translation>Geometría</translation></message>
+</context>
+<context>
+    <name>Canvas</name>
+    <message><source>Drag to move · Drag empty space to pan · Del to remove</source><translation>Arrastra para mover · Arrastra el fondo para desplazarte · Supr para eliminar</translation></message>
+    <message><source>Drag between opposite corners · Esc to cancel</source><translation>Arrastra de una esquina a la opuesta · Esc para cancelar</translation></message>
+    <message><source>Click vertices · Enter or right-click to close · Esc to cancel</source><translation>Marca los vértices · Intro o clic derecho para cerrar · Esc para cancelar</translation></message>
+    <message><source>Click route points · Enter or right-click to finish · Esc to cancel</source><translation>Marca los puntos de la pista · Intro o clic derecho para terminar · Esc para cancelar</translation></message>
+    <message><source>Click to place an instance · Esc to cancel</source><translation>Haz clic para colocar una instancia · Esc para cancelar</translation></message>
+    <message><source>Metal1–5 · Click two terminals on the same layer · Esc to cancel</source><translation>Metal1–5 · Pulsa dos terminales de la misma capa · Esc para cancelar</translation></message>
+    <message><source>Click metal to label a port · Esc to cancel</source><translation>Pulsa el metal para etiquetar un puerto · Esc para cancelar</translation></message>
+</context>
+<context>
+    <name>Preview</name>
+    <message><source>Post-layout simulation</source><translation>Simulación poslayout</translation></message>
+    <message><source>Input</source><translation>Entrada</translation></message>
+    <message><source>Output</source><translation>Salida</translation></message>
+    <message><source>Ground</source><translation>Tierra</translation></message>
+    <message><source>Supply</source><translation>Alimentación</translation></message>
+    <message><source>High level</source><translation>Nivel alto</translation></message>
+    <message><source>Square wave period</source><translation>Período de onda cuadrada</translation></message>
+    <message><source>Simulate</source><translation>Simular</translation></message>
+    <message><source>Export CSV…</source><translation>Exportar CSV…</translation></message>
+    <message><source>First seed</source><translation>Semilla inicial</translation></message>
+    <message><source>Monte Carlo samples</source><translation>Muestras de Monte Carlo</translation></message>
+    <message><source>Process corner</source><translation>Esquina de proceso</translation></message>
+    <message><source>Temperature</source><translation>Temperatura</translation></message>
+    <message><source>Extracted RC</source><translation>RC extraídos</translation></message>
+    <message><source>SG13G2 LV · PSP103 · Extracted RC · ngspice</source><translation>SG13G2 LV · PSP103 · RC extraídos · ngspice</translation></message>
+</context>
+<context><name>QPlatformTheme</name>    <message><source>&amp;Cancel</source><translation>&amp;Cancelar</translation></message>
+    <message><source>OK</source><translation>Aceptar</translation></message>
+    <message><source>Close</source><translation>Cerrar</translation></message>
+    <message><source>Save</source><translation>Guardar</translation></message>
+    <message><source>Cancel</source><translation>Cancelar</translation></message>
+    <message><source>Discard</source><translation>Descartar</translation></message>
+    <message><source>Don’t Save</source><translation>No guardar</translation></message>
+    <message><source>Don't Save</source><translation>No guardar</translation></message>
+</context>
+<context><name>QDialogButtonBox</name>    <message><source>&amp;Cancel</source><translation>&amp;Cancelar</translation></message>
+    <message><source>OK</source><translation>Aceptar</translation></message>
+    <message><source>Close</source><translation>Cerrar</translation></message>
+    <message><source>Save</source><translation>Guardar</translation></message>
+    <message><source>Cancel</source><translation>Cancelar</translation></message>
+    <message><source>Discard</source><translation>Descartar</translation></message>
+    <message><source>Don’t Save</source><translation>No guardar</translation></message>
+    <message><source>Don't Save</source><translation>No guardar</translation></message>
+</context>
+<context><name>QMessageBox</name>    <message><source>&amp;Cancel</source><translation>&amp;Cancelar</translation></message>
+    <message><source>OK</source><translation>Aceptar</translation></message>
+    <message><source>Close</source><translation>Cerrar</translation></message>
+    <message><source>Save</source><translation>Guardar</translation></message>
+    <message><source>Cancel</source><translation>Cancelar</translation></message>
+    <message><source>Discard</source><translation>Descartar</translation></message>
+    <message><source>Don’t Save</source><translation>No guardar</translation></message>
+    <message><source>Don't Save</source><translation>No guardar</translation></message>
+</context>
+<context><name>SerialMonitor</name>    <message><source>Cannot send. Check firmware, supply and serial buffer.</source><translation>No se pudo enviar. Revisa el firmware, la alimentación y el búfer serie.</translation></message>
+    <message><source>Send</source><translation>Enviar</translation></message>
+    <message><source>Serial monitor</source><translation>Monitor serie</translation></message>
+    <message><source>Supply · DC simulation stopped</source><translation>Alimentación · Simulación de CC detenida</translation></message>
+    <message><source>Serial monitor…</source><translation>Monitor serie…</translation></message>
+    <message><source>External only</source><translation>Solo externa</translation></message>
 </context>
 </TS>

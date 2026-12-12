@@ -22,6 +22,7 @@ from PyQt6.QtPrintSupport import (
 )
 
 from nodalab.analog_parts import TRANSFORMERS
+from nodalab.ui.start import recent_files
 from nodalab.spice import export_netlist, parse_netlist_file, saved_diode_model, saved_transistor_model
 from nodalab.pcb import PcbBoard, normalize_footprint_name
 from nodalab.ui.items.component_item import ComponentItem
@@ -447,6 +448,7 @@ class DocumentController:
         self._pcb_file = os.path.abspath(pcb_path) if pcb_path else None
         self._window._legacy_pcb_data = data.get('pcb')
         self.setWindowTitle(f"NODALAB — {os.path.basename(path)}")
+        recent_files(path)
         self.statusBar().showMessage(self.tr("Saved: {path}").format(path=path))
         return True
 
@@ -503,6 +505,7 @@ class DocumentController:
         else:
             self._write_pcb_file(path, pcb_tab['board'].to_dict())
             self._pcb_file = os.path.abspath(path)
+        recent_files(path)
         self.statusBar().showMessage(self.tr("PCB saved: {path}").format(path=path))
 
     def _save_pcb_as(self):
@@ -584,6 +587,7 @@ class DocumentController:
 
         self._current_file = path
         self.setWindowTitle(f"NODALAB — {os.path.basename(path)}")
+        self._window._project_opened(path)
         self.statusBar().showMessage(self.tr("Opened: {path}").format(path=path))
 
     def _open_pcb_file(self, path=None):
@@ -596,12 +600,14 @@ class DocumentController:
         board = self._load_pcb_board(path)
         if board is None:
             return
+        self._stop_simulation()
         self._clear_all_sheets(create_sheet=False)
         self._current_file = None
         self._pcb_file = os.path.abspath(path)
         self._window._legacy_pcb_data = None
         self._open_pcb_editor(board, source_scene=None)
         self.setWindowTitle(f"NODALAB — {os.path.basename(path)}")
+        self._window._project_opened(path)
         self.statusBar().showMessage(self.tr("Opened PCB: {path}").format(path=path))
 
     # ── Importar netlist SPICE ────────────────────────────────────────────

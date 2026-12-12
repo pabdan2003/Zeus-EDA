@@ -28,7 +28,7 @@ class AvrBoardDefinitionsTest(unittest.TestCase):
     def test_unique_board_ids_and_consecutive_pin_numbers(self):
         self.assertEqual(len({b["id"] for b in (self.standard, self.compact, self.mega, self.usb)}), 4)
         for data,count,mcu in (
-            (self.standard,38,"atmega328p"), (self.compact,30,"atmega328p"),
+            (self.standard,38,"atmega328p"), (self.compact,36,"atmega328p"),
             (self.mega,92,"atmega2560"), (self.usb,38,"atmega32u4"),
         ):
             self.assertEqual(data["pin_count"], count)

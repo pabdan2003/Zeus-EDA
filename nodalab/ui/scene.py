@@ -1742,12 +1742,17 @@ class CircuitScene(QGraphicsScene):
         for comp in self.components:
             if not comp.is_external_component():
                 continue
-            first_by_gpio = {}
+            first_by_signal = {}
             for index, pin in enumerate(comp._external_board_pins(), 1):
-                gpio = pin.get('gpio')
+                signal = pin.get('gpio')
+                if comp.external_definition.get('architecture') == 'avr8':
+                    if pin.get('kind') == 'reset':
+                        signal = 'RESET'
+                    elif pin.get('name') in ('5V', 'ICSP 5V', 'IOREF'):
+                        signal = '5V'
                 pin_id = f"{comp.name}__p{index}"
-                if isinstance(gpio, int) and pin_id in pins:
-                    union(first_by_gpio.setdefault(gpio, pin_id), pin_id)
+                if signal is not None and isinstance(signal, (int, str)) and pin_id in pins:
+                    union(first_by_signal.setdefault(signal, pin_id), pin_id)
 
         # Una tecla presionada cierra el cruce entre su fila y su columna.
         # La unión se calcula en cada lectura del netlist para que la

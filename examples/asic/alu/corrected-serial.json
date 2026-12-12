@@ -1,0 +1,11 @@
+{
+  "top": "serial_tb",
+  "sources": [
+    "corrected/cla4.v",
+    "corrected/alu_core.v",
+    "corrected/cla8.v",
+    "corrected/tt_um_alu_dgarciag44.v",
+    "serial_tb.sv"
+  ],
+  "timeout": 60
+}

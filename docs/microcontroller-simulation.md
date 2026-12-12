@@ -7,10 +7,10 @@ NODALAB sigue usando el solver eléctrico en Rust. Los backends Python conectan 
 | Placa del menú External boards | CPU | Inicio de la simulación | HIGH nominal |
 |---|---|---|---:|
 | RP2040 Dev Board | RP2040 | Script local `.py` con un subconjunto de MicroPython ejecutado en CPython; **sin emulación ARM** | 3.3 V |
-| AVR 328P Standard | ATmega328P | Intel HEX de aplicación desde dirección 0 | 5 V |
-| AVR 328P Compact | ATmega328P | Intel HEX de aplicación desde dirección 0 | 5 V |
-| AVR 2560 Extended | ATmega2560 | Intel HEX de aplicación desde dirección 0 | 5 V |
-| AVR 32U4 USB | ATmega32U4 | Intel HEX de aplicación desde dirección 0 | 5 V |
+| Core 328P (pinout Uno R3) | ATmega328P | Intel HEX de aplicación desde dirección 0 | 5 V |
+| Mini 328P (pinout Nano clásico) | ATmega328P | Intel HEX de aplicación desde dirección 0 | 5 V |
+| Max 2560 (pinout Mega 2560 R3) | ATmega2560 | Intel HEX de aplicación desde dirección 0 | 5 V |
+| USB 32U4 (pinout Leonardo) | ATmega32U4 | Intel HEX de aplicación desde dirección 0 | 5 V |
 
 Un nombre de perfil describe el formato de la placa. USB, arranque desde bootloader, tiempos de PWM precisos y periféricos no verificados no se incluyen como prestaciones. Revisá [el pinout AVR](../backends/nodalab-avr-backend/README.md#pinout-references) antes de elegir una placa. No hay footprints PCB de las placas ni control de una placa física. El perfil RP2040 no agrega el RP2350 (Pico 2).
 
@@ -50,3 +50,18 @@ Si ya compilaste simavr, ejecuta el mismo script con SIMAVR_INCLUDE apuntando a 
 ### Avance por instrucciones en AVR
 
 En el panel de una placa AVR, carga un Intel HEX y pulsa **Step instruction** con la simulación continua detenida. Cada avance muestra el contador del emulador y los voltajes del circuito DC. Los pines y el ADC se sincronizan en los límites de las instrucciones. **Stop stepping** cierra la sesión. Esta modalidad opera sobre una placa AVR a la vez.
+
+
+### Lectura de las placas
+
+El selector muestra el nombre de NODALAB y una referencia de pinout para identificar la placa. Son símbolos esquemáticos propios con USB arriba. Las cabeceras ICSP se despliegan en las últimas tres filas, con contactos impares a la izquierda. En Max 2560 el conector de expansión se despliega en pares D22/D23 a D52/D53 entre 5V y GND. El símbolo ~ identifica PWM. Los identificadores de archivo no indican la posición física. La placa RP2040 sigue el [mapa de 40 contactos](https://datasheets.raspberrypi.com/pico/Pico-R3-A4-Pinout.pdf).
+
+Los esquemas que ya guardaron la definición anterior conservan su distribución y cables. Para usar el nuevo dibujo en ellos, coloca la placa nueva y traslada las conexiones por nombre de señal. Los contactos de alimentación compartidos y RESET unen redes sin modelar reguladores ni el reinicio del procesador.
+
+### Alimentación DC y monitor serie
+
+En Propiedades de la placa, Auto activa USB virtual cuando no hay alimentación externa conectada a VIN o VSYS/VBUS. External only permite probar una desconexión sin respaldo USB. USB 5 V fuerza la fuente virtual. La elección se guarda en el esquema. Con el firmware en simulación DC, RESET o RUN bajo detiene la ejecución y libera las salidas. Al recuperarse se reinicia el programa.
+
+Los AVR usan un regulador funcional de 5 V con caída aproximada de 1,1 V y salida auxiliar de 3,3 V. El perfil RP2040 incluye VBUS, VSYS, habilitación del convertidor y RUN. Son equivalentes estáticos para comprobar lógica y niveles. No predicen consumo, transitorios de arranque, protecciones ni calentamiento.
+
+Serial monitor intercambia bytes UTF-8 con el firmware en ejecución y conserva los últimos 8192 bytes por puerto. Core y Mini usan UART0. Max añade UART1–3. USB 32U4 expone Serial1, sin emular el CDC de Serial. En RP2040 el monitor conecta print e input de MicroPython. No se emulan paquetes USB, DTR ni una señal UART temporizada sobre los cables.

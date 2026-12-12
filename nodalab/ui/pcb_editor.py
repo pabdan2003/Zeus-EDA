@@ -1019,7 +1019,7 @@ class PcbEditorWidget(QWidget):
         self.info.setObjectName('pcb_status')
         self.info.setTextFormat(Qt.TextFormat.PlainText)
         self.info.setWordWrap(True)
-        controls.addWidget(self.info)
+        controls.addWidget(self.info, 0, Qt.AlignmentFlag.AlignTop)
         self.connection_list = QListWidget()
         self.connection_list.setAccessibleName(self.tr('Unrouted connections'))
         self.connection_list.setWordWrap(True)
@@ -1029,7 +1029,8 @@ class PcbEditorWidget(QWidget):
         controls.addWidget(self.connection_list, 1)
         self.connections_complete = QLabel(self.tr('No unrouted connections'))
         self.connections_complete.setWordWrap(True)
-        controls.addWidget(self.connections_complete)
+        controls.addWidget(self.connections_complete, 0, Qt.AlignmentFlag.AlignTop)
+        controls.addStretch()
 
         controls = QVBoxLayout(layers_page)
         self.layer_selector_label = QLabel(self.tr('Active layer'))
@@ -1109,19 +1110,36 @@ class PcbEditorWidget(QWidget):
         self.shove_enabled = QCheckBox(self.tr('Push and shove while routing'))
         self.shove_enabled.toggled.connect(lambda _: self._update_route_preview(self._route_cursor)
                                           if self._route_cursor is not None else None)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        board_controls.addWidget(scroll)
+        body = QWidget()
+        scroll.setWidget(body)
+        board_controls = QVBoxLayout(body)
+        board_controls.setContentsMargins(0, 0, 4, 0)
         board_controls.addWidget(self.shove_enabled)
+        def heading(title):
+            board_controls.addSpacing(6)
+            board_controls.addWidget(QLabel(title, objectName='tool_section'))
+        heading(self.tr('Stack and routing'))
         for title, method in ((self.tr('Physical stackup…'), self.edit_stackup),
                               (self.tr('Trace impedance…'), self.show_impedance),
+                              (self.tr('Tune trace length…'), self.tune_selected),
                               (self.tr('Place laser microvia…'), lambda: self.via_tool('laser')),
                               (self.tr('Place laser stack…'), self.place_laser_stack_tool),
                               (self.tr('Import BGA footprint…'), self.import_bga_footprint),
                               (self.tr('Escape selected BGA…'), self.escape_selected_bga),
-                              (self.tr('Tune trace length…'), self.tune_selected),
                               (self.tr('Add copper zone…'), self.start_zone),
                               (self.tr('Manage copper zones…'), self.manage_zones)):
+            if method == self.import_bga_footprint:
+                heading(self.tr('BGA'))
+            elif method == self.start_zone:
+                heading(self.tr('Copper zones'))
             button = QPushButton(title)
             button.clicked.connect(lambda checked=False, action=method: action())
             board_controls.addWidget(button)
+        heading(self.tr('Board elements'))
         add_text = QPushButton(self.tr('Add silkscreen text'))
         add_text.clicked.connect(self.add_silkscreen_text)
         board_controls.addWidget(add_text)

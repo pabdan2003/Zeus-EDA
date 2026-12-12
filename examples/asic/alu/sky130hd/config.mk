@@ -1,0 +1,9 @@
+ALU_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+export PLATFORM = sky130hd
+export DESIGN_NAME = tt_um_alu_dgarciag44
+export DESIGN_NICKNAME = alu
+export VERILOG_FILES = $(wildcard $(ALU_DIR)/../corrected/*.v)
+export SDC_FILE = $(ALU_DIR)/../alu.sdc
+export CORE_UTILIZATION = 35
+export PLACE_DENSITY = 0.55
+export TNS_END_PERCENT = 100
